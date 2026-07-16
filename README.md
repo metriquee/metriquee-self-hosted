@@ -37,12 +37,42 @@ backend + deployment stack (`infrastructure/`), plus docs (`instructions/`).
 
 ## A look around the dashboard
 
+### Requests
+
+Every HTTP call with method, status, latency, and trace ID. Open any row for the full detail drawer —
+timing, tags, headers, bodies, and a jump straight to the exception it threw. Sensitive fields are
+masked on capture (note the `Cookie` header below).
+
 |  |  |
 |---|---|
-| **Requests** — every HTTP call with status, latency, and a detail drawer | **Exceptions** — grouped issues with counts, trends, and workflow |
-| <img src="docs/screenshots/requests.png" alt="HTTP requests" width="430"> | <img src="docs/screenshots/exceptions.png" alt="Exceptions" width="430"> |
-| **Endpoints** — per-endpoint throughput, error rate, and latency | **Runtime metrics** — CPU, memory, GC, and throughput over time |
-| <img src="docs/screenshots/endpoints.png" alt="Endpoints" width="430"> | <img src="docs/screenshots/metrics.png" alt="Metrics" width="430"> |
+| **HTTP requests** — filter by path, method, status class, or slow-only | **Request detail** — headers, bodies, tags, and the linked exception |
+| <img src="docs/screenshots/requests.png" alt="HTTP requests list" width="430"> | <img src="docs/screenshots/request-detail.png" alt="Request detail drawer" width="430"> |
+
+### Errors
+
+Exceptions are grouped by type and message, then run through an issue workflow — resolve, ignore,
+assign, comment — with the stack trace and recent occurrences on the group page.
+
+|  |  |
+|---|---|
+| **Exceptions** — grouped issues with status, counts, and first/last seen | **Exception detail** — stack trace, occurrences, and issue workflow |
+| <img src="docs/screenshots/exceptions.png" alt="Exception groups" width="430"> | <img src="docs/screenshots/exception-detail.png" alt="Exception detail" width="430"> |
+
+### Performance & health
+
+|  |  |
+|---|---|
+| **Endpoints** — per-route throughput, error rate, and p50/p95/p99 | **Runtime metrics** — CPU, working set, GC collections, thread pool |
+| <img src="docs/screenshots/endpoints.png" alt="Endpoints" width="430"> | <img src="docs/screenshots/metrics.png" alt="Runtime metrics" width="430"> |
+| **Health** — custom checks rolled up per app, with status history | **Search** — full-text across all telemetry, with highlights |
+| <img src="docs/screenshots/health.png" alt="Health checks" width="430"> | <img src="docs/screenshots/search.png" alt="Full-text search" width="430"> |
+
+### Correlation & management
+
+|  |  |
+|---|---|
+| **Trace** — one `traceId`, its HTTP event and every exception beside it | **Apps & API keys** — register apps and copy their connection string |
+| <img src="docs/screenshots/trace.png" alt="Trace correlation" width="430"> | <img src="docs/screenshots/apps.png" alt="Apps and API keys" width="430"> |
 
 ## Quick start (≈5 minutes)
 
