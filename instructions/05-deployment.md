@@ -7,12 +7,12 @@ development, credentials, ports), writes a `.env`, and starts the stack. Run fro
 
 **Linux / macOS**
 ```bash
-curl -fsSL https://raw.githubusercontent.com/metriquee/metriquee-infrastructure/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/main/infrastructure/install.sh | bash
 ```
 
 **Windows (PowerShell)**
 ```powershell
-irm https://raw.githubusercontent.com/metriquee/metriquee-infrastructure/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/main/infrastructure/install.ps1 | iex
 ```
 
 > Note: the installer's build-from-source path fetches the dashboard and backend and lays them out as

@@ -2,7 +2,7 @@
 # Metriquee installer (Windows / PowerShell)
 #
 # One-liner (PowerShell):
-#   irm https://raw.githubusercontent.com/metriquee/metriquee-infrastructure/main/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/main/infrastructure/install.ps1 | iex
 #
 # Or download and run:
 #   ./install.ps1
@@ -13,8 +13,7 @@
 # =============================================================================
 $ErrorActionPreference = 'Stop'
 
-$InfraRepo = 'https://github.com/metriquee/metriquee-infrastructure.git'
-$FrontRepo = 'https://github.com/metriquee/metriquee-self-hosted.git'
+$Repo = 'https://github.com/metriquee/metriquee-self-hosted.git'
 
 function Info($m) { Write-Host "==> $m" -ForegroundColor Cyan }
 function Ok($m)   { Write-Host "OK  $m" -ForegroundColor Green }
@@ -72,9 +71,7 @@ else {
     Die 'git is required to fetch the project. Install git and re-run, or run this script from a checkout.'
   }
   $target = if ($env:METRIQUEE_DIR) { $env:METRIQUEE_DIR } else { 'metriquee' }
-  New-Item -ItemType Directory -Force -Path $target | Out-Null
-  if (-not (Test-Path "$target/infrastructure/.git")) { & git clone --depth 1 $InfraRepo "$target/infrastructure" }
-  if (-not (Test-Path "$target/front/.git")) { & git clone --depth 1 $FrontRepo "$target/front" }
+  if (-not (Test-Path "$target/.git")) { & git clone --depth 1 $Repo $target }
   $projectDir = (Resolve-Path "$target/infrastructure").Path
   Ok "Cloned into $target/."
 }

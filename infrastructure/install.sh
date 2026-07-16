@@ -3,7 +3,7 @@
 # Metriquee installer (Linux / macOS)
 #
 # One-liner:
-#   curl -fsSL https://raw.githubusercontent.com/metriquee/metriquee-infrastructure/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/main/infrastructure/install.sh | bash
 #
 # Or download and run:
 #   ./install.sh
@@ -14,8 +14,7 @@
 # =============================================================================
 set -euo pipefail
 
-INFRA_REPO="https://github.com/metriquee/metriquee-infrastructure.git"
-FRONT_REPO="https://github.com/metriquee/metriquee-self-hosted.git"
+REPO="https://github.com/metriquee/metriquee-self-hosted.git"
 
 # --- pretty output ----------------------------------------------------------
 if [ -t 1 ]; then
@@ -88,9 +87,7 @@ else
   info "Project files not found here — fetching from GitHub."
   command -v git >/dev/null 2>&1 || die "git is required to fetch the project. Install git and re-run, or run this script from a checkout."
   TARGET="${METRIQUEE_DIR:-metriquee}"
-  mkdir -p "$TARGET"
-  [ -d "$TARGET/infrastructure/.git" ] || git clone --depth 1 "$INFRA_REPO" "$TARGET/infrastructure"
-  [ -d "$TARGET/front/.git" ] || git clone --depth 1 "$FRONT_REPO" "$TARGET/front"
+  [ -d "$TARGET/.git" ] || git clone --depth 1 "$REPO" "$TARGET"
   PROJECT_DIR="$TARGET/infrastructure"
   ok "Cloned into $TARGET/."
 fi

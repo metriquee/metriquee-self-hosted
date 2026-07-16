@@ -59,12 +59,12 @@ questions (production vs development, credentials, ports), writes a `.env`, and 
 
 **Linux / macOS**
 ```bash
-curl -fsSL https://raw.githubusercontent.com/metriquee/metriquee-infrastructure/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/main/infrastructure/install.sh | bash
 ```
 
 **Windows (PowerShell)**
 ```powershell
-irm https://raw.githubusercontent.com/metriquee/metriquee-infrastructure/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/main/infrastructure/install.ps1 | iex
 ```
 
 > The build-from-source path lays the dashboard and backend out as sibling `front/` and
