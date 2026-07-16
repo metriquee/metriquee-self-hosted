@@ -4,7 +4,7 @@ using MongoDB.Driver;
 namespace Metriquee.Shared.Apps;
 
 /// <summary>
-///     Mongo-backed registry of runtime-registered apps with an in-memory cached snapshot. The collector
+///     Mongo-backed registry of runtime-registered apps with an in-memory cached snapshot. The ingest API
 ///     validates ingest keys against the cache (hot path stays in-memory); the query API resolves appIds
 ///     and registers new apps. The cache is refreshed on an interval by <see cref="RegisteredAppRefreshService" />.
 /// </summary>
@@ -82,7 +82,7 @@ public sealed class RegisteredAppStore
     }
 
     /// <summary>
-    ///     Removes an app from the registry, which immediately invalidates its ingest key (the collector
+    ///     Removes an app from the registry, which immediately invalidates its ingest key (the ingest API
     ///     reads the same cache). Telemetry already persisted is left to age out by retention. Returns
     ///     true if an app was removed.
     /// </summary>

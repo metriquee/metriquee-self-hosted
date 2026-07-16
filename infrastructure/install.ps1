@@ -62,7 +62,7 @@ function Invoke-Compose([string[]]$ComposeArgs) {
 
 # --- 2. locate or fetch the project ----------------------------------------
 $projectDir = $null
-if ((Test-Path 'docker-compose.yml') -and (Select-String -Path 'docker-compose.yml' -Pattern 'log-tracker-platform' -Quiet)) {
+if ((Test-Path 'docker-compose.yml') -and (Select-String -Path 'docker-compose.yml' -Pattern 'metriquee-platform' -Quiet)) {
   $projectDir = (Get-Location).Path
   Ok "Found Metriquee compose files in $projectDir."
 }
@@ -81,7 +81,7 @@ else {
 Set-Location $projectDir
 
 # Can we build from source?
-if ((Test-Path 'Metriquee.CollectorApi/Dockerfile') -and (Test-Path '../front/Dockerfile')) {
+if ((Test-Path 'Metriquee.IngestApi/Dockerfile') -and (Test-Path '../front/Dockerfile')) {
   $build = $true
 }
 else {
@@ -114,7 +114,7 @@ $cfg = [ordered]@{
   RABBITMQ_USER = 'admin';   RABBITMQ_PASSWORD = 'admin'
   MINIO_USER = 'minioadmin'; MINIO_PASSWORD = 'minioadmin'
   ELASTIC_PASSWORD = 'ela_pass'
-  ES_APP_USER = 'log_tracker'; ES_APP_PASSWORD = 'log_tracker'
+  ES_APP_USER = 'metriquee'; ES_APP_PASSWORD = 'metriquee'
   KIBANA_PASSWORD = 'kibana_pass'
   MONGO_EXPRESS_USER = 'admin'; MONGO_EXPRESS_PASSWORD = 'admin'
 }
@@ -144,7 +144,7 @@ Write-Host ''
 $publicHost = Read-Default 'Public hostname/IP the browser will use to reach this server' 'localhost'
 
 $ports = [ordered]@{
-  COLLECTOR_PORT = 5000; QUERY_API_PORT = 5001; DASHBOARD_PORT = 3000; INGEST_PORT = 8080
+  INGEST_API_PORT = 5000; QUERY_API_PORT = 5001; DASHBOARD_PORT = 3000; INGEST_PORT = 8080
   ELASTIC_HTTP_PORT = 9200; ELASTIC_TRANSPORT_PORT = 9300
   RABBITMQ_AMQP_PORT = 5672; RABBITMQ_MGMT_PORT = 15672; MONGO_PORT = 27017
   MINIO_API_PORT = 9000; MINIO_CONSOLE_PORT = 9001
@@ -154,11 +154,11 @@ $custom = Read-Default 'Customize host ports? (y/N)' 'N'
 if ($custom -match '^[Yy]') {
   $ports.DASHBOARD_PORT = [int](Read-Default 'Dashboard port' $ports.DASHBOARD_PORT)
   $ports.QUERY_API_PORT = [int](Read-Default 'Query API port' $ports.QUERY_API_PORT)
-  $ports.COLLECTOR_PORT = [int](Read-Default 'Collector ingest port' $ports.COLLECTOR_PORT)
+  $ports.INGEST_API_PORT = [int](Read-Default 'Ingest API port' $ports.INGEST_API_PORT)
 }
 
-# Production has no bundled proxy - apps ingest straight to the collector.
-$ingestBaseUrl = "http://${publicHost}:$($ports.COLLECTOR_PORT)"
+# Production has no bundled proxy - apps ingest straight to the ingest API.
+$ingestBaseUrl = "http://${publicHost}:$($ports.INGEST_API_PORT)"
 $dashQueryBase = "http://${publicHost}:$($ports.QUERY_API_PORT)"
 $corsOrigin0   = "http://${publicHost}:$($ports.DASHBOARD_PORT)"
 $corsOrigin1   = 'http://localhost:5173'
@@ -188,7 +188,7 @@ if ($writeEnv) {
     "CORS_ORIGIN_0=$corsOrigin0"
     "CORS_ORIGIN_1=$corsOrigin1"
     ""
-    "COLLECTOR_PORT=$($ports.COLLECTOR_PORT)"
+    "INGEST_API_PORT=$($ports.INGEST_API_PORT)"
     "QUERY_API_PORT=$($ports.QUERY_API_PORT)"
     "DASHBOARD_PORT=$($ports.DASHBOARD_PORT)"
     "INGEST_PORT=$($ports.INGEST_PORT)"
@@ -226,12 +226,12 @@ if ($LASTEXITCODE -ne 0) { Die 'docker compose failed to start the stack (see ou
 Write-Host ''
 Ok 'Metriquee is starting. Endpoints:'
 Write-Host ("   {0,-22} {1}" -f 'Dashboard',        "http://${publicHost}:$($ports.DASHBOARD_PORT)")
-Write-Host ("   {0,-22} {1}" -f 'Collector ingest', "http://${publicHost}:$($ports.COLLECTOR_PORT)")
+Write-Host ("   {0,-22} {1}" -f 'Ingest API',       "http://${publicHost}:$($ports.INGEST_API_PORT)")
 Write-Host ("   {0,-22} {1}" -f 'Query API',        "http://${publicHost}:$($ports.QUERY_API_PORT)")
 Write-Host ("   {0,-22} {1}" -f 'RabbitMQ UI',      "http://${publicHost}:$($ports.RABBITMQ_MGMT_PORT) ($($cfg.RABBITMQ_USER))")
 Write-Host ("   {0,-22} {1}" -f 'MinIO console',    "http://${publicHost}:$($ports.MINIO_CONSOLE_PORT) ($($cfg.MINIO_USER))")
 if ($mode -eq 'development') {
-  Write-Host ("   {0,-22} {1}" -f 'nginx proxy',   "http://${publicHost}:$($ports.INGEST_PORT) -> collector")
+  Write-Host ("   {0,-22} {1}" -f 'nginx proxy',   "http://${publicHost}:$($ports.INGEST_PORT) -> ingest API")
   Write-Host ("   {0,-22} {1}" -f 'Kibana',        "http://${publicHost}:$($ports.KIBANA_PORT) (elastic)")
   Write-Host ("   {0,-22} {1}" -f 'mongo-express', "http://${publicHost}:$($ports.MONGO_EXPRESS_PORT) ($($cfg.MONGO_EXPRESS_USER))")
   Write-Host ("   {0,-22} {1}" -f 'Proxy Manager', "http://${publicHost}:$($ports.NPM_ADMIN_PORT) (admin@example.com / changeme)")

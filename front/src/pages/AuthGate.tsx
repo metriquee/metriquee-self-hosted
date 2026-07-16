@@ -147,7 +147,7 @@ export function AuthGate() {
 
         <div style={{ fontSize: 11, color: "var(--text-3)", marginTop: 14, lineHeight: 1.5 }}>
           {isRegister
-            ? "Anyone with access to this collector can create an operator account."
+            ? "Anyone with access to this instance can create an operator account."
             : "Stored in this browser only. Sign out to end the session."}
         </div>
       </form>

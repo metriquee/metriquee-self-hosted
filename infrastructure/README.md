@@ -28,8 +28,8 @@ together with `docker compose`.
 
 ```mermaid
 flowchart LR
-    Agent["Instrumented apps<br/>(Metriquee.NetCore)"] -->|"X-Api-Key"| Collector["Collector :8080"]
-    Collector -->|"RabbitMQ"| Worker["Worker"]
+    Agent["Instrumented apps<br/>(Metriquee.NetCore)"] -->|"X-Api-Key"| Ingest["Ingest API :8080"]
+    Ingest -->|"RabbitMQ"| Worker["Worker"]
     Worker --> Mongo[("MongoDB")]
     Worker --> MinIO[("MinIO bodies")]
     Worker --> ES[("Elasticsearch")]
@@ -39,12 +39,12 @@ flowchart LR
     Query --> ES
 ```
 
-The collector is thin and fast (validate key → enqueue → `202`); persistence, body offload and
+The ingest API is thin and fast (validate key → enqueue → `202`); persistence, body offload and
 indexing happen asynchronously in the worker. The query API is read-only.
 
 | Component | Project | Responsibility |
 |---|---|---|
-| **Collector API** | `Metriquee.CollectorApi` | Authenticates the ingest `X-Api-Key`, accepts batches, publishes to RabbitMQ. |
+| **Ingest API** | `Metriquee.IngestApi` | Authenticates the ingest `X-Api-Key`, accepts batches, publishes to RabbitMQ. |
 | **Worker Service** | `Metriquee.WorkerService` | Consumes batches; persists to Mongo, offloads bodies to MinIO, indexes to Elasticsearch. |
 | **Query API** | `Metriquee.QueryApi` | Operator-authenticated read API for the dashboard (Mongo aggregates, MinIO bodies, Elasticsearch full-text search). |
 
@@ -88,10 +88,10 @@ The stack is split into two compose files so production users only run the core 
 
 | File | Contents |
 |---|---|
-| `docker-compose.yml` | **Production** — Elasticsearch, RabbitMQ, MongoDB, MinIO, collector/worker/query APIs, dashboard. |
+| `docker-compose.yml` | **Production** — Elasticsearch, RabbitMQ, MongoDB, MinIO, ingest/worker/query APIs, dashboard. |
 | `docker-compose.dev.yml` | **Dev/admin tools** overlay — nginx reverse proxy, Kibana, mongo-express, Nginx Proxy Manager (data-inspection / ops UIs not needed in production). |
 
-In production there is no bundled proxy: apps ingest directly to the collector (`COLLECTOR_PORT`, default
+In production there is no bundled proxy: apps ingest directly to the ingest API (`INGEST_API_PORT`, default
 `5000`), or you put your own ingress/TLS in front of it and set `INGEST_BASE_URL` accordingly. The dev
 overlay adds an nginx convenience proxy on `INGEST_PORT` (default `8080`).
 
@@ -112,7 +112,7 @@ Local dev without containers:
 ```bash
 dotnet build Metriquee.sln -c Release
 dotnet test  Metriquee.QueryApi.Tests   # integration tests skip if Docker is absent
-dotnet run   --project Metriquee.CollectorApi
+dotnet run   --project Metriquee.IngestApi
 dotnet run   --project Metriquee.QueryApi
 ```
 
@@ -123,11 +123,11 @@ dotnet run   --project Metriquee.QueryApi
 | URL | Service | Stack |
 |---|---|---|
 | http://localhost:3000 | Dashboard | production |
-| http://localhost:5000 | Collector API (ingest) | production |
+| http://localhost:5000 | Ingest API | production |
 | http://localhost:5001 | Query API | production |
 | http://localhost:15672 | RabbitMQ (`admin` / `admin`) | production |
 | http://localhost:9001 | MinIO console (`minioadmin` / `minioadmin`) | production |
-| http://localhost:8080 | nginx (reverse proxy → collector) | **dev only** |
+| http://localhost:8080 | nginx (reverse proxy → ingest API) | **dev only** |
 | http://localhost:5601 | Kibana (`elastic` / `ela_pass`) | **dev only** |
 | http://localhost:8081 | mongo-express (`admin` / `admin`) | **dev only** |
 | http://localhost:81 | Nginx Proxy Manager (`admin@example.com` / `changeme`) | **dev only** |
@@ -158,7 +158,7 @@ Everything is environment-overridable (`Section__Key` / `Section__Key__0`). The 
 | Setting | Where | Dev default |
 |---|---|---|
 | `OperatorAuth:SessionTtlHours` | Query API | `720` (30 days) |
-| `RabbitMQ` / `Mongo` / `MinIO` / `ElasticSearch` | Collector & Worker | container hostnames |
+| `RabbitMQ` / `Mongo` / `MinIO` / `ElasticSearch` | Ingest API & Worker | container hostnames |
 | `Mongo` / `MinIO` / `ElasticSearch` | Query API | container hostnames (same cluster the worker writes) |
 
 ---

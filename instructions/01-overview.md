@@ -23,9 +23,9 @@ persists and indexes it, and operators read it back through a dashboard.
 
 1. **Agent** — [`Packages/metriquee-netcore`](../../Packages/metriquee-netcore) (a **separate** repo,
    checked out alongside this one). A .NET library apps embed; it batches telemetry and ships it to the
-   collector authenticated with an `X-Api-Key`.
+   ingest API authenticated with an `X-Api-Key`.
 2. **Infrastructure** — [`../infrastructure/`](../infrastructure). The server side: a thin/fast
-   collector, an async worker, a read-only query API, the backing stores, and the compose stack.
+   ingest API, an async worker, a read-only query API, the backing stores, and the compose stack.
 3. **Dashboard (front)** — [`../front/`](../front). The React SPA operators use to view everything,
    talking to the Query API with a bearer session token.
 

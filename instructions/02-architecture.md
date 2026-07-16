@@ -5,8 +5,8 @@ all the heavy work done asynchronously.
 
 ```mermaid
 flowchart LR
-    Agent["Instrumented apps<br/>(Metriquee.NetCore)"] -->|"X-Api-Key"| Collector["Collector :8080"]
-    Collector -->|"RabbitMQ"| Worker["Worker"]
+    Agent["Instrumented apps<br/>(Metriquee.NetCore)"] -->|"X-Api-Key"| Ingest["Ingest API :8080"]
+    Ingest -->|"RabbitMQ"| Worker["Worker"]
     Worker --> Mongo[("MongoDB")]
     Worker --> MinIO[("MinIO bodies")]
     Worker --> ES[("Elasticsearch")]
@@ -16,19 +16,19 @@ flowchart LR
     Query --> ES
 ```
 
-The collector is thin and fast (validate key → enqueue → `202`); persistence, body offload, and
+The ingest API is thin and fast (validate key → enqueue → `202`); persistence, body offload, and
 indexing happen asynchronously in the worker. The Query API is **read-only**.
 
 ## Components
 
 | Component | Project (`infrastructure/`) | Responsibility |
 |---|---|---|
-| **Collector API** | `Metriquee.CollectorApi` | Authenticates the ingest `X-Api-Key`, accepts batches, publishes to RabbitMQ. |
+| **Ingest API** | `Metriquee.IngestApi` | Authenticates the ingest `X-Api-Key`, accepts batches, publishes to RabbitMQ. |
 | **Worker Service** | `Metriquee.WorkerService` | Consumes batches; persists to Mongo, offloads bodies to MinIO, indexes to Elasticsearch. |
 | **Query API** | `Metriquee.QueryApi` | Operator-authenticated read API for the dashboard (Mongo aggregates, MinIO bodies, Elasticsearch full-text search). |
 | **Shared** | `Metriquee.Shared` | Cross-service library: contracts, RabbitMQ publisher/connection, shared app registry. |
 
-The **write side** (collector + worker) shares contracts via `Metriquee.Shared`. The **read side**
+The **write side** (ingest API + worker) shares contracts via `Metriquee.Shared`. The **read side**
 (`QueryApi`) deliberately keeps its own read models so the two evolve independently; the only coupling
 is the BSON field names and the `DateTimeOffset` serializer representation, registered identically on
 both sides.

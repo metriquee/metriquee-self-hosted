@@ -50,7 +50,7 @@ export function RegisterAppModal({ onClose }: { onClose: () => void }) {
               </button>
             </div>
             <div style={{ fontSize: 11, color: "var(--text-3)", marginTop: 8, lineHeight: 1.5 }}>
-              Add it to your app's <span className="mono" style={{ color: "var(--text-2)" }}>Metriquee:Sender:ConnectionString</span> config and enable the sender sink. The collector accepts the key within ~30s; telemetry appears shortly after.
+              Add it to your app's <span className="mono" style={{ color: "var(--text-2)" }}>Metriquee:Sender:ConnectionString</span> config and enable the sender sink. The ingest API accepts the key within ~30s; telemetry appears shortly after.
             </div>
             <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 18 }}>
               <button onClick={onClose} className="btn btn-primary" style={{ padding: "8px 16px" }}>Done</button>

@@ -33,7 +33,7 @@ The stack is split into two compose files so production users only run the core 
 
 | File | Contents |
 |---|---|
-| `docker-compose.yml` | **Production** — Elasticsearch, RabbitMQ, MongoDB, MinIO, collector/worker/query APIs, dashboard. |
+| `docker-compose.yml` | **Production** — Elasticsearch, RabbitMQ, MongoDB, MinIO, ingest/worker/query APIs, dashboard. |
 | `docker-compose.dev.yml` | **Dev/admin overlay** — nginx reverse proxy, Kibana, mongo-express, Nginx Proxy Manager. |
 
 ```bash
@@ -44,7 +44,7 @@ docker compose up -d --build
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 ```
 
-In production there is no bundled proxy: apps ingest directly to the collector (`COLLECTOR_PORT`,
+In production there is no bundled proxy: apps ingest directly to the ingest API (`INGEST_API_PORT`,
 default `5000`), or you put your own ingress/TLS in front and set `INGEST_BASE_URL` accordingly. The
 dev overlay adds an nginx convenience proxy on `INGEST_PORT` (default `8080`).
 

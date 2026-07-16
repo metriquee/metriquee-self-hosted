@@ -1,6 +1,6 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Metriquee.CollectorApi", "Metriquee.CollectorApi\Metriquee.CollectorApi.csproj", "{64742158-35C9-4327-A758-7C2C91A069E5}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Metriquee.IngestApi", "Metriquee.IngestApi\Metriquee.IngestApi.csproj", "{64742158-35C9-4327-A758-7C2C91A069E5}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Metriquee.WorkerService", "Metriquee.WorkerService\Metriquee.WorkerService.csproj", "{FE8C4FAC-0CC7-4419-B448-B96189291EE0}"
 EndProject

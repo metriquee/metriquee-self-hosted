@@ -36,7 +36,7 @@ public static class QueryEndpoints
             Results.Ok(await reads.AllAsync(ct)));
 
         // Register a new app: generates an ingest key (returned once), persists it, and makes it
-        // immediately valid for ingestion (the collector reads the same registry) and drillable here.
+        // immediately valid for ingestion (the ingest API reads the same registry) and drillable here.
         // The response includes a ready-to-paste connection string (endpoint + key combined).
         api.MapPost("/apps", async Task<IResult> (
             RegisterAppRequest? request, RegisteredAppStore store,

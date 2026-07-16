@@ -1,6 +1,6 @@
 using Metriquee.Shared.Apps;
 
-namespace Metriquee.CollectorApi.Auth;
+namespace Metriquee.IngestApi.Auth;
 
 public class ApiKeyAuthFilter : IEndpointFilter
 {
@@ -13,7 +13,7 @@ public class ApiKeyAuthFilter : IEndpointFilter
         var apiKey = apiKeyHeader.ToString();
 
         // Keys are created from the dashboard (POST /api/apps) and live in the shared app_registry.
-        // The collector validates against that registry's in-memory cache — no keys in config.
+        // The ingest API validates against that registry's in-memory cache — no keys in config.
         var registry = httpContext.RequestServices.GetRequiredService<RegisteredAppStore>();
         if (!registry.IsValidKey(apiKey)) return Results.Unauthorized();
 

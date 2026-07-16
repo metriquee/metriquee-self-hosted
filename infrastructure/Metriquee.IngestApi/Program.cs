@@ -1,4 +1,4 @@
-using Metriquee.CollectorApi.Endpoints;
+using Metriquee.IngestApi.Endpoints;
 using Metriquee.Shared.Extensions;
 using Microsoft.AspNetCore.HttpOverrides;
 

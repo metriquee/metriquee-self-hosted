@@ -92,8 +92,8 @@ Telemetry flows one way — thin/fast ingestion up front, all the heavy work don
 
 ```mermaid
 flowchart LR
-    Agent["Your apps<br/>(Metriquee agent)"] -->|"X-Api-Key"| Collector["Collector"]
-    Collector -->|"RabbitMQ"| Worker["Worker"]
+    Agent["Your apps<br/>(Metriquee agent)"] -->|"X-Api-Key"| Ingest["Ingest API"]
+    Ingest -->|"RabbitMQ"| Worker["Worker"]
     Worker --> Mongo[("MongoDB")]
     Worker --> MinIO[("MinIO bodies")]
     Worker --> ES[("Elasticsearch")]
@@ -101,7 +101,7 @@ flowchart LR
     Query --> Mongo & MinIO & ES
 ```
 
-The collector just validates the key and enqueues (`202`); the worker persists, offloads bodies, and
+The ingest API just validates the key and enqueues (`202`); the worker persists, offloads bodies, and
 indexes. The Query API is read-only. Full detail with diagrams:
 [instructions/02-architecture.md](instructions/02-architecture.md).
 
@@ -110,7 +110,7 @@ indexes. The Query API is read-only. Full detail with diagrams:
 | Path | What it is |
 |---|---|
 | [`front/`](front/) | React + TypeScript + Vite operator **dashboard** (SPA over the Query API). |
-| [`infrastructure/`](infrastructure/) | .NET 9 **backend** — collector, worker, query API, shared library — plus the `docker compose` stack and installer. |
+| [`infrastructure/`](infrastructure/) | .NET 9 **backend** — ingest API, worker, query API, shared library — plus the `docker compose` stack and installer. |
 | [`instructions/`](instructions/) | Human- and AI-readable docs: overview, architecture, structure, local dev, deployment, conventions. |
 
 The instrumentation **agent** your apps embed lives in a separate repo,
@@ -130,7 +130,7 @@ Component detail: [`front/README.md`](front/README.md) · [`infrastructure/READM
 | URL | Service |
 |---|---|
 | http://localhost:3000 | Dashboard |
-| http://localhost:5000 | Collector API (ingest) |
+| http://localhost:5000 | Ingest API |
 | http://localhost:5001 | Query API |
 | http://localhost:15672 | RabbitMQ management |
 | http://localhost:9001 | MinIO console |
@@ -152,8 +152,8 @@ dev defaults — change them in `.env` for any real deployment.**
   origin. `CORS_ORIGIN_0` defaults to `http://localhost:3000`; set it to your real dashboard URL.
 - **`docker compose` build can't find the dashboard** → run compose from `infrastructure/`; the
   `dashboard` service builds from `../front`.
-- **Nothing ingests** → check the app's connection string and that the collector is reachable
-  (`COLLECTOR_PORT`, default `5000`). Keys are created via **Register app**.
+- **Nothing ingests** → check the app's connection string and that the ingest API is reachable
+  (`INGEST_API_PORT`, default `5000`). Keys are created via **Register app**.
 - **Data looks empty after ingest** → ingestion is async; give the worker a few seconds to drain the
   queue, and confirm Elasticsearch/Mongo came up healthy (`docker compose ps`).
 

@@ -15,13 +15,13 @@ Conventions worth knowing before you change code. Authoritative detail:
 
 ## Backend (.NET)
 
-- **.NET 9**, minimal APIs. `Microsoft.NET.Sdk.Web` for collector/query, `.Worker` for the worker.
+- **.NET 9**, minimal APIs. `Microsoft.NET.Sdk.Web` for ingest/query, `.Worker` for the worker.
 - **BSON field names are PascalCase** (no camelCase convention registered). `DateTimeOffset` is stored
   as a native BSON UTC date, registered identically on the write and read sides.
 - **RabbitMQ**: durable fanout exchange `batch-log-received`, durable queue of the same name,
   persistent messages stamped with a `MessageId`. The worker acks manually so its retry-then-drop
   poison policy controls redelivery.
-- **Read/write split**: collector + worker share contracts via `Metriquee.Shared`; the Query API keeps
+- **Read/write split**: ingest API + worker share contracts via `Metriquee.Shared`; the Query API keeps
   its **own** read models on purpose, coupled only by BSON field names + the `DateTimeOffset`
   representation.
 - **Config**: everything is env-overridable (`Section__Key` / `Section__Key__0`); committed

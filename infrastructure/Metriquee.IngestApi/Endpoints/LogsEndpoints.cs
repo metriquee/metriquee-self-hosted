@@ -1,9 +1,9 @@
-using Metriquee.CollectorApi.Auth;
-using Metriquee.CollectorApi.Models;
+using Metriquee.IngestApi.Auth;
+using Metriquee.IngestApi.Models;
 using Metriquee.Shared.Contracts;
 using Metriquee.Shared.Services;
 
-namespace Metriquee.CollectorApi.Endpoints;
+namespace Metriquee.IngestApi.Endpoints;
 
 public static class LogsEndpoints
 {

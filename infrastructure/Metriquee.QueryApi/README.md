@@ -1,7 +1,7 @@
 # Metriquee.QueryApi
 
 The operator-facing **query API** for the self-hosted dashboard. It reads the telemetry that the
-collector → RabbitMQ → worker persists into **MongoDB** (events), **MinIO** (request/response
+ingest API → RabbitMQ → worker persists into **MongoDB** (events), **MinIO** (request/response
 bodies) and **Elasticsearch** (the `log-events` full-text index), and serves it as aggregated,
 paginated JSON.
 
@@ -11,7 +11,7 @@ Full endpoint contract and rationale: [`../docs/query-api-design.md`](../docs/qu
 
 | Concern | Credential |
 |---|---|
-| Ingestion (`/api/logs` on the collector) | `X-Api-Key` header |
+| Ingestion (`/api/logs` on the ingest API) | `X-Api-Key` header |
 | Query (everything here) | `Authorization: Bearer <session-token>` |
 
 Operators register / sign in with email + password (`POST /api/auth/register` | `/api/auth/login`),
@@ -84,7 +84,7 @@ Errors are RFC7807 `problem+json`: `400` (bad params), `401` (auth), `404` (unkn
   "MinIO":   { "Endpoint": "minio:9000", "AccessKey": "...", "SecretKey": "...", "Bucket": "log-bodies", "Secure": false },
   "ElasticSearch": { "Url": "http://elasticsearch:9200", "Username": "...", "Password": "...", "Index": "log-events" }, // same cluster the worker indexes into
   "OperatorAuth": { "SessionTtlHours": 720 },        // login session lifetime
-  "Ingest":  { "BaseUrl": "http://localhost:8080" }, // public collector URL baked into connection strings
+  "Ingest":  { "BaseUrl": "http://localhost:8080" }, // public ingest API URL baked into connection strings
   "Cors":    { "Origins": ["http://localhost:5173", "http://localhost:3000"] },
   "QueryLimits": { "DefaultPageSize": 50, "MaxPageSize": 200, "MaxRangeDays": 31 }
 }

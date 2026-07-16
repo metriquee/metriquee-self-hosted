@@ -12,12 +12,12 @@ Infrastructure/
 ├─ Metriquee.sln
 ├─ docker-compose.yml            # full stack: pipeline + storage + proxies
 ├─ global.json                   # pins .NET SDK 9
-├─ nginx/default.conf            # reverse proxy → collector-api
+├─ nginx/default.conf            # reverse proxy → ingest-api
 ├─ README.md · apis.md · structure.md
 ├─ docs/query-api-design.md      # query API design doc
 │
 ├─ Metriquee.Shared/                         # cross-service library
-│  ├─ Apps/                                   # shared app registry (collector + query api)
+│  ├─ Apps/                                   # shared app registry (ingest api + query api)
 │  │  ├─ AppId.cs                             # appId = SHA-256(apiKey)[..16]
 │  │  ├─ RegisteredAppDocument.cs             # Mongo app_registry write model
 │  │  ├─ RegisteredAppStore.cs                # register/validate keys (cached)
@@ -28,7 +28,7 @@ Infrastructure/
 │  ├─ Extensions/AppRegistryExtensions.cs    # AddAppRegistry DI (store + refresh service)
 │  └─ Services/RabbitMqPublisher.cs          # gated single-channel publisher (IRabbitMqPublisher)
 │
-├─ Metriquee.CollectorApi/                   # ingestion API (thin/fast)
+├─ Metriquee.IngestApi/                      # ingestion API (thin/fast)
 │  ├─ Auth/ApiKeyAuthFilter.cs               # X-Api-Key endpoint filter
 │  ├─ Endpoints/LogsEndpoints.cs             # POST /api/logs, /api/logs/console
 │  ├─ Models/BatchPayload.cs                 # wire payload
@@ -66,12 +66,12 @@ Infrastructure/
 ```mermaid
 graph TD
     Shared["Metriquee.Shared<br/>contracts + RabbitMQ"]
-    Collector["Metriquee.CollectorApi"]
+    Ingest["Metriquee.IngestApi"]
     Worker["Metriquee.WorkerService"]
     Query["Metriquee.QueryApi"]
     Tests["Metriquee.QueryApi.Tests"]
 
-    Collector --> Shared
+    Ingest --> Shared
     Worker --> Shared
     Tests --> Query
 
@@ -79,7 +79,7 @@ graph TD
     Query -.-> note
 ```
 
-The **write side** (collector + worker) shares contracts via `Metriquee.Shared`. The **read side**
+The **write side** (ingest API + worker) shares contracts via `Metriquee.Shared`. The **read side**
 (`QueryApi`) deliberately keeps its own read models so the two evolve independently; the only coupling
 is the BSON field names and the `DateTimeOffset` serializer representation, which both sides register
 identically.
@@ -91,10 +91,10 @@ identically.
 ```mermaid
 graph TD
     Agent["agent"] --> nginx
-    nginx -->|proxy| collector["collector-api :5000/8080"]
+    nginx -->|proxy| ingest["ingest-api :5000/8080"]
     Dashboard["dashboard"] --> query["query-api :5001"]
 
-    collector -->|publish| rabbitmq[("rabbitmq")]
+    ingest -->|publish| rabbitmq[("rabbitmq")]
     rabbitmq --> worker["worker-service"]
     worker --> mongo[("mongo")]
     worker --> minio[("minio")]
@@ -115,8 +115,8 @@ graph TD
     esinit["elasticsearch-init"] -.->|service_healthy| elasticsearch
     kibana -.->|healthy + init done| elasticsearch
     minioinit["minio-init"] -.->|service_healthy| minio
-    collector["collector-api"] -.->|service_healthy| rabbitmq
-    nginx -.->|service_healthy| collector
+    ingest["ingest-api"] -.->|service_healthy| rabbitmq
+    nginx -.->|service_healthy| ingest
     query["query-api"] -.->|healthy| mongo
     query -.->|completed| minioinit
     worker["worker-service"] -.->|healthy| rabbitmq
@@ -177,7 +177,7 @@ redelivery. `ProcessHealthEvents` normalizes `JsonElement` health `data` to CLR 
 
 ## Conventions worth knowing
 
-- **.NET 9**, minimal APIs, `Microsoft.NET.Sdk.Web` (collector/query) / `.Worker` (worker).
+- **.NET 9**, minimal APIs, `Microsoft.NET.Sdk.Web` (ingest/query) / `.Worker` (worker).
 - **BSON field names are PascalCase** (no camelCase convention registered); `DateTimeOffset` is stored
   as a native BSON UTC date on both write and read sides.
 - **RabbitMQ**: durable fanout exchange `batch-log-received`, durable queue of the same name,

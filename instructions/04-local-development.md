@@ -10,7 +10,7 @@ cp .env.example .env                 # optional; dev defaults work without it
 docker compose up -d --build         # core stack + dashboard
 ```
 
-This builds and runs Elasticsearch, RabbitMQ, MongoDB, MinIO, the collector/worker/query APIs, and the
+This builds and runs Elasticsearch, RabbitMQ, MongoDB, MinIO, the ingest/worker/query APIs, and the
 dashboard (built from `../front`). Open **http://localhost:3000**.
 
 Add the dev/admin overlay (nginx proxy, Kibana, mongo-express, Nginx Proxy Manager) when you need it:
@@ -45,7 +45,7 @@ Query API's `Cors__Origins__0` to your dashboard URL.
 cd infrastructure
 dotnet build Metriquee.sln -c Release
 dotnet test  Metriquee.QueryApi.Tests    # integration tests skip if Docker is absent
-dotnet run   --project Metriquee.CollectorApi
+dotnet run   --project Metriquee.IngestApi
 dotnet run   --project Metriquee.QueryApi
 ```
 
@@ -54,11 +54,11 @@ dotnet run   --project Metriquee.QueryApi
 | URL | Service | Stack |
 |---|---|---|
 | http://localhost:3000 | Dashboard | production |
-| http://localhost:5000 | Collector API (ingest) | production |
+| http://localhost:5000 | Ingest API | production |
 | http://localhost:5001 | Query API | production |
 | http://localhost:15672 | RabbitMQ | production |
 | http://localhost:9001 | MinIO console | production |
-| http://localhost:8080 | nginx (reverse proxy → collector) | dev only |
+| http://localhost:8080 | nginx (reverse proxy → ingest API) | dev only |
 | http://localhost:5601 | Kibana | dev only |
 | http://localhost:8081 | mongo-express | dev only |
 | http://localhost:81 | Nginx Proxy Manager | dev only |

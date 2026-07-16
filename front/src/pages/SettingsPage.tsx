@@ -9,7 +9,7 @@ export function SettingsPage() {
     <div style={{ padding: "18px 22px 40px", maxWidth: 840 }}>
       <div style={{ marginBottom: 18 }}>
         <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Settings</h1>
-        <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--text-2)" }}>Read-only collector configuration exposed by the Query API.</p>
+        <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--text-2)" }}>Read-only ingest API configuration exposed by the Query API.</p>
       </div>
 
       <Card style={{ padding: "6px 18px", marginBottom: 14 }}>

@@ -5,7 +5,7 @@ namespace Metriquee.QueryApi.Storage;
 
 /// <summary>
 ///     Creates the indexes the query API relies on. The worker creates none, so this makes the
-///     collector self-sufficient for fast queries. Idempotent: Mongo ignores indexes that already
+///     query API self-sufficient for fast queries. Idempotent: Mongo ignores indexes that already
 ///     exist with the same spec. A storage hiccup is logged, not fatal (queries still run, slower).
 /// </summary>
 internal sealed class MongoIndexInitializer(MongoCollections collections, ILogger<MongoIndexInitializer> logger)

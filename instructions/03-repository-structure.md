@@ -18,7 +18,7 @@ SelfHosted/
 ├─ infrastructure/            # .NET 9 backend + compose stack (was metriquee-infrastructure)
 │  ├─ Metriquee.sln
 │  ├─ Metriquee.Shared/       # contracts, RabbitMQ publisher, shared app registry
-│  ├─ Metriquee.CollectorApi/ # thin/fast ingestion API (X-Api-Key)
+│  ├─ Metriquee.IngestApi/    # thin/fast ingestion API (X-Api-Key)
 │  ├─ Metriquee.WorkerService/# async persistence + indexing + alert evaluation/delivery
 │  ├─ Metriquee.QueryApi/     # operator read API (Mongo aggregates, MinIO bodies, ES search)
 │  ├─ Metriquee.QueryApi.Tests/
@@ -44,7 +44,7 @@ Packages/metriquee-netcore/  # the Metriquee.NetCore instrumentation agent apps 
 | I want to change… | Go to |
 |---|---|
 | A dashboard screen or API call | `front/src/pages/` · `front/src/lib/api.ts` |
-| How telemetry is ingested | `infrastructure/Metriquee.CollectorApi/` |
+| How telemetry is ingested | `infrastructure/Metriquee.IngestApi/` |
 | How telemetry is persisted / indexed / alerted | `infrastructure/Metriquee.WorkerService/` |
 | What the dashboard can read | `infrastructure/Metriquee.QueryApi/` |
 | Shared contracts / RabbitMQ / app registry | `infrastructure/Metriquee.Shared/` |

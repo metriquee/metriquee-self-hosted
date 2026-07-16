@@ -28,7 +28,7 @@ export function AppsPage() {
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
         <div>
           <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Applications</h1>
-          <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--text-2)" }}>{data?.length ?? 0} apps known to this collector</p>
+          <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--text-2)" }}>{data?.length ?? 0} apps known to this ingest API</p>
         </div>
         <button onClick={() => setRegisterOpen(true)} className="btn btn-primary" style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "8px 14px" }}>
           <Icon name="plus" size={15} stroke="#fff" strokeWidth={2.2} /> Register app
@@ -42,7 +42,7 @@ export function AppsPage() {
       ) : error ? (
         <ProblemBanner error={error} onRetry={() => refetch()} />
       ) : !data || data.length === 0 ? (
-        <Card><EmptyState title="No applications yet" hint="Register an app to get an API key, then point your agent at this collector." action={<button onClick={() => setRegisterOpen(true)} className="btn btn-primary" style={{ padding: "8px 14px" }}>Register app</button>} /></Card>
+        <Card><EmptyState title="No applications yet" hint="Register an app to get an API key, then point your agent at this ingest API." action={<button onClick={() => setRegisterOpen(true)} className="btn btn-primary" style={{ padding: "8px 14px" }}>Register app</button>} /></Card>
       ) : (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 12 }}>
           {data.map((a) => {

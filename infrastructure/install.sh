@@ -81,7 +81,7 @@ fi
 ok "Docker and Compose are ready ($DC)."
 
 # --- 2. locate or fetch the project ----------------------------------------
-if [ -f "docker-compose.yml" ] && grep -q "log-tracker-platform" docker-compose.yml 2>/dev/null; then
+if [ -f "docker-compose.yml" ] && grep -q "metriquee-platform" docker-compose.yml 2>/dev/null; then
   PROJECT_DIR="$(pwd)"
   ok "Found Metriquee compose files in $(pwd)."
 else
@@ -97,7 +97,7 @@ fi
 cd "$PROJECT_DIR"
 
 # Can we build from source, or must we rely on prebuilt images?
-if [ -f "Metriquee.CollectorApi/Dockerfile" ] && [ -f "../front/Dockerfile" ]; then
+if [ -f "Metriquee.IngestApi/Dockerfile" ] && [ -f "../front/Dockerfile" ]; then
   BUILD_FLAG="--build"
 else
   BUILD_FLAG=""
@@ -130,7 +130,7 @@ MONGO_USER=root;        MONGO_PASSWORD=rootpassword
 RABBITMQ_USER=admin;    RABBITMQ_PASSWORD=admin
 MINIO_USER=minioadmin;  MINIO_PASSWORD=minioadmin
 ELASTIC_PASSWORD=ela_pass
-ES_APP_USER=log_tracker; ES_APP_PASSWORD=log_tracker
+ES_APP_USER=metriquee; ES_APP_PASSWORD=metriquee
 KIBANA_PASSWORD=kibana_pass
 MONGO_EXPRESS_USER=admin; MONGO_EXPRESS_PASSWORD=admin
 
@@ -160,7 +160,7 @@ esac
 echo
 ask PUBLIC_HOST "Public hostname/IP the browser will use to reach this server" "localhost"
 
-COLLECTOR_PORT=5000; QUERY_API_PORT=5001; DASHBOARD_PORT=3000; INGEST_PORT=8080
+INGEST_API_PORT=5000; QUERY_API_PORT=5001; DASHBOARD_PORT=3000; INGEST_PORT=8080
 ELASTIC_HTTP_PORT=9200; ELASTIC_TRANSPORT_PORT=9300
 RABBITMQ_AMQP_PORT=5672; RABBITMQ_MGMT_PORT=15672; MONGO_PORT=27017
 MINIO_API_PORT=9000; MINIO_CONSOLE_PORT=9001
@@ -169,11 +169,11 @@ KIBANA_PORT=5601; MONGO_EXPRESS_PORT=8081; NPM_ADMIN_PORT=81; NPM_HTTP_PORT=8090
 if ask _CUSTOM "Customize host ports? (y/N)" "N"; [ "${_CUSTOM:0:1}" = "y" ] || [ "${_CUSTOM:0:1}" = "Y" ]; then
   ask DASHBOARD_PORT "Dashboard port"      "$DASHBOARD_PORT"
   ask QUERY_API_PORT "Query API port"      "$QUERY_API_PORT"
-  ask COLLECTOR_PORT "Collector ingest port" "$COLLECTOR_PORT"
+  ask INGEST_API_PORT "Ingest API port" "$INGEST_API_PORT"
 fi
 
-# Production has no bundled proxy — apps ingest straight to the collector.
-INGEST_BASE_URL="http://${PUBLIC_HOST}:${COLLECTOR_PORT}"
+# Production has no bundled proxy — apps ingest straight to the ingest API.
+INGEST_BASE_URL="http://${PUBLIC_HOST}:${INGEST_API_PORT}"
 DASHBOARD_QUERY_API_BASE="http://${PUBLIC_HOST}:${QUERY_API_PORT}"
 CORS_ORIGIN_0="http://${PUBLIC_HOST}:${DASHBOARD_PORT}"
 CORS_ORIGIN_1="http://localhost:5173"
@@ -202,7 +202,7 @@ DASHBOARD_QUERY_API_BASE=${DASHBOARD_QUERY_API_BASE}
 CORS_ORIGIN_0=${CORS_ORIGIN_0}
 CORS_ORIGIN_1=${CORS_ORIGIN_1}
 
-COLLECTOR_PORT=${COLLECTOR_PORT}
+INGEST_API_PORT=${INGEST_API_PORT}
 QUERY_API_PORT=${QUERY_API_PORT}
 DASHBOARD_PORT=${DASHBOARD_PORT}
 INGEST_PORT=${INGEST_PORT}
@@ -237,12 +237,12 @@ $DC "${COMPOSE_FILES[@]}" up -d $BUILD_FLAG
 echo
 ok "Metriquee is starting. Endpoints:"
 printf '   %-22s %s\n' "Dashboard"        "http://${PUBLIC_HOST}:${DASHBOARD_PORT}"
-printf '   %-22s %s\n' "Collector ingest" "http://${PUBLIC_HOST}:${COLLECTOR_PORT}"
+printf '   %-22s %s\n' "Ingest API"       "http://${PUBLIC_HOST}:${INGEST_API_PORT}"
 printf '   %-22s %s\n' "Query API"        "http://${PUBLIC_HOST}:${QUERY_API_PORT}"
 printf '   %-22s %s\n' "RabbitMQ UI"      "http://${PUBLIC_HOST}:${RABBITMQ_MGMT_PORT} (${RABBITMQ_USER})"
 printf '   %-22s %s\n' "MinIO console"    "http://${PUBLIC_HOST}:${MINIO_CONSOLE_PORT} (${MINIO_USER})"
 if [ "$MODE" = "development" ]; then
-  printf '   %-22s %s\n' "nginx proxy"   "http://${PUBLIC_HOST}:${INGEST_PORT} -> collector"
+  printf '   %-22s %s\n' "nginx proxy"   "http://${PUBLIC_HOST}:${INGEST_PORT} -> ingest API"
   printf '   %-22s %s\n' "Kibana"        "http://${PUBLIC_HOST}:${KIBANA_PORT} (elastic)"
   printf '   %-22s %s\n' "mongo-express" "http://${PUBLIC_HOST}:${MONGO_EXPRESS_PORT} (${MONGO_EXPRESS_USER})"
   printf '   %-22s %s\n' "Proxy Manager" "http://${PUBLIC_HOST}:${NPM_ADMIN_PORT} (admin@example.com / changeme)"

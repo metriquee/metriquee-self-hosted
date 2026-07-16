@@ -11,18 +11,18 @@ EXPOSE 8081
 FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
-COPY ["Metriquee.CollectorApi/Metriquee.CollectorApi.csproj", "Metriquee.CollectorApi/"]
+COPY ["Metriquee.IngestApi/Metriquee.IngestApi.csproj", "Metriquee.IngestApi/"]
 COPY ["Metriquee.Shared/Metriquee.Shared.csproj", "Metriquee.Shared/"]
-RUN dotnet restore "Metriquee.CollectorApi/Metriquee.CollectorApi.csproj"
+RUN dotnet restore "Metriquee.IngestApi/Metriquee.IngestApi.csproj"
 COPY . .
-WORKDIR "/src/Metriquee.CollectorApi"
-RUN dotnet build "./Metriquee.CollectorApi.csproj" -c $BUILD_CONFIGURATION -o /app/build
+WORKDIR "/src/Metriquee.IngestApi"
+RUN dotnet build "./Metriquee.IngestApi.csproj" -c $BUILD_CONFIGURATION -o /app/build
 
 FROM build AS publish
 ARG BUILD_CONFIGURATION=Release
-RUN dotnet publish "./Metriquee.CollectorApi.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
+RUN dotnet publish "./Metriquee.IngestApi.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
 
 FROM base AS final
 WORKDIR /app
 COPY --from=publish /app/publish .
-ENTRYPOINT ["dotnet", "Metriquee.CollectorApi.dll"]
+ENTRYPOINT ["dotnet", "Metriquee.IngestApi.dll"]

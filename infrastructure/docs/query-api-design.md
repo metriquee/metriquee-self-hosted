@@ -13,14 +13,14 @@
 ## 1. Decisions & deviations from the source prompt
 
 The prompt (`04-claude-code-selfhost-collector-apis.md`) recommends a *fresh* PostgreSQL/Timescale
-collector. This repo already ships a working Mongo/MinIO/ES pipeline, so per the chosen approach we
+ingest service. This repo already ships a working Mongo/MinIO/ES pipeline, so per the chosen approach we
 **reuse that storage** and add the query layer on top. Concrete deviations, with reasons:
 
 | Prompt recommendation | What we do | Why |
 |---|---|---|
 | PostgreSQL/TimescaleDB | Reuse MongoDB (events) + MinIO (bodies) + Elasticsearch (search) | Ingestion already persists here; rewriting the data layer is out of scope. |
 | Continuous aggregates / rollup tables | **On-demand aggregation** via Mongo aggregation pipeline (`$percentile`, `$dateTrunc`); rollup collection documented as the scale path | Self-host volumes are modest; avoids a second write path. Rollups are a clean later add. |
-| Store API-key **hashes only** | `appId` exposed in URLs is a non-secret SHA-256 hash of the key; the raw key lives in the shared Mongo `app_registry` (created from the dashboard, same registry the collector trusts) and, as today, inside event documents | Events already store the raw `ApiKey`. The hash keeps the secret out of dashboard URLs without a schema migration. *(Update: keys were originally read from config; they now live only in the `app_registry`.)* |
+| Store API-key **hashes only** | `appId` exposed in URLs is a non-secret SHA-256 hash of the key; the raw key lives in the shared Mongo `app_registry` (created from the dashboard, same registry the ingest API trusts) and, as today, inside event documents | Events already store the raw `ApiKey`. The hash keeps the secret out of dashboard URLs without a schema migration. *(Update: keys were originally read from config; they now live only in the `app_registry`.)* |
 | EF Core / Dapper | MongoDB.Driver + Minio + Elastic clients (already referenced by the worker) | Same drivers, same team skills. |
 
 **Assumptions**
@@ -54,8 +54,8 @@ Metriquee.QueryApi/
 
 Compose: the existing `query-api` stub is now active, built from `Metriquee.QueryApi/Dockerfile`,
 exposed on `5001:8080`, depending on `mongo` + `minio-init`. It is reached **directly on `:5001`**
-(not via nginx) to avoid the `/api/*` path collision with the collector — nginx keeps proxying only
-the ingest collector on `/`. (Routing both behind one nginx vhost remains a future option.)
+(not via nginx) to avoid the `/api/*` path collision with the ingest API — nginx keeps proxying only
+the ingest API on `/`. (Routing both behind one nginx vhost remains a future option.)
 
 ---
 
@@ -148,7 +148,7 @@ Common query params: `from`, `to` (UTC), `limit`, `cursor`. All responses are JS
 | POST | `/api/logs` | `X-Api-Key` | `202 Accepted` (publishes batch) | `401` invalid key, `400` unparseable body |
 
 > Note: the prompt asks ingestion to return a `{accepted,rejected}` summary and skip malformed
-> *individual* events. Today the collector validates the envelope and enqueues the whole batch
+> *individual* events. Today the ingest API validates the envelope and enqueues the whole batch
 > (per-event leniency happens in the worker). Aligning the response to `{accepted,rejected}` is
 > listed as an **optional ingestion enhancement** in §8, not part of the query-API build.
 
@@ -247,7 +247,7 @@ Errors: `400` (bad series/step), `401`, `404`, `503`.
 
 `current` = latest `health_events` doc (per category merged) incl. its `entries`. Errors as above.
 
-### Collector self-health (unauthenticated)
+### Ingest API self-health (unauthenticated)
 | Method | Path | Success |
 |---|---|---|
 | GET | `/healthz` | `200 {status:"ok"}` (liveness) |
@@ -264,7 +264,7 @@ Errors: `400` (bad series/step), `401`, `404`, `503`.
 ## 7. Tests (matching prompt deliverable #4)
 
 Integration tests (Testcontainers Mongo, or a Mongo fixture) + WebApplicationFactory:
-1. **Ingestion round-trip** — POST a real `BatchPayload` (camelCase) to the collector test host, run
+1. **Ingestion round-trip** — POST a real `BatchPayload` (camelCase) to the ingest API test host, run
    the worker mapping, assert documents land in Mongo and the health `Data` (JsonElement) path
    persists. *(Reuses/validates the existing pipeline.)*
 2. **Malformed event leniency** — a batch with one bad event still persists the good ones.
@@ -278,7 +278,7 @@ Unit tests: cursor encode/decode, `appId` resolution, `status`-class filter pars
 
 ## 8. Out of scope / optional follow-ups (not built unless requested)
 - Rollup collections + TTL retention jobs (documented in §5; on-demand agg used now).
-- Ingestion `{accepted,rejected}` summary + per-event skip *at the collector* (worker already skips).
+- Ingestion `{accepted,rejected}` summary + per-event skip *at the ingest API* (worker already skips).
 - API-key **hashing at rest** / `appId`-on-events migration (kept consistent with existing #3/#7).
 - ES-backed full-text `search` endpoint (Mongo covers the required query shapes; ES optional).
 - Body encryption at rest in MinIO (documented posture; not implemented).

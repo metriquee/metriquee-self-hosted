@@ -1,6 +1,6 @@
 using Metriquee.Shared.Contracts;
 
-namespace Metriquee.CollectorApi.Models;
+namespace Metriquee.IngestApi.Models;
 
 public sealed record BatchPayload
 {

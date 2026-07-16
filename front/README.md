@@ -45,7 +45,7 @@ environment/release. They appear only for apps whose agent reports those resourc
 ## Registration
 
 "Register app" (Apps page → `POST /api/apps`) mints an ingest key and returns a **connection string**
-— collector endpoint + key in one value, shown in the dialog and re-copyable from the Apps list. Paste
+— ingest API endpoint + key in one value, shown in the dialog and re-copyable from the Apps list. Paste
 it into the instrumented app's `Metriquee:Sender:ConnectionString` (see the
 [agent package](../../Packages/metriquee-netcore/README.md)).
 

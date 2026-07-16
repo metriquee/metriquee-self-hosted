@@ -1,11 +1,11 @@
-@Metriquee.CollectorApi_HostAddress = http://localhost:5025
+@Metriquee.IngestApi_HostAddress = http://localhost:5025
 @ApiKey = dev-api-key-change-me
 
 ### Liveness
-GET {{Metriquee.CollectorApi_HostAddress}}/health/live
+GET {{Metriquee.IngestApi_HostAddress}}/health/live
 
 ### Publish a batch to RabbitMQ
-POST {{Metriquee.CollectorApi_HostAddress}}/api/logs
+POST {{Metriquee.IngestApi_HostAddress}}/api/logs
 Content-Type: application/json
 X-Api-Key: {{ApiKey}}
 
@@ -38,7 +38,7 @@ X-Api-Key: {{ApiKey}}
 }
 
 ### Log-only endpoint (no RabbitMQ publish)
-POST {{Metriquee.CollectorApi_HostAddress}}/api/logs/console
+POST {{Metriquee.IngestApi_HostAddress}}/api/logs/console
 Content-Type: application/json
 X-Api-Key: {{ApiKey}}
 

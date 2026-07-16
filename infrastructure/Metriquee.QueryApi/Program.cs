@@ -18,7 +18,7 @@ builder.Services.AddMongo(builder.Configuration);
 builder.Services.AddMinio(builder.Configuration);
 builder.Services.AddElasticSearch(builder.Configuration);
 
-// Persisted app registry (shared with the collector) — the single source of truth for apps/keys.
+// Persisted app registry (shared with the ingest API) — the single source of truth for apps/keys.
 // Apps and their ingest keys are created from the dashboard via POST /api/apps; there is no static
 // app config. AppRegistry resolves appId <-> ingest key entirely from this registry.
 builder.Services.AddAppRegistry(builder.Configuration);
