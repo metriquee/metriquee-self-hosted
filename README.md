@@ -54,13 +54,13 @@ development, credentials, ports), writes a `.env`, and starts the whole stack.
 **Linux / macOS**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/metriquee/metriquee-infrastructure/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/main/infrastructure/install.sh | bash
 ```
 
 **Windows (PowerShell)**
 
 ```powershell
-irm https://raw.githubusercontent.com/metriquee/metriquee-infrastructure/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/main/infrastructure/install.ps1 | iex
 ```
 
 ### Manual (Docker Compose)
