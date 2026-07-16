@@ -1,0 +1,177 @@
+import { useEffect, useMemo, useState } from "react";
+import { useParams, useSearchParams } from "react-router-dom";
+import { useHttpList, type HttpFilters } from "../lib/hooks";
+import { durColor, fmtClock, fmtMs, fmtNum, methodColor, statusColor } from "../lib/format";
+import type { HttpListItem } from "../lib/types";
+import { RequestDrawer } from "../components/RequestDrawer";
+import { Icon, SearchIcon } from "../components/Icon";
+import { Card, EmptyState, ProblemBanner, Skeleton } from "../components/ui";
+
+const METHODS = ["all", "GET", "POST", "PUT", "DELETE"];
+const STATUSES = ["all", "2xx", "3xx", "4xx", "5xx"];
+const GRID = "118px 64px 1fr 78px 96px 1fr 38px";
+
+type SortCol = "time" | "dur";
+
+export function RequestsPage() {
+  const { appId = "" } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const drawerId = searchParams.get("req");
+
+  const [pathInput, setPathInput] = useState(searchParams.get("path") ?? "");
+  const [pathFilter, setPathFilter] = useState(searchParams.get("path") ?? "");
+  const [method, setMethod] = useState(searchParams.get("method") ?? "all");
+  const [status, setStatus] = useState("all");
+  const [slowOnly, setSlowOnly] = useState(false);
+  const [sortCol, setSortCol] = useState<SortCol>("time");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+
+  // Debounce the path filter input.
+  useEffect(() => {
+    const t = setTimeout(() => setPathFilter(pathInput.trim()), 350);
+    return () => clearTimeout(t);
+  }, [pathInput]);
+
+  const filters: HttpFilters = {
+    path: pathFilter || undefined,
+    method: method === "all" ? undefined : method,
+    status: status === "all" ? undefined : status,
+    minDuration: slowOnly ? 1000 : undefined,
+  };
+
+  const query = useHttpList(appId, filters);
+  const rows = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data]);
+
+  const sorted = useMemo(() => {
+    const arr = [...rows];
+    arr.sort((a, b) => {
+      const av = sortCol === "time" ? new Date(a.timestamp).getTime() : a.durationMs;
+      const bv = sortCol === "time" ? new Date(b.timestamp).getTime() : b.durationMs;
+      return sortDir === "desc" ? bv - av : av - bv;
+    });
+    return arr;
+  }, [rows, sortCol, sortDir]);
+
+  const toggleSort = (col: SortCol) => {
+    if (sortCol === col) setSortDir((d) => (d === "desc" ? "asc" : "desc"));
+    else {
+      setSortCol(col);
+      setSortDir("desc");
+    }
+  };
+  const arrow = (col: SortCol) => (sortCol === col ? (sortDir === "desc" ? "↓" : "↑") : "");
+
+  const openRow = (id: string) => setSearchParams((p) => { p.set("req", id); return p; }, { replace: false });
+  const closeDrawer = () => setSearchParams((p) => { p.delete("req"); return p; }, { replace: false });
+
+  const clearFilters = () => {
+    setPathInput("");
+    setMethod("all");
+    setStatus("all");
+    setSlowOnly(false);
+  };
+  const hasFilter = !!pathFilter || method !== "all" || status !== "all" || slowOnly;
+
+  return (
+    <div style={{ padding: "18px 22px 40px" }}>
+      <div style={{ marginBottom: 14 }}>
+        <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>HTTP requests</h1>
+        <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--text-2)" }}>
+          {fmtNum(rows.length)} loaded{query.hasNextPage ? "+" : ""} · sorted by {sortCol} (loaded rows)
+        </p>
+      </div>
+
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
+        <div style={{ position: "relative", width: 260 }}>
+          <SearchIcon style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)" }} />
+          <input value={pathInput} onChange={(e) => setPathInput(e.target.value)} placeholder="Filter by path…" className="mono" style={{ width: "100%", padding: "7px 10px 7px 31px", fontSize: 12 }} />
+        </div>
+        <Segmented options={METHODS} value={method} onChange={setMethod} colorFor={(m) => (m === "all" ? "var(--text)" : methodColor(m))} />
+        <Segmented options={STATUSES} value={status} onChange={setStatus} />
+        <button onClick={() => setSlowOnly((s) => !s)} className="btn" style={{ fontSize: 11, padding: "6px 10px", borderColor: slowOnly ? "var(--accent)" : "var(--border-2)", color: slowOnly ? "var(--accent-2)" : "var(--text-2)", background: slowOnly ? "var(--accent-soft)" : "var(--surface-2)" }}>
+          Slow &gt; 1s
+        </button>
+        {hasFilter && <button onClick={clearFilters} className="btn-ghost" style={{ fontSize: 12 }}>Clear</button>}
+      </div>
+
+      <Card style={{ overflow: "hidden" }}>
+        <div className="mono" style={{ display: "grid", gridTemplateColumns: GRID, padding: "9px 14px", borderBottom: "1px solid var(--border)", background: "var(--surface-2)", fontSize: 10.5, fontWeight: 600, letterSpacing: ".04em", textTransform: "uppercase", color: "var(--text-3)" }}>
+          <SortBtn onClick={() => toggleSort("time")}>Time {arrow("time")}</SortBtn>
+          <span>Method</span>
+          <span>Path</span>
+          <span>Status</span>
+          <SortBtn onClick={() => toggleSort("dur")}>Latency {arrow("dur")}</SortBtn>
+          <span>Trace</span>
+          <span />
+        </div>
+
+        {query.isLoading ? (
+          Array.from({ length: 10 }).map((_, i) => (
+            <div key={i} style={{ padding: "10px 14px", borderBottom: "1px solid var(--border)" }}><Skeleton height={16} /></div>
+          ))
+        ) : query.error ? (
+          <div style={{ padding: 16 }}><ProblemBanner error={query.error} onRetry={() => query.refetch()} /></div>
+        ) : sorted.length === 0 ? (
+          <EmptyState title="No requests match your filters" action={hasFilter ? <button onClick={clearFilters} className="btn-ghost" style={{ fontSize: 12 }}>Clear filters</button> : undefined} />
+        ) : (
+          sorted.map((r) => <Row key={r.id} r={r} onOpen={() => openRow(r.id)} />)
+        )}
+
+        {query.hasNextPage && (
+          <div style={{ padding: 12, textAlign: "center" }}>
+            <button onClick={() => query.fetchNextPage()} disabled={query.isFetchingNextPage} className="btn" style={{ fontSize: 12 }}>
+              {query.isFetchingNextPage ? "Loading…" : "Load more"}
+            </button>
+          </div>
+        )}
+      </Card>
+
+      {drawerId && <RequestDrawer appId={appId} eventId={drawerId} onClose={closeDrawer} />}
+    </div>
+  );
+}
+
+function Row({ r, onOpen }: { r: HttpListItem; onOpen: () => void }) {
+  return (
+    <button onClick={onOpen} className="row-hover" style={{ display: "grid", gridTemplateColumns: GRID, alignItems: "center", width: "100%", padding: "8px 14px", border: "none", borderBottom: "1px solid var(--border)", background: "none", color: "var(--text)", cursor: "pointer", textAlign: "left", font: "inherit" }}>
+      <span className="mono" style={{ fontSize: 11.5, color: "var(--text-2)" }}>{fmtClock(r.timestamp)}</span>
+      <span className="mono" style={{ fontSize: 11, fontWeight: 600, color: methodColor(r.method) }}>{r.method}</span>
+      <span className="mono" style={{ fontSize: 12.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", paddingRight: 10 }}>{r.path}</span>
+      <span className="mono" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11.5, fontWeight: 600, color: statusColor(r.statusCode) }}>
+        <span style={{ width: 6, height: 6, borderRadius: "50%", background: statusColor(r.statusCode) }} />
+        {r.statusCode}
+      </span>
+      <span className="mono" style={{ fontSize: 12, color: durColor(r.durationMs), fontWeight: 500 }}>{fmtMs(r.durationMs)}</span>
+      <span className="mono" style={{ fontSize: 11, color: "var(--text-3)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.traceId}</span>
+      <span style={{ textAlign: "right" }}><Icon name="chevronRight" size={15} stroke="var(--text-3)" strokeWidth={2} /></span>
+    </button>
+  );
+}
+
+function SortBtn({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
+  return (
+    <button onClick={onClick} style={{ textAlign: "left", background: "none", border: "none", color: "inherit", font: "inherit", fontSize: 10.5, fontWeight: 600, textTransform: "uppercase", letterSpacing: ".04em", cursor: "pointer", display: "flex", alignItems: "center", gap: 4 }}>
+      {children}
+    </button>
+  );
+}
+
+function Segmented({ options, value, onChange, colorFor }: { options: string[]; value: string; onChange: (v: string) => void; colorFor?: (v: string) => string }) {
+  return (
+    <div style={{ display: "flex", gap: 2, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 8, padding: 2 }}>
+      {options.map((o) => {
+        const active = value === o;
+        return (
+          <button
+            key={o}
+            onClick={() => onChange(o)}
+            className="mono"
+            style={{ padding: "5px 9px", border: "none", borderRadius: 6, cursor: "pointer", font: "inherit", fontSize: 11, fontWeight: 600, background: active ? "var(--surface)" : "transparent", color: active ? (colorFor ? colorFor(o) : "var(--text)") : "var(--text-3)" }}
+          >
+            {o}
+          </button>
+        );
+      })}
+    </div>
+  );
+}

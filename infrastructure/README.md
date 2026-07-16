@@ -1,0 +1,191 @@
+# Metriquee — Self-Hosted Telemetry Platform
+
+The **server side** of the `Metriquee.NetCore` agent: it ingests batched telemetry (HTTP requests,
+exceptions, runtime metrics, health) from instrumented apps, persists it, and serves it to a
+dashboard. This repo is the self-host infrastructure — an ingestion pipeline plus a query API, wired
+together with `docker compose`.
+
+---
+
+## What it already does (implemented today)
+
+| Area | Capability |
+|---|---|
+| **Request monitoring** | Per-request path / method / status / duration, request & response body capture (with header + JSON field masking), endpoint aggregation, overview KPIs. |
+| **Error tracking** | Exception capture and grouping, plus a full issue workflow — assign, resolve, ignore / snooze, comments, and **regression detection** (a resolved issue reopens when it recurs in a new release). |
+| **Metrics** | Runtime metrics: CPU, working set, managed heap, GC gen0/1/2 counts, thread-pool stats, requests/sec. |
+| **Health** | Pluggable custom health checks (`IMetriqueeChecker`) with a worst-of rollup status per app. |
+| **Search** | Elasticsearch full-text + filtered search over log events, with highlights. |
+| **Tracing** | Request correlation by `traceId` (HTTP events + exceptions for a request). |
+| **Tagging** | `environment` / `release` / `host` carried end-to-end and filterable across every view. |
+| **Alerting** | Telegram + generic webhook channels, threshold and event-driven rules, cooldown, recovery notifications, history, and per-channel test send. |
+| **Multi-app** | App registry with per-app ingest keys and ready-to-paste connection strings. |
+| **Platform** | Operator login (email/password sessions), read-only Query API, self-hosted `docker compose` stack with a guided installer. |
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Agent["Instrumented apps<br/>(Metriquee.NetCore)"] -->|"X-Api-Key"| Collector["Collector :8080"]
+    Collector -->|"RabbitMQ"| Worker["Worker"]
+    Worker --> Mongo[("MongoDB")]
+    Worker --> MinIO[("MinIO bodies")]
+    Worker --> ES[("Elasticsearch")]
+    Dashboard["Dashboard / operators"] -->|"Bearer session"| Query["Query API :5001"]
+    Query --> Mongo
+    Query --> MinIO
+    Query --> ES
+```
+
+The collector is thin and fast (validate key → enqueue → `202`); persistence, body offload and
+indexing happen asynchronously in the worker. The query API is read-only.
+
+| Component | Project | Responsibility |
+|---|---|---|
+| **Collector API** | `Metriquee.CollectorApi` | Authenticates the ingest `X-Api-Key`, accepts batches, publishes to RabbitMQ. |
+| **Worker Service** | `Metriquee.WorkerService` | Consumes batches; persists to Mongo, offloads bodies to MinIO, indexes to Elasticsearch. |
+| **Query API** | `Metriquee.QueryApi` | Operator-authenticated read API for the dashboard (Mongo aggregates, MinIO bodies, Elasticsearch full-text search). |
+
+---
+
+## Quick start
+
+### Guided installer (recommended)
+
+The installer checks for Docker, fetches the project if you don't already have it, asks a few
+questions (production vs development, credentials, ports), writes a `.env`, and starts the stack.
+
+**Linux / macOS**
+```bash
+curl -fsSL https://raw.githubusercontent.com/metriquee/metriquee-infrastructure/main/install.sh | bash
+```
+
+**Windows (PowerShell)**
+```powershell
+irm https://raw.githubusercontent.com/metriquee/metriquee-infrastructure/main/install.ps1 | iex
+```
+
+> The build-from-source path lays the dashboard and backend out as sibling `front/` and
+> `infrastructure/` folders — the `dashboard` compose service builds from `../front`. `git` is
+> required for the standalone download.
+
+### Manual
+
+```bash
+cp .env.example .env          # then edit credentials/ports for a real deployment
+docker compose up -d --build  # production (core services only)
+```
+
+Open the dashboard at **http://localhost:3000**, create an operator account, and click **Register
+app** to get a connection string — paste it into your app's `Metriquee:Sender:ConnectionString` (see
+the [agent package](../../Packages/metriquee-netcore/README.md)).
+
+### Production vs development
+
+The stack is split into two compose files so production users only run the core platform:
+
+| File | Contents |
+|---|---|
+| `docker-compose.yml` | **Production** — Elasticsearch, RabbitMQ, MongoDB, MinIO, collector/worker/query APIs, dashboard. |
+| `docker-compose.dev.yml` | **Dev/admin tools** overlay — nginx reverse proxy, Kibana, mongo-express, Nginx Proxy Manager (data-inspection / ops UIs not needed in production). |
+
+In production there is no bundled proxy: apps ingest directly to the collector (`COLLECTOR_PORT`, default
+`5000`), or you put your own ingress/TLS in front of it and set `INGEST_BASE_URL` accordingly. The dev
+overlay adds an nginx convenience proxy on `INGEST_PORT` (default `8080`).
+
+```bash
+# Production
+docker compose up -d --build
+
+# Development (core + admin tools)
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+```
+
+All credentials and host ports are overridable via `.env` (see [`.env.example`](.env.example)). The
+compose files keep working with built-in dev defaults when no `.env` is present — **change the
+passwords for any real deployment.**
+
+Local dev without containers:
+
+```bash
+dotnet build Metriquee.sln -c Release
+dotnet test  Metriquee.QueryApi.Tests   # integration tests skip if Docker is absent
+dotnet run   --project Metriquee.CollectorApi
+dotnet run   --project Metriquee.QueryApi
+```
+
+---
+
+## Ports (compose defaults)
+
+| URL | Service | Stack |
+|---|---|---|
+| http://localhost:3000 | Dashboard | production |
+| http://localhost:5000 | Collector API (ingest) | production |
+| http://localhost:5001 | Query API | production |
+| http://localhost:15672 | RabbitMQ (`admin` / `admin`) | production |
+| http://localhost:9001 | MinIO console (`minioadmin` / `minioadmin`) | production |
+| http://localhost:8080 | nginx (reverse proxy → collector) | **dev only** |
+| http://localhost:5601 | Kibana (`elastic` / `ela_pass`) | **dev only** |
+| http://localhost:8081 | mongo-express (`admin` / `admin`) | **dev only** |
+| http://localhost:81 | Nginx Proxy Manager (`admin@example.com` / `changeme`) | **dev only** |
+
+Credentials shown are the dev defaults; override them in `.env`.
+
+---
+
+## Authentication
+
+Two independent credentials by design:
+
+- **Ingestion** → `X-Api-Key` (the app's ingest key), created via **Register app** and stored in the
+  Mongo `app_registry`. No keys in config.
+- **Query / dashboard** → `Authorization: Bearer <session-token>`. Operators register / sign in with
+  email + password; accounts live in Mongo (passwords PBKDF2-hashed). No auth secrets in config.
+
+Apps are addressed by a non-secret `appId` = `SHA-256(apiKey)[..16]`; the raw key never appears in
+query URLs.
+
+---
+
+## Configuration
+
+Everything is environment-overridable (`Section__Key` / `Section__Key__0`). The committed
+`appsettings.json` files carry **dev defaults only** — change them for any real deployment.
+
+| Setting | Where | Dev default |
+|---|---|---|
+| `OperatorAuth:SessionTtlHours` | Query API | `720` (30 days) |
+| `RabbitMQ` / `Mongo` / `MinIO` / `ElasticSearch` | Collector & Worker | container hostnames |
+| `Mongo` / `MinIO` / `ElasticSearch` | Query API | container hostnames (same cluster the worker writes) |
+
+---
+
+## Alerting
+
+Operators configure **channels** (Telegram / generic webhook) and **rules** from the dashboard
+(**Alerts**); both persist to Mongo (`alert_channels`, `alert_rules`). The notification layer is
+pluggable — a new channel type is one `INotificationProvider` class + a DI registration in
+`Metriquee.Shared/Alerting`. Use **Test** on a channel to verify a bot token / webhook before relying
+on it.
+
+- **Secrets** (Telegram `botToken`, webhook `secret`) live in Mongo and are **write-only** over the
+  API (reads return only a "configured" flag). Encryption-at-rest is a deployment concern.
+- **Webhooks** are signed `X-Metriquee-Signature: sha256=<hmac>` when a secret is set; only `http(s)`
+  URLs are accepted. A hosted/SaaS deployment should add SSRF protection (block internal targets).
+
+**Evaluation + delivery (in the worker).** Detection and delivery are decoupled by a durable `alerts`
+queue so ingestion stays fast and delivery gets independent retry:
+
+- **Inline detection** runs as each batch is processed (it already sees every event): `new-exception-issue`
+  and `exception-regression` (from the issue upsert's transitions) and `health-degraded`.
+- The **`AlertEvaluatorService`** sweeps window/threshold rules on a timer (`Alerting:EvaluationIntervalSeconds`,
+  default 60s): `error-rate`, `latency-p95`, `cpu`, `memory`, `no-data`. A global (`*`) rule fans out over
+  every registered app; each rule honours its `EnvironmentFilter`.
+- **Cooldown + recovery** are tracked in `alert_state`: a rule won't re-notify within its `CooldownSeconds`,
+  and threshold rules send a one-shot back-to-normal notification when they recover.
+- The **`AlertDeliveryConsumer`** drains `alerts`, fans out via the providers, and records each fired/recovered
+  alert and its per-channel outcome in `alert_history` (surfaced at `GET /apps/{appId}/alerts/history` and the
+  dashboard's **Alert history** view).

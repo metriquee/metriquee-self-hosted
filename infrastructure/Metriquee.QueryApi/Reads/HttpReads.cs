@@ -1,0 +1,140 @@
+using Metriquee.QueryApi.Common;
+using Metriquee.QueryApi.Models;
+using Metriquee.QueryApi.Storage;
+using MongoDB.Bson;
+using MongoDB.Driver;
+
+namespace Metriquee.QueryApi.Reads;
+
+public sealed class HttpReads(MongoCollections collections, BodyStore bodies)
+{
+    public async Task<Paged<HttpListItem>> ListAsync(
+        string apiKey, TimeRange range, string? path, string? method, StatusFilter? status,
+        long? minDuration, Cursor? cursor, int limit, CancellationToken ct,
+        string? env = null, string? release = null)
+    {
+        var fb = Builders<HttpEventReadModel>.Filter;
+        var filters = new List<FilterDefinition<HttpEventReadModel>>
+        {
+            fb.Eq(x => x.ApiKey, apiKey),
+            fb.Gte(x => x.Timestamp, range.From),
+            fb.Lte(x => x.Timestamp, range.To)
+        };
+
+        if (!string.IsNullOrEmpty(env)) filters.Add(fb.Eq(x => x.Environment, env));
+        if (!string.IsNullOrEmpty(release)) filters.Add(fb.Eq(x => x.Release, release));
+        if (!string.IsNullOrEmpty(path)) filters.Add(fb.Eq(x => x.Path, path));
+        if (!string.IsNullOrEmpty(method)) filters.Add(fb.Eq(x => x.Method, method.ToUpperInvariant()));
+        if (status is { } s)
+            filters.Add(fb.And(fb.Gte(x => x.StatusCode, s.Min), fb.Lte(x => x.StatusCode, s.Max)));
+        if (minDuration is { } md) filters.Add(fb.Gte(x => x.DurationMs, md));
+        if (cursor is { } c)
+            filters.Add(fb.Or(
+                fb.Lt(x => x.Timestamp, c.Timestamp),
+                fb.And(fb.Eq(x => x.Timestamp, c.Timestamp), fb.Lt(x => x.Id, c.Id))));
+
+        var sort = Builders<HttpEventReadModel>.Sort.Descending(x => x.Timestamp).Descending(x => x.Id);
+        var docs = await collections.Http.Find(fb.And(filters)).Sort(sort).Limit(limit + 1).ToListAsync(ct);
+
+        return Pager.Build(docs, limit, Map, d => new Cursor(d.Timestamp, d.Id));
+    }
+
+    public async Task<HttpDetail?> DetailAsync(string apiKey, string eventId, CancellationToken ct)
+    {
+        if (!ObjectId.TryParse(eventId, out var oid)) return null;
+
+        var doc = await collections.Http
+            .Find(x => x.ApiKey == apiKey && x.Id == oid)
+            .FirstOrDefaultAsync(ct);
+        if (doc is null) return null;
+
+        var request = await bodies.FetchAsync(doc.RequestBodyKey, ct);
+        var response = await bodies.FetchAsync(doc.ResponseBodyKey, ct);
+
+        return new HttpDetail(
+            doc.Id.ToString(), doc.Timestamp, doc.Path, doc.Method, doc.StatusCode, doc.DurationMs, doc.TraceId,
+            doc.Headers ?? new Dictionary<string, string?[]>(),
+            doc.RequestSizeBytes, doc.ResponseSizeBytes,
+            request.Content, response.Content,
+            request.Unavailable || response.Unavailable,
+            doc.Environment, doc.Release, doc.Host);
+    }
+
+    public async Task<IReadOnlyList<HttpListItem>> ByTraceAsync(string apiKey, string traceId, CancellationToken ct)
+    {
+        var docs = await collections.Http
+            .Find(x => x.ApiKey == apiKey && x.TraceId == traceId)
+            .SortByDescending(x => x.Timestamp)
+            .Limit(200)
+            .ToListAsync(ct);
+
+        return docs.Select(Map).ToList();
+    }
+
+    public async Task<HttpOverview> OverviewAsync(string apiKey, TimeRange range, CancellationToken ct,
+        string? env = null, string? release = null)
+    {
+        var pipeline = new[]
+        {
+            new BsonDocument("$match", Agg.Match(apiKey, range, Agg.Dimensions(env, release))),
+            new BsonDocument("$group", Agg.HttpStatsGroup(BsonNull.Value))
+        };
+
+        var doc = (await collections.Http.Aggregate<BsonDocument>(pipeline, cancellationToken: ct).ToListAsync(ct))
+            .FirstOrDefault();
+
+        if (doc is null)
+            return new HttpOverview(0, 0, 0, 0, new Percentiles(0, 0, 0), new StatusClasses(0, 0, 0, 0, 0));
+
+        var count = doc.GetValue("count", 0).ToInt64();
+        var classes = Agg.ReadStatusClasses(doc);
+        var seconds = range.TotalSeconds;
+
+        return new HttpOverview(
+            count,
+            count / seconds,
+            count > 0 ? classes.FiveXx / (double)count : 0,
+            count > 0 ? classes.FourXx / (double)count : 0,
+            Agg.ReadPercentiles(doc.GetValue("p", BsonNull.Value)),
+            classes);
+    }
+
+    public async Task<IReadOnlyList<EndpointAggregate>> EndpointsAsync(string apiKey, TimeRange range,
+        CancellationToken ct, string? env = null, string? release = null)
+    {
+        var groupId = new BsonDocument { { "path", "$Path" }, { "method", "$Method" } };
+        var pipeline = new[]
+        {
+            new BsonDocument("$match", Agg.Match(apiKey, range, Agg.Dimensions(env, release))),
+            new BsonDocument("$group", Agg.HttpStatsGroup(groupId)),
+            new BsonDocument("$sort", new BsonDocument("count", -1)),
+            new BsonDocument("$limit", 500)
+        };
+
+        var results = await collections.Http.Aggregate<BsonDocument>(pipeline, cancellationToken: ct).ToListAsync(ct);
+        var seconds = range.TotalSeconds;
+
+        return results.Select(r =>
+        {
+            var id = r["_id"].AsBsonDocument;
+            var count = r.GetValue("count", 0).ToInt64();
+            var classes = Agg.ReadStatusClasses(r);
+            var errors = classes.FourXx + classes.FiveXx;
+
+            return new EndpointAggregate(
+                id.GetValue("path", "").AsString,
+                id.GetValue("method", "").AsString,
+                count,
+                classes,
+                count > 0 ? errors / (double)count * 100 : 0,
+                Agg.ReadPercentiles(r.GetValue("p", BsonNull.Value)),
+                count / seconds);
+        }).ToList();
+    }
+
+    private static HttpListItem Map(HttpEventReadModel d)
+    {
+        return new HttpListItem(d.Id.ToString(), d.Timestamp, d.Path, d.Method, d.StatusCode, d.DurationMs, d.TraceId,
+            d.Environment, d.Release);
+    }
+}

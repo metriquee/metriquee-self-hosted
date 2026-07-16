@@ -1,0 +1,86 @@
+/* Metriquee dashboard — global design tokens (ported verbatim from the design mockup)
+   plus a small set of reusable utility classes. Theme is switched via data-theme on <html>. */
+
+* { box-sizing: border-box; }
+html, body, #root { margin: 0; padding: 0; height: 100%; }
+body {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+}
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--border-2); border-radius: 6px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-3); background-clip: padding-box; }
+
+:root, [data-theme="dark"] {
+  --bg:#0b0f14; --surface:#10151c; --surface-2:#161d27; --surface-3:#1d2632;
+  --border:#212c39; --border-2:#2c3848; --text:#e7eef6; --text-2:#9aabbf; --text-3:#637488;
+  --accent:#8b5cf6; --accent-2:#a78bfa; --accent-soft:rgba(139,92,246,.15);
+  --ok:#34d399; --ok-soft:rgba(52,211,153,.14); --info:#60a5fa; --info-soft:rgba(96,165,250,.14);
+  --warn:#fbbf24; --warn-soft:rgba(251,191,36,.15); --err:#f87171; --err-soft:rgba(248,113,113,.14);
+  --shadow:0 16px 40px rgba(0,0,0,.5);
+}
+[data-theme="light"] {
+  --bg:#eef1f6; --surface:#ffffff; --surface-2:#f4f6fa; --surface-3:#e9edf3;
+  --border:#e1e6ee; --border-2:#ccd5e1; --text:#101a26; --text-2:#54637a; --text-3:#8090a3;
+  --accent:#7c3aed; --accent-2:#6d28d9; --accent-soft:rgba(124,58,237,.10);
+  --ok:#0d9f6e; --ok-soft:rgba(13,159,110,.12); --info:#2563eb; --info-soft:rgba(37,99,235,.10);
+  --warn:#b45309; --warn-soft:rgba(217,119,6,.13); --err:#dc2626; --err-soft:rgba(220,38,38,.10);
+  --shadow:0 16px 40px rgba(16,24,40,.14);
+}
+
+@keyframes mq-spin { to { transform: rotate(360deg); } }
+@keyframes mq-pulse { 0%,100% { opacity:1; } 50% { opacity:.35; } }
+@keyframes mq-shimmer { 0% { background-position: -400px 0; } 100% { background-position: 400px 0; } }
+@keyframes mq-slidein { from { transform: translateX(28px); opacity:0; } to { transform: translateX(0); opacity:1; } }
+@keyframes mq-fade { from { opacity:0; } to { opacity:1; } }
+
+.mq-skel {
+  background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface-3) 37%, var(--surface-2) 63%);
+  background-size: 800px 100%;
+  animation: mq-shimmer 1.3s infinite linear;
+  border-radius: 6px;
+}
+
+/* ---- reusable primitives ---- */
+.mono { font-family: "IBM Plex Mono", monospace; }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+}
+.btn {
+  font: inherit;
+  border-radius: 9px;
+  cursor: pointer;
+  border: 1px solid var(--border-2);
+  background: var(--surface-2);
+  color: var(--text);
+  padding: 7px 12px;
+  transition: background .12s;
+}
+.btn:hover { background: var(--surface-3); }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn-primary:hover { background: var(--accent-2); }
+.btn-primary:disabled { opacity: .5; cursor: not-allowed; }
+.btn-ghost { background: none; border: none; color: var(--accent-2); font-weight: 600; padding: 0; }
+.btn-danger { background: var(--err); border-color: var(--err); color: #fff; }
+.btn-danger:hover { filter: brightness(.93); }
+.btn-danger:disabled { opacity: .5; cursor: not-allowed; }
+
+.row-hover:hover { background: var(--surface-2); }
+
+input, textarea, select {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border-2);
+  border-radius: 9px;
+  outline: none;
+}
+input:focus, textarea:focus { border-color: var(--accent); }
+
+h1 { letter-spacing: -.01em; }
+a { color: var(--accent-2); }

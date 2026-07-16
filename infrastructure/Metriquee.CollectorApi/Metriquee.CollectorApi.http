@@ -1,0 +1,50 @@
+@Metriquee.CollectorApi_HostAddress = http://localhost:5025
+@ApiKey = dev-api-key-change-me
+
+### Liveness
+GET {{Metriquee.CollectorApi_HostAddress}}/health/live
+
+### Publish a batch to RabbitMQ
+POST {{Metriquee.CollectorApi_HostAddress}}/api/logs
+Content-Type: application/json
+X-Api-Key: {{ApiKey}}
+
+{
+  "apiKey": "{{ApiKey}}",
+  "flushedAt": "2026-06-14T12:00:00Z",
+  "httpEvents": [],
+  "exceptionEvents": [],
+  "metricsEvents": [],
+  "healthEvents": [
+    {
+      "timestamp": "2026-06-14T12:00:00Z",
+      "category": "readiness",
+      "status": "Healthy",
+      "entries": {
+        "mongo": {
+          "status": "Healthy",
+          "description": "ok",
+          "data": {
+            "latencyMs": 12,
+            "nested": {
+              "ok": true
+            }
+          },
+          "duration": "00:00:00.0120000"
+        }
+      }
+    }
+  ]
+}
+
+### Log-only endpoint (no RabbitMQ publish)
+POST {{Metriquee.CollectorApi_HostAddress}}/api/logs/console
+Content-Type: application/json
+X-Api-Key: {{ApiKey}}
+
+{
+  "apiKey": "{{ApiKey}}",
+  "flushedAt": "2026-06-14T12:00:00Z"
+}
+
+###

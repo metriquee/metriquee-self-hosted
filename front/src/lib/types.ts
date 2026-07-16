@@ -1,0 +1,424 @@
+// TypeScript mirrors of the Metriquee Query API response DTOs.
+// Field names match the API's camelCase JSON (see Metriquee.QueryApi/Models/Responses.cs
+// and apis.md). The API is read-only and operator-authenticated.
+
+export type HealthStatus = "Healthy" | "Degraded" | "Unhealthy" | string;
+
+// ---- Auth ----
+export interface AuthRequest {
+  email: string;
+  password: string;
+}
+
+export interface AuthResponse {
+  token: string; // opaque operator session token, sent as Authorization: Bearer
+  email: string;
+  expiresAt: string; // ISO-8601 UTC
+}
+
+// ---- Apps ----
+export interface AppSummary {
+  appId: string;
+  name: string;
+  registered: boolean;
+  lastSeenAt: string | null; // ISO-8601 UTC
+  currentHealth: HealthStatus | null;
+  connectionString: string; // endpoint + key combined — paste into the package config
+}
+
+// ---- Shared value objects ----
+export interface Percentiles {
+  p50: number;
+  p95: number;
+  p99: number;
+}
+
+export interface StatusClasses {
+  "1xx": number;
+  "2xx": number;
+  "3xx": number;
+  "4xx": number;
+  "5xx": number;
+}
+
+// ---- Overview ----
+export interface HttpOverview {
+  count: number;
+  rps: number;
+  errorRate5xx: number;
+  errorRate4xx: number;
+  latencyMs: Percentiles;
+  statusClasses: StatusClasses;
+}
+
+export interface HealthSummary {
+  status: HealthStatus;
+  asOf: string;
+}
+
+export interface ResourceSummary {
+  cpuPercentAvg: number | null;
+  cpuPercentMax: number | null;
+  workingSetBytesAvg: number | null;
+  workingSetBytesMax: number | null;
+}
+
+export interface OverviewResponse {
+  appId: string;
+  from: string;
+  to: string;
+  http: HttpOverview;
+  health: HealthSummary | null;
+  resources: ResourceSummary | null;
+}
+
+// ---- HTTP ----
+export interface HttpListItem {
+  id: string;
+  timestamp: string;
+  path: string;
+  method: string;
+  statusCode: number;
+  durationMs: number;
+  traceId: string;
+  environment?: string | null;
+  release?: string | null;
+}
+
+export interface HttpDetail extends HttpListItem {
+  headers: Record<string, (string | null)[]>;
+  requestSizeBytes: number | null;
+  responseSizeBytes: number | null;
+  requestBody: string | null;
+  responseBody: string | null;
+  bodyUnavailable: boolean;
+  host?: string | null;
+}
+
+export interface EndpointAggregate {
+  path: string;
+  method: string;
+  count: number;
+  statusClasses: StatusClasses;
+  errorRatePct: number;
+  latencyMs: Percentiles;
+  throughputRps: number;
+}
+
+// ---- Exceptions ----
+export interface EndpointRef {
+  path: string | null;
+  method: string | null;
+}
+
+export type IssueStatus = "open" | "resolved" | "ignored" | "regressed" | string;
+
+export interface ExceptionGroup {
+  groupId: string;
+  type: string;
+  message: string;
+  count: number;
+  firstSeen: string;
+  lastSeen: string;
+  affectedEndpoints: EndpointRef[];
+  // Workflow state (M2).
+  status: IssueStatus;
+  assigneeEmail?: string | null;
+  resolvedInRelease?: string | null;
+  regressedInRelease?: string | null;
+  ignoredUntil?: string | null;
+  linkedIssueUrl?: string | null;
+}
+
+export interface IssueComment {
+  author: string;
+  text: string;
+  at: string;
+}
+
+// Returned by the issue mutation endpoints (PATCH / comments).
+export interface IssueView {
+  status: IssueStatus;
+  assigneeEmail: string | null;
+  resolvedInRelease: string | null;
+  regressedInRelease: string | null;
+  resolvedAt: string | null;
+  ignoredUntil: string | null;
+  linkedIssueUrl: string | null;
+  comments: IssueComment[];
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
+export interface UpdateIssueRequest {
+  status?: string | null; // open | resolved | ignored
+  assignee?: string | null; // null = leave, "" = clear
+  resolvedInRelease?: string | null;
+  ignoredUntil?: string | null;
+  linkedIssueUrl?: string | null;
+}
+
+export interface InnerExceptionView {
+  type: string;
+  message: string;
+  stackTrace: string | null;
+  innerException: InnerExceptionView | null;
+}
+
+export interface ExceptionOccurrence {
+  id: string;
+  timestamp: string;
+  traceId: string;
+  path: string | null;
+  method: string | null;
+  type: string;
+  message: string;
+  stackTrace: string;
+  innerException: InnerExceptionView | null;
+  environment?: string | null;
+  release?: string | null;
+}
+
+export interface ExceptionGroupDetail {
+  group: ExceptionGroup;
+  occurrences: ExceptionOccurrence[];
+  nextCursor: string | null;
+  comments: IssueComment[];
+}
+
+// ---- Search (M3, Elasticsearch full-text over the log-events index) ----
+export type SearchEventType = "http" | "exception" | "metrics" | "health" | string;
+
+export interface SearchHit {
+  id: string;
+  timestamp: string;
+  eventType: SearchEventType;
+  traceId: string | null;
+  path: string | null;
+  method: string | null;
+  statusCode: number | null;
+  durationMs: number | null;
+  exceptionType: string | null;
+  exceptionMessage: string | null;
+  environment: string | null;
+  release: string | null;
+  host: string | null;
+  highlights: string[]; // HTML-marked (<em>…</em>) snippets from the matched text
+}
+
+// ---- Traces ----
+export interface TraceResponse {
+  traceId: string;
+  httpEvents: HttpListItem[];
+  exceptions: ExceptionOccurrence[];
+}
+
+// ---- Metrics ----
+export interface SeriesPoint {
+  t: string;
+  v: number | null;
+}
+
+export interface MetricsResponse {
+  step: string;
+  series: Record<string, SeriesPoint[]>;
+}
+
+export type MetricSeriesName = "cpu" | "memory" | "gc" | "threadpool" | "rps";
+
+// ---- Health ----
+export interface HealthEntryView {
+  status: HealthStatus;
+  description: string | null;
+  exceptionMessage: string | null;
+  data: Record<string, unknown> | null;
+  duration: string; // TimeSpan, e.g. "00:00:00.0050000"
+  intervalSeconds: number | null; // how often the custom check runs
+  lastCheckedAt: string | null; // ISO-8601 UTC, when the check last ran
+}
+
+export interface HealthSnapshot {
+  status: HealthStatus;
+  asOf: string;
+  category: string;
+  entries: Record<string, HealthEntryView>;
+}
+
+export interface HealthTimelinePoint {
+  timestamp: string;
+  category: string;
+  status: HealthStatus;
+  entries: Record<string, HealthStatus> | null; // per-check status at this sample
+}
+
+export interface HealthResponse {
+  current: HealthSnapshot | null;
+  timeline: HealthTimelinePoint[];
+  nextCursor: string | null;
+}
+
+// ---- Dimensions (env / release filter values an app has reported) ----
+export interface DimensionsResponse {
+  environments: string[];
+  releases: string[];
+}
+
+// ---- Alerting (M4) ----
+export type ChannelType = "telegram" | "webhook" | string;
+export type AlertSeverity = "info" | "warning" | "critical";
+
+// Condition types a rule can watch (evaluation/firing lands in M5).
+export const ALERT_CONDITIONS = [
+  "new-exception-issue",
+  "exception-regression",
+  "health-degraded",
+  "error-rate",
+  "latency-p95",
+  "no-data",
+  "cpu",
+  "memory",
+] as const;
+export type AlertConditionType = (typeof ALERT_CONDITIONS)[number] | string;
+
+// Secrets are write-only: views expose only whether they are configured.
+export interface ChannelConfigView {
+  chatId: string | null;
+  url: string | null;
+  headers: Record<string, string> | null;
+  botTokenSet: boolean;
+  secretSet: boolean;
+}
+
+export interface AlertChannel {
+  id: string;
+  type: ChannelType;
+  name: string;
+  enabled: boolean;
+  config: ChannelConfigView;
+  createdAt: string;
+  updatedAt: string;
+  updatedBy: string | null;
+}
+
+export interface ChannelConfigRequest {
+  botToken?: string | null;
+  chatId?: string | null;
+  url?: string | null;
+  secret?: string | null;
+  headers?: Record<string, string> | null;
+}
+
+export interface CreateChannelRequest {
+  type: ChannelType;
+  name: string;
+  enabled?: boolean;
+  config?: ChannelConfigRequest;
+}
+
+export interface UpdateChannelRequest {
+  name?: string;
+  enabled?: boolean;
+  config?: ChannelConfigRequest;
+}
+
+export interface TestChannelResult {
+  success: boolean;
+  error: string | null;
+}
+
+export interface AlertRule {
+  id: string;
+  appId: string; // "*" = all apps
+  name: string;
+  enabled: boolean;
+  conditionType: AlertConditionType;
+  threshold: number | null;
+  windowSeconds: number | null;
+  environmentFilter: string | null;
+  severity: AlertSeverity;
+  channelIds: string[];
+  cooldownSeconds: number;
+  createdAt: string;
+  updatedAt: string;
+  updatedBy: string | null;
+}
+
+export interface CreateRuleRequest {
+  appId?: string | null;
+  name: string;
+  enabled?: boolean;
+  conditionType: string;
+  threshold?: number | null;
+  windowSeconds?: number | null;
+  environmentFilter?: string | null;
+  severity?: string | null;
+  channelIds?: string[];
+  cooldownSeconds?: number | null;
+}
+
+export interface UpdateRuleRequest {
+  name?: string;
+  enabled?: boolean;
+  conditionType?: string;
+  threshold?: number | null;
+  windowSeconds?: number | null;
+  environmentFilter?: string | null;
+  severity?: string | null;
+  channelIds?: string[];
+  cooldownSeconds?: number | null;
+}
+
+// ---- Alert history (M5) ----
+export interface AlertDelivery {
+  channelId: string;
+  channelName: string;
+  type: ChannelType;
+  success: boolean;
+  error: string | null;
+}
+
+export interface AlertHistoryEntry {
+  id: string;
+  ruleId: string;
+  ruleName: string;
+  conditionType: AlertConditionType;
+  severity: AlertSeverity;
+  summary: string;
+  observed: string | null;
+  environment: string | null;
+  isRecovery: boolean;
+  firedAt: string; // ISO-8601 UTC
+  deliveries: AlertDelivery[];
+}
+
+// ---- Admin ----
+export interface RetentionResponse {
+  managed: boolean;
+  note: string;
+  maxQueryRangeDays: number;
+}
+
+// ---- Pagination envelope ----
+export interface Paged<T> {
+  items: T[];
+  nextCursor: string | null;
+}
+
+// ---- Registration (POST /api/apps — added in Part B) ----
+export interface RegisterAppRequest {
+  name: string;
+  env?: string;
+}
+
+// ---- Rename (PUT /api/apps/{appId}) ----
+export interface UpdateAppRequest {
+  name: string;
+}
+
+export interface RegisterAppResponse {
+  appId: string;
+  name: string;
+  env: string;
+  apiKey: string; // raw key, returned exactly once
+  connectionString: string; // endpoint + key combined — paste into the package config (returned once)
+}

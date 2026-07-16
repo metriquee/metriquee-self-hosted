@@ -1,0 +1,235 @@
+using System.Text.Json.Serialization;
+
+namespace Metriquee.QueryApi.Models;
+
+// ---- Apps ----
+public sealed record AppSummary(
+    string AppId,
+    string Name,
+    bool Registered,
+    DateTimeOffset? LastSeenAt,
+    string? CurrentHealth,
+    string ConnectionString);
+
+// Registration request body for POST /api/apps.
+public sealed record RegisterAppRequest(string Name, string? Env);
+
+// Rename request body for PUT /api/apps/{appId}. The connection string / appId stay immutable.
+public sealed record UpdateAppRequest(string Name);
+
+// Distinct tag values an app has reported, for dashboard filter dropdowns.
+public sealed record DimensionsResponse(
+    IReadOnlyList<string> Environments,
+    IReadOnlyList<string> Releases);
+
+// ---- Auth ----
+// Login/register request body for POST /api/auth/{login,register}.
+public sealed record AuthRequest(string Email, string Password);
+
+// Issued on successful login/register. The token is an opaque bearer credential, returned once.
+public sealed record AuthResponse(string Token, string Email, DateTimeOffset ExpiresAt);
+
+// ---- Shared value objects ----
+public sealed record Percentiles(double P50, double P95, double P99);
+
+public sealed record StatusClasses(
+    [property: JsonPropertyName("1xx")] long OneXx,
+    [property: JsonPropertyName("2xx")] long TwoXx,
+    [property: JsonPropertyName("3xx")] long ThreeXx,
+    [property: JsonPropertyName("4xx")] long FourXx,
+    [property: JsonPropertyName("5xx")] long FiveXx);
+
+// ---- Overview ----
+public sealed record OverviewResponse(
+    string AppId,
+    DateTimeOffset From,
+    DateTimeOffset To,
+    HttpOverview Http,
+    HealthSummary? Health,
+    ResourceSummary? Resources);
+
+public sealed record HttpOverview(
+    long Count,
+    double Rps,
+    double ErrorRate5xx,
+    double ErrorRate4xx,
+    Percentiles LatencyMs,
+    StatusClasses StatusClasses);
+
+public sealed record HealthSummary(string Status, DateTimeOffset AsOf);
+
+public sealed record ResourceSummary(
+    double? CpuPercentAvg,
+    double? CpuPercentMax,
+    double? WorkingSetBytesAvg,
+    double? WorkingSetBytesMax);
+
+// ---- HTTP ----
+public record HttpListItem(
+    string Id,
+    DateTimeOffset Timestamp,
+    string Path,
+    string Method,
+    int StatusCode,
+    long DurationMs,
+    string TraceId,
+    string? Environment = null,
+    string? Release = null);
+
+public sealed record HttpDetail(
+    string Id,
+    DateTimeOffset Timestamp,
+    string Path,
+    string Method,
+    int StatusCode,
+    long DurationMs,
+    string TraceId,
+    IReadOnlyDictionary<string, string?[]> Headers,
+    long? RequestSizeBytes,
+    long? ResponseSizeBytes,
+    string? RequestBody,
+    string? ResponseBody,
+    bool BodyUnavailable,
+    string? Environment = null,
+    string? Release = null,
+    string? Host = null);
+
+public sealed record EndpointAggregate(
+    string Path,
+    string Method,
+    long Count,
+    StatusClasses StatusClasses,
+    double ErrorRatePct,
+    Percentiles LatencyMs,
+    double ThroughputRps);
+
+// ---- Exceptions ----
+public sealed record EndpointRef(string? Path, string? Method);
+
+public sealed record ExceptionGroup(
+    string GroupId,
+    string Type,
+    string Message,
+    long Count,
+    DateTimeOffset FirstSeen,
+    DateTimeOffset LastSeen,
+    IReadOnlyList<EndpointRef> AffectedEndpoints,
+    // Workflow state (M2). Defaults describe an untriaged issue (no issue row yet).
+    string Status = "open",
+    string? AssigneeEmail = null,
+    string? ResolvedInRelease = null,
+    string? RegressedInRelease = null,
+    DateTimeOffset? IgnoredUntil = null,
+    string? LinkedIssueUrl = null);
+
+// One operator comment on an exception issue.
+public sealed record IssueComment(string Author, string Text, DateTimeOffset At);
+
+// PATCH /api/apps/{appId}/exceptions/{groupId} — all fields optional; only provided ones change.
+// Assignee/LinkedIssueUrl: null = leave as-is, "" = clear.
+public sealed record UpdateIssueRequest(
+    string? Status,
+    string? Assignee,
+    string? ResolvedInRelease,
+    DateTimeOffset? IgnoredUntil,
+    string? LinkedIssueUrl);
+
+// POST /api/apps/{appId}/exceptions/{groupId}/comments
+public sealed record AddCommentRequest(string Text);
+
+// Returned by the issue mutation endpoints — the merged workflow state after the change.
+public sealed record IssueView(
+    string Status,
+    string? AssigneeEmail,
+    string? ResolvedInRelease,
+    string? RegressedInRelease,
+    DateTimeOffset? ResolvedAt,
+    DateTimeOffset? IgnoredUntil,
+    string? LinkedIssueUrl,
+    IReadOnlyList<IssueComment> Comments,
+    DateTimeOffset? UpdatedAt,
+    string? UpdatedBy);
+
+public sealed record InnerExceptionView(
+    string Type,
+    string Message,
+    string? StackTrace,
+    InnerExceptionView? InnerException);
+
+public sealed record ExceptionOccurrence(
+    string Id,
+    DateTimeOffset Timestamp,
+    string TraceId,
+    string? Path,
+    string? Method,
+    string Type,
+    string Message,
+    string StackTrace,
+    InnerExceptionView? InnerException,
+    string? Environment = null,
+    string? Release = null);
+
+public sealed record ExceptionGroupDetail(
+    ExceptionGroup Group,
+    IReadOnlyList<ExceptionOccurrence> Occurrences,
+    string? NextCursor,
+    IReadOnlyList<IssueComment> Comments);
+
+// ---- Search (M3, Elasticsearch) ----
+// One hit from the log-events full-text index. Highlights are HTML-marked snippets (<em>…</em>) from
+// the matched SearchText, present only when a `q` was supplied and the term matched.
+public sealed record SearchHit(
+    string Id,
+    DateTimeOffset Timestamp,
+    string EventType,
+    string? TraceId,
+    string? Path,
+    string? Method,
+    int? StatusCode,
+    long? DurationMs,
+    string? ExceptionType,
+    string? ExceptionMessage,
+    string? Environment,
+    string? Release,
+    string? Host,
+    IReadOnlyList<string> Highlights);
+
+// ---- Traces ----
+public sealed record TraceResponse(
+    string TraceId,
+    IReadOnlyList<HttpListItem> HttpEvents,
+    IReadOnlyList<ExceptionOccurrence> Exceptions);
+
+// ---- Metrics ----
+public sealed record SeriesPoint(DateTimeOffset T, double? V);
+
+public sealed record MetricsResponse(
+    string Step,
+    IReadOnlyDictionary<string, IReadOnlyList<SeriesPoint>> Series);
+
+// ---- Health ----
+public sealed record HealthEntryView(
+    string Status,
+    string? Description,
+    string? ExceptionMessage,
+    IReadOnlyDictionary<string, object?>? Data,
+    string Duration,
+    int? IntervalSeconds,
+    DateTimeOffset? LastCheckedAt);
+
+public sealed record HealthSnapshot(
+    string Status,
+    DateTimeOffset AsOf,
+    string Category,
+    IReadOnlyDictionary<string, HealthEntryView> Entries);
+
+public sealed record HealthTimelinePoint(
+    DateTimeOffset Timestamp,
+    string Category,
+    string Status,
+    IReadOnlyDictionary<string, string>? Entries);
+
+public sealed record HealthResponse(
+    HealthSnapshot? Current,
+    IReadOnlyList<HealthTimelinePoint> Timeline,
+    string? NextCursor);

@@ -1,0 +1,47 @@
+# 06 — Conventions
+
+Conventions worth knowing before you change code. Authoritative detail:
+[`../infrastructure/structure.md`](../infrastructure/structure.md) and
+[`../infrastructure/README.md`](../infrastructure/README.md).
+
+## Authentication — two independent credentials
+
+- **Ingestion** → `X-Api-Key` (the app's ingest key), created via **Register app** and stored in the
+  Mongo `app_registry`. No keys in config.
+- **Query / dashboard** → `Authorization: Bearer <session-token>`. Operators register / sign in with
+  email + password; accounts live in Mongo (passwords PBKDF2-hashed). No auth secrets in config.
+- Apps are addressed by a **non-secret** `appId = SHA-256(apiKey)[..16]`; the raw key never appears in
+  query URLs.
+
+## Backend (.NET)
+
+- **.NET 9**, minimal APIs. `Microsoft.NET.Sdk.Web` for collector/query, `.Worker` for the worker.
+- **BSON field names are PascalCase** (no camelCase convention registered). `DateTimeOffset` is stored
+  as a native BSON UTC date, registered identically on the write and read sides.
+- **RabbitMQ**: durable fanout exchange `batch-log-received`, durable queue of the same name,
+  persistent messages stamped with a `MessageId`. The worker acks manually so its retry-then-drop
+  poison policy controls redelivery.
+- **Read/write split**: collector + worker share contracts via `Metriquee.Shared`; the Query API keeps
+  its **own** read models on purpose, coupled only by BSON field names + the `DateTimeOffset`
+  representation.
+- **Config**: everything is env-overridable (`Section__Key` / `Section__Key__0`); committed
+  `appsettings.json` hold **dev defaults only** — change them for any real deployment.
+- **Extensibility**: a new alert channel is one `INotificationProvider` class + a DI registration in
+  `Metriquee.Shared/Alerting`; a custom health check implements `IMetriqueeChecker`.
+
+## Frontend (dashboard)
+
+- **React + TypeScript + Vite** SPA over the read-only Query API.
+- API access is centralized in [`../front/src/lib/api.ts`](../front/src/lib/api.ts); auth/session in
+  `src/lib/auth.ts`; server-state via a query client (`src/lib/queryClient.ts`, `hooks.ts`).
+- The session token is kept in `localStorage` and sent as `Authorization: Bearer`.
+- The top bar's **environment** and **release** pickers are global filters that scope Overview, HTTP,
+  Endpoints, Exceptions, Metrics, and Health; they appear only for apps whose agent reports those tags.
+- `VITE_QUERY_API_BASE` selects the Query API base (baked at build time for the Docker image via the
+  build arg; from `.env` for the dev server).
+
+## Tagging
+
+`environment` / `release` / `host` are carried end-to-end from the agent and are filterable across
+every view. Regression detection keys off `release` (a resolved issue reopens when it recurs in a new
+release).

@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+
+    <PropertyGroup>
+        <TargetFramework>net9.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <UserSecretsId>dotnet-LogTracker.WorkerService-7ab743c6-65b2-4d20-80c0-0cd76a3c49e0</UserSecretsId>
+        <DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!-- Client major must match the Elasticsearch server major (9.x in docker-compose). Keep in lockstep
+             with the query API's client version so both serialize log-events fields identically. -->
+        <PackageReference Include="Elastic.Clients.Elasticsearch" Version="9.4.2"/>
+        <PackageReference Include="Minio" Version="7.0.0"/>
+        <PackageReference Include="MongoDB.Driver" Version="3.6.0"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\Metriquee.Shared\Metriquee.Shared.csproj"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Content Include="..\.dockerignore">
+            <Link>.dockerignore</Link>
+        </Content>
+    </ItemGroup>
+</Project>

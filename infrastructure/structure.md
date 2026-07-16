@@ -1,0 +1,185 @@
+# Metriquee — Project Structure
+
+How the repository is organized, how the projects depend on each other, and how the containers fit
+together at runtime. For behavior see [`README.md`](README.md) and [`apis.md`](apis.md).
+
+---
+
+## Repository layout
+
+```
+Infrastructure/
+├─ Metriquee.sln
+├─ docker-compose.yml            # full stack: pipeline + storage + proxies
+├─ global.json                   # pins .NET SDK 9
+├─ nginx/default.conf            # reverse proxy → collector-api
+├─ README.md · apis.md · structure.md
+├─ docs/query-api-design.md      # query API design doc
+│
+├─ Metriquee.Shared/                         # cross-service library
+│  ├─ Apps/                                   # shared app registry (collector + query api)
+│  │  ├─ AppId.cs                             # appId = SHA-256(apiKey)[..16]
+│  │  ├─ RegisteredAppDocument.cs             # Mongo app_registry write model
+│  │  ├─ RegisteredAppStore.cs                # register/validate keys (cached)
+│  │  └─ RegisteredAppRefreshService.cs       # periodic cache refresh (IHostedService)
+│  ├─ Configuration/RabbitMqSettings.cs      # section + exchange/queue names + retry knobs
+│  ├─ Contracts/BatchLogReceived.cs          # BatchLogReceived + Http/Exception/Metrics/Health DTOs
+│  ├─ Extensions/RabbitMqExtensions.cs       # connection (retrying) + publisher DI
+│  ├─ Extensions/AppRegistryExtensions.cs    # AddAppRegistry DI (store + refresh service)
+│  └─ Services/RabbitMqPublisher.cs          # gated single-channel publisher (IRabbitMqPublisher)
+│
+├─ Metriquee.CollectorApi/                   # ingestion API (thin/fast)
+│  ├─ Auth/ApiKeyAuthFilter.cs               # X-Api-Key endpoint filter
+│  ├─ Endpoints/LogsEndpoints.cs             # POST /api/logs, /api/logs/console
+│  ├─ Models/BatchPayload.cs                 # wire payload
+│  └─ Program.cs · appsettings.json · Dockerfile
+│
+├─ Metriquee.WorkerService/                  # async persistence
+│  ├─ Consumers/BatchLogConsumerService.cs   # BackgroundService: consume + retry/poison policy
+│  ├─ Consumers/BatchLogReceivedConsumer.cs  # map + persist to Mongo/MinIO/ES
+│  ├─ Documents/*Document.cs                  # Mongo write models + LogSearchDocument (ES)
+│  ├─ Configuration/*Settings.cs              # Mongo / MinIO / ElasticSearch
+│  ├─ Extensions/*Extensions.cs              # DI + serializer + MinIO bucket initializer
+│  └─ Program.cs · appsettings.json · Dockerfile
+│
+├─ Metriquee.QueryApi/                        # operator read API (dashboard)
+│  ├─ Apps/AppRegistry.cs                     # appId ↔ apiKey/name (from the shared app_registry)
+│  ├─ Auth/OperatorAuthFilter.cs              # constant-time bearer token
+│  ├─ Common/                                 # Cursor, TimeRange, StatusFilter, Paged, Pager, ApiResults
+│  ├─ Configuration/                          # Mongo/MinIO/Operator/QueryLimits settings
+│  ├─ Endpoints/                              # QueryEndpoints, SelfHealthEndpoints, EndpointHelpers
+│  ├─ Models/Responses.cs                     # response DTOs
+│  ├─ Reads/                                  # Agg + App/Http/Exception/Metrics/Health reads
+│  ├─ Storage/                                # MongoModule, MongoCollections, IndexInitializer, ReadModels, BodyStore
+│  └─ Program.cs · appsettings.json · Dockerfile · README.md
+│
+└─ Metriquee.QueryApi.Tests/                  # xUnit
+   ├─ UnitTests.cs                            # parsing/cursor/appId (no Docker)
+   ├─ IntegrationFixtures.cs                  # Mongo Testcontainer + WebApplicationFactory
+   └─ QueryApiTests.cs                        # auth, aggregation, trace, http list (skip w/o Docker)
+```
+
+---
+
+## Project dependencies
+
+```mermaid
+graph TD
+    Shared["Metriquee.Shared<br/>contracts + RabbitMQ"]
+    Collector["Metriquee.CollectorApi"]
+    Worker["Metriquee.WorkerService"]
+    Query["Metriquee.QueryApi"]
+    Tests["Metriquee.QueryApi.Tests"]
+
+    Collector --> Shared
+    Worker --> Shared
+    Tests --> Query
+
+    note["QueryApi is standalone — it defines its own<br/>read models to stay decoupled from the worker"]
+    Query -.-> note
+```
+
+The **write side** (collector + worker) shares contracts via `Metriquee.Shared`. The **read side**
+(`QueryApi`) deliberately keeps its own read models so the two evolve independently; the only coupling
+is the BSON field names and the `DateTimeOffset` serializer representation, which both sides register
+identically.
+
+---
+
+## Runtime / deployment topology
+
+```mermaid
+graph TD
+    Agent["agent"] --> nginx
+    nginx -->|proxy| collector["collector-api :5000/8080"]
+    Dashboard["dashboard"] --> query["query-api :5001"]
+
+    collector -->|publish| rabbitmq[("rabbitmq")]
+    rabbitmq --> worker["worker-service"]
+    worker --> mongo[("mongo")]
+    worker --> minio[("minio")]
+    worker --> elasticsearch[("elasticsearch")]
+    query --> mongo
+    query --> minio
+
+    kibana["kibana"] --> elasticsearch
+
+    classDef ext fill:#eef,stroke:#557;
+    class Agent,Dashboard ext;
+```
+
+### Compose start-up dependencies (`depends_on`)
+
+```mermaid
+graph TD
+    esinit["elasticsearch-init"] -.->|service_healthy| elasticsearch
+    kibana -.->|healthy + init done| elasticsearch
+    minioinit["minio-init"] -.->|service_healthy| minio
+    collector["collector-api"] -.->|service_healthy| rabbitmq
+    nginx -.->|service_healthy| collector
+    query["query-api"] -.->|healthy| mongo
+    query -.->|completed| minioinit
+    worker["worker-service"] -.->|healthy| rabbitmq
+    worker -.->|healthy| mongo
+    worker -.->|completed| minioinit
+    worker -.->|healthy| elasticsearch
+```
+
+Health gates ensure ordering: backing stores become healthy, init jobs (ES users, MinIO bucket) run
+to completion, then the app services start.
+
+---
+
+## Query API — internal layering
+
+```mermaid
+flowchart TD
+    REQ["GET /api/apps/{appId}/..."] --> AUTH["OperatorAuthFilter<br/>(bearer, constant-time)"]
+    AUTH --> EP["Endpoints (QueryEndpoints)"]
+    EP --> H["EndpointHelpers<br/>resolve app · range · limit"]
+    H --> REG["AppRegistry<br/>appId → apiKey"]
+    EP --> READS["Reads<br/>App / Http / Exception / Metrics / Health + Agg"]
+    READS --> COLL["MongoCollections<br/>typed read models"]
+    READS --> BODY["BodyStore"]
+    COLL --> MONGO[("MongoDB")]
+    BODY --> MINIO[("MinIO")]
+    IDX["MongoIndexInitializer<br/>(IHostedService, startup)"] --> MONGO
+    ERR["503 middleware<br/>(MongoException → retryable)"] -.-> EP
+```
+
+Aggregations (overview, endpoints, metrics series, exception groups) are built as raw Mongo pipelines
+in `Reads/Agg.cs` (`$percentile`, `$dateTrunc`, status-class `$sum`). Lists use keyset cursors; the
+exception-group list uses an offset cursor.
+
+---
+
+## Worker — internal flow
+
+```mermaid
+flowchart TD
+    Q[("RabbitMQ queue<br/>batch-log-received")] --> CONS["BatchLogConsumerService<br/>(BackgroundService, prefetch 1)"]
+    CONS -->|"deserialize + retry/poison policy"| PROC["BatchLogReceivedConsumer.ProcessAsync"]
+    PROC --> PH["ProcessHttpEvents"]
+    PH --> MINIO[("MinIO bodies")]
+    PH --> MONGO[("Mongo http_events")]
+    PROC --> PX["ProcessExceptionEvents"] --> MONGO
+    PROC --> PM["ProcessMetricsEvents"] --> MONGO
+    PROC --> PHe["ProcessHealthEvents"] --> MONGO
+    PROC --> ES[("Elasticsearch log-events")]
+    INIT["MinIoBucketInitializer<br/>(startup)"] --> MINIO
+```
+
+The consumer holds its own channel, declares the durable exchange/queue/binding, and acks manually so
+the retry-then-drop policy (see [`apis.md`](apis.md#worker-resilience-poison-message-handling)) controls
+redelivery. `ProcessHealthEvents` normalizes `JsonElement` health `data` to CLR types before insert.
+
+---
+
+## Conventions worth knowing
+
+- **.NET 9**, minimal APIs, `Microsoft.NET.Sdk.Web` (collector/query) / `.Worker` (worker).
+- **BSON field names are PascalCase** (no camelCase convention registered); `DateTimeOffset` is stored
+  as a native BSON UTC date on both write and read sides.
+- **RabbitMQ**: durable fanout exchange `batch-log-received`, durable queue of the same name,
+  persistent messages stamped with a `MessageId`.
+- **Config**: env-overridable; committed `appsettings.json` hold dev defaults only.

@@ -1,0 +1,497 @@
+import { useMemo, useState } from "react";
+import {
+  useApps,
+  useChannels,
+  useCreateChannel,
+  useCreateRule,
+  useDeleteChannel,
+  useDeleteRule,
+  useRules,
+  useTestChannel,
+  useUpdateChannel,
+  useUpdateRule,
+} from "../lib/hooks";
+import { ALERT_CONDITIONS, type AlertChannel, type AlertRule } from "../lib/types";
+import { Badge, Card, EmptyState, PageHeader, ProblemBanner, Skeleton } from "../components/ui";
+import { Icon } from "../components/Icon";
+
+const labelStyle: React.CSSProperties = {
+  display: "block",
+  fontSize: 11,
+  fontWeight: 600,
+  letterSpacing: ".04em",
+  textTransform: "uppercase",
+  color: "var(--text-3)",
+  marginBottom: 7,
+};
+const inputStyle: React.CSSProperties = { width: "100%", padding: "9px 12px", fontSize: 13, marginBottom: 14 };
+
+const CONDITION_META: Record<string, { label: string; threshold?: boolean; window?: boolean; unit?: string }> = {
+  "new-exception-issue": { label: "New exception issue" },
+  "exception-regression": { label: "Exception regression" },
+  "health-degraded": { label: "Health degraded" },
+  "error-rate": { label: "5xx error rate", threshold: true, window: true, unit: "%" },
+  "latency-p95": { label: "p95 latency", threshold: true, window: true, unit: "ms" },
+  "no-data": { label: "No data (heartbeat)", window: true, unit: "s" },
+  cpu: { label: "CPU", threshold: true, window: true, unit: "%" },
+  memory: { label: "Memory", threshold: true, window: true, unit: "bytes" },
+};
+
+function conditionLabel(t: string) {
+  return CONDITION_META[t]?.label ?? t;
+}
+
+function severityColor(s: string): { color: string; soft: string } {
+  if (s === "critical") return { color: "var(--err)", soft: "var(--err-soft)" };
+  if (s === "warning") return { color: "var(--warn)", soft: "var(--warn-soft)" };
+  return { color: "var(--info)", soft: "var(--info-soft)" };
+}
+
+function typeColor(t: string): { color: string; soft: string } {
+  if (t === "telegram") return { color: "var(--info)", soft: "var(--info-soft)" };
+  return { color: "var(--accent-2)", soft: "var(--accent-soft)" };
+}
+
+export function AlertsPage() {
+  const channels = useChannels();
+  const rules = useRules();
+  const [channelModal, setChannelModal] = useState<{ open: boolean; edit?: AlertChannel }>({ open: false });
+  const [ruleModal, setRuleModal] = useState<{ open: boolean; edit?: AlertRule }>({ open: false });
+
+  const channelById = useMemo(
+    () => new Map((channels.data ?? []).map((c) => [c.id, c])),
+    [channels.data],
+  );
+
+  return (
+    <div style={{ padding: "18px 22px 40px", maxWidth: 920 }}>
+      <PageHeader
+        title="Alerts"
+        subtitle="Notification channels and the rules that fire to them. Delivery runs in the worker."
+      />
+
+      {/* Channels */}
+      <Card style={{ overflow: "hidden", marginBottom: 20 }}>
+        <SectionHeader
+          title="Channels"
+          hint="Telegram & webhook destinations"
+          onAdd={() => setChannelModal({ open: true })}
+          addLabel="Add channel"
+        />
+        {channels.isLoading ? (
+          <Loading />
+        ) : channels.error ? (
+          <div style={{ padding: 16 }}><ProblemBanner error={channels.error} onRetry={() => channels.refetch()} /></div>
+        ) : (channels.data?.length ?? 0) === 0 ? (
+          <EmptyState title="No channels yet" hint="Add a Telegram bot or webhook to start receiving alerts." />
+        ) : (
+          channels.data!.map((c) => (
+            <ChannelRow key={c.id} channel={c} onEdit={() => setChannelModal({ open: true, edit: c })} />
+          ))
+        )}
+      </Card>
+
+      {/* Rules */}
+      <Card style={{ overflow: "hidden" }}>
+        <SectionHeader
+          title="Rules"
+          hint="What to watch for, and where to send it"
+          onAdd={() => setRuleModal({ open: true })}
+          addLabel="Add rule"
+        />
+        {rules.isLoading ? (
+          <Loading />
+        ) : rules.error ? (
+          <div style={{ padding: 16 }}><ProblemBanner error={rules.error} onRetry={() => rules.refetch()} /></div>
+        ) : (rules.data?.length ?? 0) === 0 ? (
+          <EmptyState title="No rules yet" hint="Create a rule to fire alerts to your channels." />
+        ) : (
+          rules.data!.map((r) => (
+            <RuleRow key={r.id} rule={r} channelById={channelById} onEdit={() => setRuleModal({ open: true, edit: r })} />
+          ))
+        )}
+      </Card>
+
+      {channelModal.open && <ChannelModal edit={channelModal.edit} onClose={() => setChannelModal({ open: false })} />}
+      {ruleModal.open && (
+        <RuleModal edit={ruleModal.edit} channels={channels.data ?? []} onClose={() => setRuleModal({ open: false })} />
+      )}
+    </div>
+  );
+}
+
+function Loading() {
+  return (
+    <>
+      {Array.from({ length: 2 }).map((_, i) => (
+        <div key={i} style={{ padding: "14px 16px", borderBottom: "1px solid var(--border)" }}><Skeleton height={24} /></div>
+      ))}
+    </>
+  );
+}
+
+function SectionHeader({ title, hint, onAdd, addLabel }: { title: string; hint: string; onAdd: () => void; addLabel: string }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "13px 16px", borderBottom: "1px solid var(--border)", background: "var(--surface-2)" }}>
+      <div>
+        <div style={{ fontSize: 13, fontWeight: 700 }}>{title}</div>
+        <div style={{ fontSize: 11.5, color: "var(--text-3)", marginTop: 2 }}>{hint}</div>
+      </div>
+      <button onClick={onAdd} className="btn btn-primary" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, padding: "7px 12px" }}>
+        <Icon name="plus" size={14} strokeWidth={2} />
+        {addLabel}
+      </button>
+    </div>
+  );
+}
+
+function ChannelRow({ channel, onEdit }: { channel: AlertChannel; onEdit: () => void }) {
+  const update = useUpdateChannel();
+  const del = useDeleteChannel();
+  const test = useTestChannel();
+  const tc = typeColor(channel.type);
+  const target = channel.type === "telegram" ? channel.config.chatId : channel.config.url;
+
+  const onDelete = () => {
+    if (window.confirm(`Delete channel “${channel.name}”? Rules referencing it will stop notifying it.`)) del.mutate(channel.id);
+  };
+
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 12, alignItems: "center", padding: "12px 16px", borderBottom: "1px solid var(--border)", opacity: channel.enabled ? 1 : 0.6 }}>
+      <div style={{ minWidth: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <Badge color={tc.color} soft={tc.soft} mono>{channel.type}</Badge>
+          <span style={{ fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{channel.name}</span>
+        </div>
+        <div className="mono" style={{ fontSize: 11, color: "var(--text-3)", marginTop: 4, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+          {target || "—"}
+          {channel.config.botTokenSet && " · token set"}
+          {channel.config.secretSet && " · signed"}
+        </div>
+        {test.data && (
+          <div style={{ fontSize: 11, marginTop: 5, color: test.data.success ? "var(--ok)" : "var(--err)" }}>
+            {test.data.success ? "✓ Test sent" : `✗ ${test.data.error ?? "Test failed"}`}
+          </div>
+        )}
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <button onClick={() => test.mutate(channel.id)} disabled={test.isPending} className="btn" style={{ fontSize: 11.5, padding: "6px 10px" }}>
+          {test.isPending ? "Sending…" : "Test"}
+        </button>
+        <Toggle on={channel.enabled} pending={update.isPending} onChange={(v) => update.mutate({ id: channel.id, body: { enabled: v } })} />
+        <IconBtn name="edit" onClick={onEdit} title="Edit" />
+        <IconBtn name="trash" onClick={onDelete} title="Delete" danger />
+      </div>
+    </div>
+  );
+}
+
+function RuleRow({ rule, channelById, onEdit }: { rule: AlertRule; channelById: Map<string, AlertChannel>; onEdit: () => void }) {
+  const update = useUpdateRule();
+  const del = useDeleteRule();
+  const sc = severityColor(rule.severity);
+  const meta = CONDITION_META[rule.conditionType];
+
+  const summary = useMemo(() => {
+    let s = conditionLabel(rule.conditionType);
+    if (meta?.threshold && rule.threshold != null) s += ` > ${rule.threshold}${meta.unit ?? ""}`;
+    if (meta?.window && rule.windowSeconds) s += ` over ${Math.round(rule.windowSeconds / 60) || 1}m`;
+    return s;
+  }, [rule, meta]);
+
+  const channelNames = rule.channelIds.map((id) => channelById.get(id)?.name ?? "unknown").join(", ");
+
+  const onDelete = () => {
+    if (window.confirm(`Delete rule “${rule.name}”?`)) del.mutate(rule.id);
+  };
+
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 12, alignItems: "center", padding: "12px 16px", borderBottom: "1px solid var(--border)", opacity: rule.enabled ? 1 : 0.6 }}>
+      <div style={{ minWidth: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <Badge color={sc.color} soft={sc.soft} mono>{rule.severity}</Badge>
+          <span style={{ fontSize: 13, fontWeight: 600 }}>{rule.name}</span>
+          <Badge mono>{rule.appId === "*" ? "all apps" : rule.appId}</Badge>
+          {rule.environmentFilter && <Badge mono color="var(--accent-2)" soft="var(--accent-soft)">{rule.environmentFilter}</Badge>}
+        </div>
+        <div style={{ fontSize: 11.5, color: "var(--text-2)", marginTop: 4 }}>{summary}</div>
+        <div className="mono" style={{ fontSize: 11, color: "var(--text-3)", marginTop: 3, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+          → {channelNames || "no channels"} · cooldown {Math.round(rule.cooldownSeconds / 60) || 1}m
+        </div>
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <Toggle on={rule.enabled} pending={update.isPending} onChange={(v) => update.mutate({ id: rule.id, body: { enabled: v } })} />
+        <IconBtn name="edit" onClick={onEdit} title="Edit" />
+        <IconBtn name="trash" onClick={onDelete} title="Delete" danger />
+      </div>
+    </div>
+  );
+}
+
+function IconBtn({ name, onClick, title, danger }: { name: "edit" | "trash"; onClick: () => void; title: string; danger?: boolean }) {
+  return (
+    <button onClick={onClick} title={title} className="btn" style={{ width: 30, height: 30, display: "flex", alignItems: "center", justifyContent: "center", padding: 0, color: danger ? "var(--err)" : "var(--text-2)" }}>
+      <Icon name={name} size={14} strokeWidth={1.9} />
+    </button>
+  );
+}
+
+function Toggle({ on, onChange, pending }: { on: boolean; onChange: (v: boolean) => void; pending?: boolean }) {
+  return (
+    <button
+      onClick={() => onChange(!on)}
+      disabled={pending}
+      title={on ? "Enabled — click to disable" : "Disabled — click to enable"}
+      style={{ width: 38, height: 22, borderRadius: 11, border: "none", cursor: "pointer", padding: 2, background: on ? "var(--ok)" : "var(--surface-3)", position: "relative", transition: "background .15s" }}
+    >
+      <span style={{ display: "block", width: 18, height: 18, borderRadius: "50%", background: "#fff", transform: on ? "translateX(16px)" : "translateX(0)", transition: "transform .15s" }} />
+    </button>
+  );
+}
+
+// ---------------- Channel modal ----------------
+function ChannelModal({ edit, onClose }: { edit?: AlertChannel; onClose: () => void }) {
+  const create = useCreateChannel();
+  const update = useUpdateChannel();
+  const isEdit = !!edit;
+
+  const [type, setType] = useState(edit?.type ?? "telegram");
+  const [name, setName] = useState(edit?.name ?? "");
+  const [chatId, setChatId] = useState(edit?.config.chatId ?? "");
+  const [botToken, setBotToken] = useState("");
+  const [url, setUrl] = useState(edit?.config.url ?? "");
+  const [secret, setSecret] = useState("");
+  const [headers, setHeaders] = useState(
+    edit?.config.headers ? Object.entries(edit.config.headers).map(([k, v]) => `${k}: ${v}`).join("\n") : "",
+  );
+
+  const pending = create.isPending || update.isPending;
+  const error = create.error || update.error;
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const config =
+      type === "telegram"
+        ? { chatId: chatId.trim(), botToken: botToken.trim() ? botToken.trim() : null }
+        : { url: url.trim(), secret: secret.trim() ? secret.trim() : null, headers: parseHeaders(headers) };
+
+    if (isEdit) {
+      update.mutate({ id: edit!.id, body: { name: name.trim(), config } }, { onSuccess: onClose });
+    } else {
+      create.mutate({ type, name: name.trim(), config }, { onSuccess: onClose });
+    }
+  };
+
+  return (
+    <Modal title={isEdit ? "Edit channel" : "Add channel"} onClose={onClose}>
+      <form onSubmit={submit} style={{ padding: 18 }}>
+        <label style={labelStyle}>Type</label>
+        <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
+          {["telegram", "webhook"].map((t) => {
+            const active = type === t;
+            const disabled = isEdit && t !== edit!.type;
+            return (
+              <button type="button" key={t} disabled={disabled} onClick={() => setType(t)} className="mono"
+                style={{ flex: 1, padding: "9px 0", border: `1px solid ${active ? "var(--accent)" : "var(--border-2)"}`, borderRadius: 9, background: active ? "var(--accent-soft)" : "var(--surface-2)", color: active ? "var(--accent-2)" : "var(--text-2)", cursor: disabled ? "not-allowed" : "pointer", fontSize: 12.5, fontWeight: 600, opacity: disabled ? 0.4 : 1 }}>
+                {t}
+              </button>
+            );
+          })}
+        </div>
+
+        <label style={labelStyle}>Name</label>
+        <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Ops Telegram" style={inputStyle} />
+
+        {type === "telegram" ? (
+          <>
+            <label style={labelStyle}>Bot token</label>
+            <input value={botToken} onChange={(e) => setBotToken(e.target.value)} type="password" placeholder={isEdit && edit!.config.botTokenSet ? "•••••• (leave blank to keep)" : "123456:ABC-DEF…"} style={inputStyle} />
+            <label style={labelStyle}>Chat ID</label>
+            <input value={chatId} onChange={(e) => setChatId(e.target.value)} className="mono" placeholder="-1001234567890 or @channel" style={inputStyle} />
+          </>
+        ) : (
+          <>
+            <label style={labelStyle}>Webhook URL</label>
+            <input value={url} onChange={(e) => setUrl(e.target.value)} className="mono" placeholder="https://example.com/hooks/metriquee" style={inputStyle} />
+            <label style={labelStyle}>Signing secret (optional)</label>
+            <input value={secret} onChange={(e) => setSecret(e.target.value)} type="password" placeholder={isEdit && edit!.config.secretSet ? "•••••• (leave blank to keep)" : "HMAC-SHA256 secret"} style={inputStyle} />
+            <label style={labelStyle}>Headers (one per line, “Key: Value”)</label>
+            <textarea value={headers} onChange={(e) => setHeaders(e.target.value)} className="mono" placeholder="Authorization: Bearer …" rows={3} style={{ ...inputStyle, resize: "vertical" }} />
+          </>
+        )}
+
+        {error && <div style={{ marginBottom: 14 }}><ProblemBanner error={error} /></div>}
+
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 9 }}>
+          <button type="button" onClick={onClose} className="btn" style={{ padding: "8px 15px" }}>Cancel</button>
+          <button type="submit" className="btn btn-primary" disabled={!name.trim() || pending} style={{ padding: "8px 16px" }}>
+            {pending ? "Saving…" : isEdit ? "Save" : "Create channel"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function parseHeaders(text: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const line of text.split("\n")) {
+    const i = line.indexOf(":");
+    if (i <= 0) continue;
+    const key = line.slice(0, i).trim();
+    const value = line.slice(i + 1).trim();
+    if (key) out[key] = value;
+  }
+  return out;
+}
+
+// ---------------- Rule modal ----------------
+function RuleModal({ edit, channels, onClose }: { edit?: AlertRule; channels: AlertChannel[]; onClose: () => void }) {
+  const create = useCreateRule();
+  const update = useUpdateRule();
+  const apps = useApps();
+  const isEdit = !!edit;
+
+  const [name, setName] = useState(edit?.name ?? "");
+  const [appId, setAppId] = useState(edit?.appId ?? "*");
+  const [conditionType, setConditionType] = useState(edit?.conditionType ?? "error-rate");
+  const [threshold, setThreshold] = useState(edit?.threshold != null ? String(edit.threshold) : "");
+  const [windowMin, setWindowMin] = useState(edit?.windowSeconds ? String(Math.round(edit.windowSeconds / 60)) : "5");
+  const [environmentFilter, setEnvironmentFilter] = useState(edit?.environmentFilter ?? "");
+  const [severity, setSeverity] = useState<string>(edit?.severity ?? "warning");
+  const [cooldownMin, setCooldownMin] = useState(String(edit ? Math.round(edit.cooldownSeconds / 60) || 5 : 5));
+  const [channelIds, setChannelIds] = useState<string[]>(edit?.channelIds ?? []);
+
+  const meta = CONDITION_META[conditionType];
+  const pending = create.isPending || update.isPending;
+  const error = create.error || update.error;
+
+  const toggleChannel = (id: string) =>
+    setChannelIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const window = meta?.window ? Math.max(1, Number(windowMin) || 5) * 60 : null;
+    const body = {
+      name: name.trim(),
+      conditionType,
+      threshold: meta?.threshold && threshold.trim() ? Number(threshold) : null,
+      windowSeconds: window,
+      environmentFilter: environmentFilter.trim() || null,
+      severity,
+      channelIds,
+      cooldownSeconds: Math.max(0, Number(cooldownMin) || 0) * 60,
+    };
+    if (isEdit) {
+      update.mutate({ id: edit!.id, body }, { onSuccess: onClose });
+    } else {
+      create.mutate({ ...body, appId }, { onSuccess: onClose });
+    }
+  };
+
+  return (
+    <Modal title={isEdit ? "Edit rule" : "Add rule"} onClose={onClose}>
+      <form onSubmit={submit} style={{ padding: 18 }}>
+        <label style={labelStyle}>Name</label>
+        <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Prod 5xx spike" style={inputStyle} />
+
+        <div style={{ display: "flex", gap: 12 }}>
+          <div style={{ flex: 1 }}>
+            <label style={labelStyle}>App</label>
+            <select value={appId} disabled={isEdit} onChange={(e) => setAppId(e.target.value)} style={{ ...inputStyle, opacity: isEdit ? 0.6 : 1 }}>
+              <option value="*">All apps</option>
+              {(apps.data ?? []).map((a) => (
+                <option key={a.appId} value={a.appId}>{a.name}</option>
+              ))}
+            </select>
+          </div>
+          <div style={{ flex: 1 }}>
+            <label style={labelStyle}>Severity</label>
+            <select value={severity} onChange={(e) => setSeverity(e.target.value)} style={inputStyle}>
+              <option value="info">info</option>
+              <option value="warning">warning</option>
+              <option value="critical">critical</option>
+            </select>
+          </div>
+        </div>
+
+        <label style={labelStyle}>Condition</label>
+        <select value={conditionType} onChange={(e) => setConditionType(e.target.value)} style={inputStyle}>
+          {ALERT_CONDITIONS.map((c) => (
+            <option key={c} value={c}>{conditionLabel(c)}</option>
+          ))}
+        </select>
+
+        {(meta?.threshold || meta?.window) && (
+          <div style={{ display: "flex", gap: 12 }}>
+            {meta?.threshold && (
+              <div style={{ flex: 1 }}>
+                <label style={labelStyle}>Threshold{meta.unit ? ` (${meta.unit})` : ""}</label>
+                <input value={threshold} onChange={(e) => setThreshold(e.target.value)} type="number" step="any" placeholder="e.g. 5" style={inputStyle} />
+              </div>
+            )}
+            {meta?.window && (
+              <div style={{ flex: 1 }}>
+                <label style={labelStyle}>Window (minutes)</label>
+                <input value={windowMin} onChange={(e) => setWindowMin(e.target.value)} type="number" min="1" style={inputStyle} />
+              </div>
+            )}
+          </div>
+        )}
+
+        <div style={{ display: "flex", gap: 12 }}>
+          <div style={{ flex: 1 }}>
+            <label style={labelStyle}>Environment filter (optional)</label>
+            <input value={environmentFilter} onChange={(e) => setEnvironmentFilter(e.target.value)} className="mono" placeholder="prod" style={inputStyle} />
+          </div>
+          <div style={{ flex: 1 }}>
+            <label style={labelStyle}>Cooldown (minutes)</label>
+            <input value={cooldownMin} onChange={(e) => setCooldownMin(e.target.value)} type="number" min="0" style={inputStyle} />
+          </div>
+        </div>
+
+        <label style={labelStyle}>Channels</label>
+        <div style={{ border: "1px solid var(--border)", borderRadius: 9, padding: channels.length ? 4 : 12, marginBottom: 14, maxHeight: 150, overflow: "auto" }}>
+          {channels.length === 0 ? (
+            <span style={{ fontSize: 12, color: "var(--text-3)" }}>No channels yet — add one first.</span>
+          ) : (
+            channels.map((c) => (
+              <label key={c.id} style={{ display: "flex", alignItems: "center", gap: 9, padding: "6px 8px", cursor: "pointer", fontSize: 12.5 }}>
+                <input type="checkbox" checked={channelIds.includes(c.id)} onChange={() => toggleChannel(c.id)} />
+                <Badge color={typeColor(c.type).color} soft={typeColor(c.type).soft} mono>{c.type}</Badge>
+                <span>{c.name}</span>
+              </label>
+            ))
+          )}
+        </div>
+
+        {error && <div style={{ marginBottom: 14 }}><ProblemBanner error={error} /></div>}
+
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 9 }}>
+          <button type="button" onClick={onClose} className="btn" style={{ padding: "8px 15px" }}>Cancel</button>
+          <button type="submit" className="btn btn-primary" disabled={!name.trim() || pending} style={{ padding: "8px 16px" }}>
+            {pending ? "Saving…" : isEdit ? "Save" : "Create rule"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+// ---------------- Modal shell ----------------
+function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  return (
+    <>
+      <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(3,6,10,.55)", zIndex: 90, animation: "mq-fade .15s" }} />
+      <div className="card" style={{ position: "fixed", top: "50%", left: "50%", transform: "translate(-50%,-50%)", width: 460, maxWidth: "92vw", maxHeight: "88vh", overflow: "auto", border: "1px solid var(--border-2)", borderRadius: 14, boxShadow: "var(--shadow)", zIndex: 91, animation: "mq-fade .15s" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "16px 18px", borderBottom: "1px solid var(--border)", position: "sticky", top: 0, background: "var(--surface)", zIndex: 1 }}>
+          <span style={{ fontSize: 15, fontWeight: 700 }}>{title}</span>
+          <button onClick={onClose} className="btn" style={{ width: 30, height: 30, display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}>
+            <Icon name="close" size={16} strokeWidth={2} />
+          </button>
+        </div>
+        {children}
+      </div>
+    </>
+  );
+}

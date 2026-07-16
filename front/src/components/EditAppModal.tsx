@@ -1,0 +1,59 @@
+import { useState } from "react";
+import { useRenameApp } from "../lib/hooks";
+import type { AppSummary } from "../lib/types";
+import { Icon } from "./Icon";
+import { ProblemBanner } from "./ui";
+
+export function EditAppModal({ app, onClose }: { app: AppSummary; onClose: () => void }) {
+  const [name, setName] = useState(app.name);
+  const rename = useRenameApp();
+  const trimmed = name.trim();
+  const unchanged = trimmed === app.name;
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!trimmed || unchanged) return;
+    rename.mutate({ appId: app.appId, name: trimmed }, { onSuccess: onClose });
+  };
+
+  return (
+    <>
+      <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(3,6,10,.55)", zIndex: 90, animation: "mq-fade .15s" }} />
+      <div className="card" style={{ position: "fixed", top: "50%", left: "50%", transform: "translate(-50%,-50%)", width: 440, maxWidth: "92vw", border: "1px solid var(--border-2)", borderRadius: 14, boxShadow: "var(--shadow)", zIndex: 91, animation: "mq-fade .15s" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "16px 18px", borderBottom: "1px solid var(--border)" }}>
+          <span style={{ fontSize: 15, fontWeight: 700 }}>Rename application</span>
+          <button onClick={onClose} className="btn" style={{ width: 30, height: 30, display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}>
+            <Icon name="close" size={16} strokeWidth={2} />
+          </button>
+        </div>
+
+        <form onSubmit={submit} style={{ padding: 18 }}>
+          <label style={labelStyle}>Application name</label>
+          <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Orders Service" style={{ width: "100%", padding: "9px 12px", fontSize: 13, marginBottom: 8 }} />
+          <div style={{ fontSize: 11, color: "var(--text-3)", marginBottom: 16, lineHeight: 1.5 }}>
+            Only the display name changes — the connection string and <span className="mono" style={{ color: "var(--text-2)" }}>appId</span> stay the same.
+          </div>
+
+          {rename.error && <div style={{ marginBottom: 14 }}><ProblemBanner error={rename.error} /></div>}
+
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 9 }}>
+            <button type="button" onClick={onClose} className="btn" style={{ padding: "8px 15px" }}>Cancel</button>
+            <button type="submit" className="btn btn-primary" disabled={!trimmed || unchanged || rename.isPending} style={{ padding: "8px 16px" }}>
+              {rename.isPending ? "Saving…" : "Save changes"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </>
+  );
+}
+
+const labelStyle: React.CSSProperties = {
+  display: "block",
+  fontSize: 11,
+  fontWeight: 600,
+  letterSpacing: ".04em",
+  textTransform: "uppercase",
+  color: "var(--text-3)",
+  marginBottom: 7,
+};

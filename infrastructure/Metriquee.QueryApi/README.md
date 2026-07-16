@@ -1,0 +1,111 @@
+# Metriquee.QueryApi
+
+The operator-facing **query API** for the self-hosted dashboard. It reads the telemetry that the
+collector → RabbitMQ → worker persists into **MongoDB** (events), **MinIO** (request/response
+bodies) and **Elasticsearch** (the `log-events` full-text index), and serves it as aggregated,
+paginated JSON.
+
+Full endpoint contract and rationale: [`../docs/query-api-design.md`](../docs/query-api-design.md).
+
+## Auth
+
+| Concern | Credential |
+|---|---|
+| Ingestion (`/api/logs` on the collector) | `X-Api-Key` header |
+| Query (everything here) | `Authorization: Bearer <session-token>` |
+
+Operators register / sign in with email + password (`POST /api/auth/register` | `/api/auth/login`),
+which issues a session token. Accounts and sessions live in Mongo (passwords PBKDF2-hashed, tokens
+stored hashed). `/api/auth/*`, `/healthz` and `/readyz` are unauthenticated.
+
+Apps are addressed by a non-secret `appId` = `SHA-256(apiKey)[..16]`, created via `POST /api/apps` and
+stored in the shared `app_registry`. The raw ingest key never appears in URLs.
+
+## Endpoints
+
+All under `/api` (except `/api/auth/*`), operator-authenticated, scoped by `appId`, with `from`/`to`
+(ISO-8601 UTC, default last hour) and cursor paging where noted. The overview, http, endpoints,
+exceptions, metrics and health routes also accept optional `env` and `release` filters (the values an
+app reports as resource tags — see `GET .../dimensions`).
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| POST | `/api/auth/register` / `/api/auth/login` | Create an operator account / sign in; returns a session token. Body `{ email, password }`. |
+| POST | `/api/auth/logout` | Revoke the presented session token. |
+| GET | `/api/apps` | Apps reporting in: `appId`, name, last-seen, health, and `connectionString`. |
+| POST | `/api/apps` | Register an app: mints an ingest key, returns a ready-to-paste `connectionString`. Body `{ name, env? }`. |
+| PUT | `/api/apps/{appId}` | Rename an app (name only; `connectionString`/`appId` are immutable). Body `{ name }`. |
+| DELETE | `/api/apps/{appId}` | Delete an app: invalidates its ingest key and removes it from the list. |
+| GET | `/api/apps/{appId}/overview` | Volume, RPS, 4xx/5xx rate, latency p50/p95/p99, health, CPU/mem. |
+| GET | `/api/apps/{appId}/http` | Filterable request list (`path,method,status,minDuration,cursor,limit`). |
+| GET | `/api/apps/{appId}/http/{eventId}` | Full request detail incl. headers + bodies. |
+| GET | `/api/apps/{appId}/endpoints` | Per `path`+`method`: count, error %, latency percentiles, throughput. |
+| GET | `/api/apps/{appId}/exceptions` | Groups by `type`+`message` with workflow state (`type,path,status,assignee,cursor`). `status` = `open\|resolved\|ignored\|regressed\|unresolved`. |
+| GET | `/api/apps/{appId}/exceptions/{groupId}` | Group header + workflow + recent occurrences + inner chain + comments. |
+| PATCH | `/api/apps/{appId}/exceptions/{groupId}` | Update issue workflow: `{ status?, assignee?, resolvedInRelease?, ignoredUntil?, linkedIssueUrl? }` (`status` ∈ open/resolved/ignored; `assignee` `""`=clear). |
+| POST | `/api/apps/{appId}/exceptions/{groupId}/comments` | Append an operator comment: `{ text }`. |
+| GET | `/api/apps/{appId}/search` | Full-text + filterable search over the Elasticsearch `log-events` index: `q` (full-text, with highlights), `type` (`http\|exception\|metrics\|health`), `path`, `method`, `status`, `traceId`, `from`/`to`, `env`/`release`, `cursor`, `limit`. Hits: `{ id, timestamp, eventType, traceId, path, method, statusCode, durationMs, exceptionType?, exceptionMessage?, environment?, release?, host?, highlights[] }`. |
+| GET | `/api/apps/{appId}/traces/{traceId}` | HTTP event + exceptions sharing a `traceId`. |
+| GET | `/api/apps/{appId}/metrics` | Time-bucketed series (`series=cpu,memory,gc,threadpool,rps&step=5m`). |
+| GET | `/api/apps/{appId}/health` | Current status + entries + timeline. |
+| GET / POST | `/api/alerts/channels` | List / create notification channels (`telegram`, `webhook`). Secrets write-only (masked on read). |
+| PUT / DELETE | `/api/alerts/channels/{id}` | Update / delete a channel. On update a secret left `null` is kept, `""` clears it. |
+| POST | `/api/alerts/channels/{id}/test` | Send a test message through the channel; returns `{ success, error }`. Works even if disabled. |
+| GET / POST | `/api/alerts/rules` | List all rules / create a rule (`appId` defaults to `*` = all apps). |
+| GET / POST | `/api/apps/{appId}/alerts/rules` | List rules for an app (incl. global) / create one scoped to it. |
+| PUT / DELETE | `/api/alerts/rules/{id}` | Update / delete a rule. `conditionType` ∈ new-exception-issue, exception-regression, health-degraded, error-rate, latency-p95, no-data, cpu, memory. |
+| GET | `/api/apps/{appId}/alerts/history` | Fired / recovered alerts for an app, most-recent-first (`from`/`to`, `cursor`, `limit`). Each: `{ id, ruleName, conditionType, severity, summary, observed?, environment?, isRecovery, firedAt, deliveries[] }`; a delivery is `{ channelId, channelName, type, success, error? }`. |
+| GET | `/api/admin/retention` / `/api/admin/apps` | Read-only admin. |
+| GET | `/healthz` / `/readyz` | Liveness / Mongo-readiness (unauthenticated). |
+
+Errors are RFC7807 `problem+json`: `400` (bad params), `401` (auth), `404` (unknown app/event/group),
+`503` (storage down — retryable; covers MongoDB **and** Elasticsearch outages). OpenAPI (Development):
+`GET /openapi/v1.json`.
+
+> **Search privacy:** the `q` full-text query matches the worker's `SearchText`, which for HTTP events
+> concatenates captured headers and request/response bodies. Highlights can therefore surface body
+> text. Bodies are only present when the agent has body capture enabled (and are masked/truncated
+> there); an empty/not-yet-created index returns no results rather than an error.
+
+> **Alerting:** these endpoints manage alert **channels** and **rules**, send a test message, and read
+> **history**; the actual rule evaluation + delivery (inline detection, the scheduled threshold evaluator,
+> the `alerts` queue, cooldown/recovery and the `alert_history` writes this endpoint reads) runs in the
+> worker — see [`../README.md`](../README.md#alerting). Channel secrets (Telegram `botToken`, webhook
+> `secret`) are stored in Mongo (`alert_channels`) and **write-only** over the API — reads expose only a
+> `…Set` flag. Webhook payloads are signed `X-Metriquee-Signature: sha256=<hmac>` when a secret is set;
+> only `http(s)` webhook URLs are accepted. Encryption-at-rest for the stored secrets is a deployment
+> concern.
+
+## Configuration (env overrides use `__`)
+
+```jsonc
+{
+  "Mongo":   { "ConnectionString": "...", "Database": "logging" },
+  "MinIO":   { "Endpoint": "minio:9000", "AccessKey": "...", "SecretKey": "...", "Bucket": "log-bodies", "Secure": false },
+  "ElasticSearch": { "Url": "http://elasticsearch:9200", "Username": "...", "Password": "...", "Index": "log-events" }, // same cluster the worker indexes into
+  "OperatorAuth": { "SessionTtlHours": 720 },        // login session lifetime
+  "Ingest":  { "BaseUrl": "http://localhost:8080" }, // public collector URL baked into connection strings
+  "Cors":    { "Origins": ["http://localhost:5173", "http://localhost:3000"] },
+  "QueryLimits": { "DefaultPageSize": 50, "MaxPageSize": 200, "MaxRangeDays": 31 }
+}
+```
+
+Apps/keys and operator accounts are **not** in config — they live in Mongo. Change the dev defaults
+and prefer env vars / secrets for any real deployment.
+
+## Run
+
+```bash
+docker compose up -d --build                 # whole stack
+dotnet run --project Metriquee.QueryApi      # query API only (needs Mongo reachable)
+dotnet test Metriquee.QueryApi.Tests         # integration tests skip if Docker is absent
+```
+
+In compose the query API is on **http://localhost:5001**. Sign in for a token, then call it:
+
+```bash
+TOKEN=$(curl -s -X POST http://localhost:5001/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"you@example.com","password":"…"}' | jq -r .token)
+curl -s http://localhost:5001/api/apps -H "Authorization: Bearer $TOKEN"
+```

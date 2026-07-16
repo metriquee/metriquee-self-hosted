@@ -1,0 +1,166 @@
+import { useState } from "react";
+import { useLogin, useRegister } from "../lib/hooks";
+import { Icon } from "../components/Icon";
+import { ProblemBanner } from "../components/ui";
+
+type Mode = "login" | "register";
+
+export function AuthGate() {
+  const [mode, setMode] = useState<Mode>("login");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  const login = useLogin();
+  const register = useRegister();
+  const active = mode === "login" ? login : register;
+  const isRegister = mode === "register";
+
+  const switchMode = (next: Mode) => {
+    setMode(next);
+    setLocalError(null);
+    login.reset();
+    register.reset();
+  };
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setLocalError(null);
+    if (!email.trim() || !password) return;
+    if (isRegister) {
+      if (password.length < 8) {
+        setLocalError("Password must be at least 8 characters.");
+        return;
+      }
+      if (password !== confirm) {
+        setLocalError("Passwords do not match.");
+        return;
+      }
+      register.mutate({ email: email.trim(), password });
+    } else {
+      login.mutate({ email: email.trim(), password });
+    }
+  };
+
+  return (
+    <div style={{ height: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--bg)" }}>
+      <form onSubmit={submit} className="card" style={{ width: 400, maxWidth: "92vw", padding: 28 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 11, marginBottom: 20 }}>
+          <div
+            style={{
+              width: 34,
+              height: 34,
+              borderRadius: 9,
+              background: "linear-gradient(135deg,var(--accent),var(--accent-2))",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 13h3l2 5 4-13 2 8h2" />
+              <circle cx="20" cy="13" r="1.4" fill="#fff" stroke="none" />
+            </svg>
+          </div>
+          <div style={{ lineHeight: 1.1 }}>
+            <div style={{ fontWeight: 700, fontSize: 17 }}>Metriquee</div>
+            <div style={{ fontSize: 11, color: "var(--text-3)", letterSpacing: ".06em", textTransform: "uppercase" }}>Self-hosted</div>
+          </div>
+        </div>
+
+        {/* mode tabs */}
+        <div style={{ display: "flex", gap: 2, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 9, padding: 2, marginBottom: 18 }}>
+          {(["login", "register"] as Mode[]).map((m) => {
+            const on = mode === m;
+            return (
+              <button
+                type="button"
+                key={m}
+                onClick={() => switchMode(m)}
+                style={{
+                  flex: 1,
+                  padding: "8px 0",
+                  border: "none",
+                  borderRadius: 7,
+                  cursor: "pointer",
+                  font: "inherit",
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  background: on ? "var(--surface)" : "transparent",
+                  color: on ? "var(--text)" : "var(--text-3)",
+                }}
+              >
+                {m === "login" ? "Sign in" : "Create account"}
+              </button>
+            );
+          })}
+        </div>
+
+        <label style={labelStyle}>Email</label>
+        <input
+          autoFocus
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="you@example.com"
+          style={{ width: "100%", padding: "10px 12px", fontSize: 13, marginBottom: 14 }}
+        />
+
+        <label style={labelStyle}>Password</label>
+        <input
+          type="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder={isRegister ? "At least 8 characters" : "Your password"}
+          style={{ width: "100%", padding: "10px 12px", fontSize: 13, marginBottom: isRegister ? 14 : 16 }}
+        />
+
+        {isRegister && (
+          <>
+            <label style={labelStyle}>Confirm password</label>
+            <input
+              type="password"
+              value={confirm}
+              onChange={(e) => setConfirm(e.target.value)}
+              placeholder="Re-enter password"
+              style={{ width: "100%", padding: "10px 12px", fontSize: 13, marginBottom: 16 }}
+            />
+          </>
+        )}
+
+        {(localError || active.error) && (
+          <div style={{ marginBottom: 14 }}>
+            {localError ? <ProblemBanner error={new Error(localError)} /> : <ProblemBanner error={active.error} />}
+          </div>
+        )}
+
+        <button
+          type="submit"
+          className="btn btn-primary"
+          disabled={!email.trim() || !password || active.isPending}
+          style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "10px 0" }}
+        >
+          <Icon name="arrowRight" size={15} stroke="#fff" strokeWidth={2.2} />
+          {active.isPending ? (isRegister ? "Creating…" : "Signing in…") : isRegister ? "Create account" : "Sign in"}
+        </button>
+
+        <div style={{ fontSize: 11, color: "var(--text-3)", marginTop: 14, lineHeight: 1.5 }}>
+          {isRegister
+            ? "Anyone with access to this collector can create an operator account."
+            : "Stored in this browser only. Sign out to end the session."}
+        </div>
+      </form>
+    </div>
+  );
+}
+
+const labelStyle: React.CSSProperties = {
+  display: "block",
+  fontSize: 11,
+  fontWeight: 600,
+  letterSpacing: ".04em",
+  textTransform: "uppercase",
+  color: "var(--text-3)",
+  marginBottom: 7,
+};

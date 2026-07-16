@@ -1,0 +1,445 @@
+// React Query hooks — one per Query API resource. Each computes its from/to
+// window from the shared range at fetch time, so auto-refresh advances the window.
+
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type UseInfiniteQueryResult,
+} from "@tanstack/react-query";
+import { useSyncExternalStore } from "react";
+import { api, type Query } from "./api";
+import { useApp } from "./appContext";
+import { clearToken, getToken, onTokenChange, setEmail, setToken } from "./auth";
+import { rangeToFromTo, suggestStep } from "./time";
+import type {
+  AlertChannel,
+  AlertHistoryEntry,
+  AlertRule,
+  AppSummary,
+  AuthRequest,
+  AuthResponse,
+  CreateChannelRequest,
+  CreateRuleRequest,
+  DimensionsResponse,
+  EndpointAggregate,
+  ExceptionGroup,
+  ExceptionGroupDetail,
+  HealthResponse,
+  HttpDetail,
+  HttpListItem,
+  IssueView,
+  MetricsResponse,
+  MetricSeriesName,
+  OverviewResponse,
+  Paged,
+  RegisterAppRequest,
+  RegisterAppResponse,
+  RetentionResponse,
+  SearchHit,
+  TestChannelResult,
+  TraceResponse,
+  UpdateChannelRequest,
+  UpdateIssueRequest,
+  UpdateRuleRequest,
+} from "./types";
+
+// Subscribe to session-token presence (login / 401 logout) for the route gate.
+export function useToken(): string | null {
+  return useSyncExternalStore(onTokenChange, getToken, getToken);
+}
+
+// On success the issued session token is stored, which flips the route gate into the app.
+// Email is set first so it is present when token-change listeners re-render.
+export function useLogin() {
+  return useMutation({
+    mutationFn: (body: AuthRequest) => api.post<AuthResponse>("/api/auth/login", body),
+    onSuccess: (data) => {
+      setEmail(data.email);
+      setToken(data.token);
+    },
+  });
+}
+
+export function useRegister() {
+  return useMutation({
+    mutationFn: (body: AuthRequest) => api.post<AuthResponse>("/api/auth/register", body),
+    onSuccess: (data) => {
+      setEmail(data.email);
+      setToken(data.token);
+    },
+  });
+}
+
+// Revoke the session server-side, then clear local credentials and cached data either way.
+export function useLogout() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<void>("/api/auth/logout"),
+    onSettled: () => {
+      clearToken();
+      qc.clear();
+    },
+  });
+}
+
+export interface HttpFilters {
+  path?: string;
+  method?: string;
+  status?: string;
+  minDuration?: number;
+}
+
+export function useApps() {
+  return useQuery({
+    queryKey: ["apps"],
+    queryFn: ({ signal }) => api.get<AppSummary[]>("/api/apps", undefined, signal),
+  });
+}
+
+// Distinct environment / release values the app has reported — populates the global filter pickers.
+export function useDimensions(appId: string | undefined) {
+  return useQuery({
+    queryKey: ["dimensions", appId],
+    queryFn: ({ signal }) => api.get<DimensionsResponse>(`/api/apps/${appId}/dimensions`, undefined, signal),
+    enabled: !!appId,
+  });
+}
+
+export function useOverview(appId: string) {
+  const { range, env, release } = useApp();
+  return useQuery({
+    queryKey: ["overview", appId, range, env, release],
+    queryFn: ({ signal }) => {
+      const { from, to } = rangeToFromTo(range);
+      return api.get<OverviewResponse>(`/api/apps/${appId}/overview`, { from, to, env, release }, signal);
+    },
+    enabled: !!appId,
+  });
+}
+
+export function useHttpList(
+  appId: string,
+  filters: HttpFilters,
+): UseInfiniteQueryResult<{ pages: Paged<HttpListItem>[] }, Error> {
+  const { range, env, release } = useApp();
+  return useInfiniteQuery({
+    queryKey: ["http", appId, range, env, release, filters],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) => {
+      const { from, to } = rangeToFromTo(range);
+      const q: Query = {
+        from,
+        to,
+        env,
+        release,
+        path: filters.path,
+        method: filters.method,
+        status: filters.status,
+        minDuration: filters.minDuration,
+        cursor: pageParam,
+        limit: 50,
+      };
+      return api.get<Paged<HttpListItem>>(`/api/apps/${appId}/http`, q, signal);
+    },
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    enabled: !!appId,
+  });
+}
+
+export function useHttpDetail(appId: string, eventId: string | null) {
+  return useQuery({
+    queryKey: ["httpDetail", appId, eventId],
+    queryFn: ({ signal }) => api.get<HttpDetail>(`/api/apps/${appId}/http/${eventId}`, undefined, signal),
+    enabled: !!appId && !!eventId,
+  });
+}
+
+export function useEndpoints(appId: string) {
+  const { range, env, release } = useApp();
+  return useQuery({
+    queryKey: ["endpoints", appId, range, env, release],
+    queryFn: ({ signal }) => {
+      const { from, to } = rangeToFromTo(range);
+      return api.get<EndpointAggregate[]>(`/api/apps/${appId}/endpoints`, { from, to, env, release }, signal);
+    },
+    enabled: !!appId,
+  });
+}
+
+export interface ExceptionFilters {
+  type?: string;
+  path?: string;
+  status?: string; // open | resolved | ignored | regressed | unresolved
+  assignee?: string;
+}
+
+export function useExceptions(appId: string, filters: ExceptionFilters = {}) {
+  const { range, env, release } = useApp();
+  return useInfiniteQuery({
+    queryKey: ["exceptions", appId, range, env, release, filters],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) => {
+      const { from, to } = rangeToFromTo(range);
+      const q: Query = {
+        from,
+        to,
+        env,
+        release,
+        type: filters.type,
+        path: filters.path,
+        status: filters.status,
+        assignee: filters.assignee,
+        cursor: pageParam,
+        limit: 50,
+      };
+      return api.get<Paged<ExceptionGroup>>(`/api/apps/${appId}/exceptions`, q, signal);
+    },
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    enabled: !!appId,
+  });
+}
+
+export function useExceptionGroup(appId: string, groupId: string) {
+  const { range, env, release } = useApp();
+  return useQuery({
+    queryKey: ["exceptionGroup", appId, groupId, range, env, release],
+    queryFn: ({ signal }) => {
+      const { from, to } = rangeToFromTo(range);
+      return api.get<ExceptionGroupDetail>(
+        `/api/apps/${appId}/exceptions/${groupId}`,
+        { from, to, env, release, limit: 50 },
+        signal,
+      );
+    },
+    enabled: !!appId && !!groupId,
+  });
+}
+
+// Update an exception issue's workflow state (status / assignee / etc.), then refresh the affected views.
+export function useUpdateIssue(appId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ groupId, body }: { groupId: string; body: UpdateIssueRequest }) =>
+      api.patch<IssueView>(`/api/apps/${appId}/exceptions/${groupId}`, body),
+    onSuccess: (_data, { groupId }) => {
+      qc.invalidateQueries({ queryKey: ["exceptionGroup", appId, groupId] });
+      qc.invalidateQueries({ queryKey: ["exceptions", appId] });
+    },
+  });
+}
+
+export function useAddComment(appId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ groupId, text }: { groupId: string; text: string }) =>
+      api.post<IssueView>(`/api/apps/${appId}/exceptions/${groupId}/comments`, { text }),
+    onSuccess: (_data, { groupId }) =>
+      qc.invalidateQueries({ queryKey: ["exceptionGroup", appId, groupId] }),
+  });
+}
+
+export interface SearchFilters {
+  q?: string;
+  type?: string; // http | exception | metrics | health
+  path?: string;
+  method?: string;
+  status?: string;
+  traceId?: string;
+}
+
+// Full-text + filterable search over the Elasticsearch log-events index. `enabled` lets the page hold
+// off until the operator has actually entered a query or filter (avoids an unscoped match-all on mount).
+export function useSearch(
+  appId: string,
+  filters: SearchFilters,
+  enabled = true,
+): UseInfiniteQueryResult<{ pages: Paged<SearchHit>[] }, Error> {
+  const { range, env, release } = useApp();
+  return useInfiniteQuery({
+    queryKey: ["search", appId, range, env, release, filters],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) => {
+      const { from, to } = rangeToFromTo(range);
+      const q: Query = {
+        from,
+        to,
+        env,
+        release,
+        q: filters.q,
+        type: filters.type,
+        path: filters.path,
+        method: filters.method,
+        status: filters.status,
+        traceId: filters.traceId,
+        cursor: pageParam,
+        limit: 50,
+      };
+      return api.get<Paged<SearchHit>>(`/api/apps/${appId}/search`, q, signal);
+    },
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    enabled: !!appId && enabled,
+  });
+}
+
+export function useTrace(appId: string, traceId: string) {
+  return useQuery({
+    queryKey: ["trace", appId, traceId],
+    queryFn: ({ signal }) => api.get<TraceResponse>(`/api/apps/${appId}/traces/${traceId}`, undefined, signal),
+    enabled: !!appId && !!traceId,
+  });
+}
+
+export function useMetrics(appId: string, series: MetricSeriesName[]) {
+  const { range, env, release } = useApp();
+  return useQuery({
+    queryKey: ["metrics", appId, range, env, release, series],
+    queryFn: ({ signal }) => {
+      const { from, to } = rangeToFromTo(range);
+      return api.get<MetricsResponse>(
+        `/api/apps/${appId}/metrics`,
+        { from, to, env, release, series: series.join(","), step: suggestStep(range) },
+        signal,
+      );
+    },
+    enabled: !!appId,
+  });
+}
+
+export function useHealth(appId: string) {
+  const { range, env, release } = useApp();
+  return useQuery({
+    queryKey: ["health", appId, range, env, release],
+    queryFn: ({ signal }) => {
+      const { from, to } = rangeToFromTo(range);
+      return api.get<HealthResponse>(`/api/apps/${appId}/health`, { from, to, env, release, limit: 200 }, signal);
+    },
+    enabled: !!appId,
+  });
+}
+
+// ---- Alerting (M4) ----
+export function useChannels() {
+  return useQuery({
+    queryKey: ["alertChannels"],
+    queryFn: ({ signal }) => api.get<AlertChannel[]>("/api/alerts/channels", undefined, signal),
+  });
+}
+
+export function useCreateChannel() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateChannelRequest) => api.post<AlertChannel>("/api/alerts/channels", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["alertChannels"] }),
+  });
+}
+
+export function useUpdateChannel() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: UpdateChannelRequest }) =>
+      api.put<AlertChannel>(`/api/alerts/channels/${id}`, body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["alertChannels"] }),
+  });
+}
+
+export function useDeleteChannel() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.del<void>(`/api/alerts/channels/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["alertChannels"] }),
+  });
+}
+
+// Fires a test message; does not mutate cache. Returns the per-attempt result.
+export function useTestChannel() {
+  return useMutation({
+    mutationFn: (id: string) => api.post<TestChannelResult>(`/api/alerts/channels/${id}/test`),
+  });
+}
+
+export function useRules() {
+  return useQuery({
+    queryKey: ["alertRules"],
+    queryFn: ({ signal }) => api.get<AlertRule[]>("/api/alerts/rules", undefined, signal),
+  });
+}
+
+export function useCreateRule() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateRuleRequest) => api.post<AlertRule>("/api/alerts/rules", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["alertRules"] }),
+  });
+}
+
+export function useUpdateRule() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: UpdateRuleRequest }) =>
+      api.put<AlertRule>(`/api/alerts/rules/${id}`, body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["alertRules"] }),
+  });
+}
+
+export function useDeleteRule() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.del<void>(`/api/alerts/rules/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["alertRules"] }),
+  });
+}
+
+// App-scoped fired/recovered alert history, most-recent-first, paged via cursor.
+export function useAlertHistory(
+  appId: string,
+): UseInfiniteQueryResult<{ pages: Paged<AlertHistoryEntry>[] }, Error> {
+  const { range } = useApp();
+  return useInfiniteQuery({
+    queryKey: ["alertHistory", appId, range],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) => {
+      const { from, to } = rangeToFromTo(range);
+      return api.get<Paged<AlertHistoryEntry>>(
+        `/api/apps/${appId}/alerts/history`,
+        { from, to, cursor: pageParam, limit: 50 },
+        signal,
+      );
+    },
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    enabled: !!appId,
+  });
+}
+
+export function useRetention() {
+  return useQuery({
+    queryKey: ["retention"],
+    queryFn: ({ signal }) => api.get<RetentionResponse>("/api/admin/retention", undefined, signal),
+  });
+}
+
+export function useRegisterApp() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: RegisterAppRequest) => api.post<RegisterAppResponse>("/api/apps", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["apps"] }),
+  });
+}
+
+export function useRenameApp() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ appId, name }: { appId: string; name: string }) =>
+      api.put<{ appId: string; name: string; env: string }>(`/api/apps/${appId}`, { name }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["apps"] }),
+  });
+}
+
+export function useDeleteApp() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (appId: string) => api.del<void>(`/api/apps/${appId}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["apps"] }),
+  });
+}

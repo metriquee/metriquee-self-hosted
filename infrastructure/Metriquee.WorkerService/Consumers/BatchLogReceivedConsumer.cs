@@ -1,0 +1,482 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Elastic.Clients.Elasticsearch;
+using Metriquee.Shared.Contracts;
+using Metriquee.Shared.Exceptions;
+using Metriquee.WorkerService.Alerting;
+using Metriquee.WorkerService.Configuration;
+using Metriquee.WorkerService.Documents;
+using Microsoft.Extensions.Options;
+using Minio;
+using Minio.DataModel.Args;
+using MongoDB.Bson;
+using MongoDB.Driver;
+
+namespace Metriquee.WorkerService.Consumers;
+
+public sealed class BatchLogReceivedConsumer(
+    IMongoDatabase database,
+    IMinioClient minioClient,
+    ElasticsearchClient elasticClient,
+    AlertDetector alertDetector,
+    IOptions<MinIoSettings> minioSettings,
+    ILogger<BatchLogReceivedConsumer> logger)
+{
+    private const string HttpEventsCollection = "http_events";
+    private const string ExceptionEventsCollection = "exception_events";
+    private const string ExceptionIssuesCollection = "exception_issues";
+    private const string MetricsEventsCollection = "metrics_events";
+    private const string HealthEventsCollection = "health_events";
+    private const string SearchIndex = "log-events";
+
+    // A batch is redelivered as the unit of retry, so the same (messageKey, kind, index) tuple
+    // identifies the same logical event across every redelivery. Deriving each document _id from
+    // that tuple makes Mongo upserts, MinIO puts, and ES index-by-id all idempotent: a retry after
+    // a partial failure overwrites the rows it already wrote instead of inserting duplicates.
+    public async Task ProcessAsync(BatchLogReceived batch, string messageKey, CancellationToken ct)
+    {
+        logger.LogInformation(
+            "Processing batch from {ApiKey}: {Http} http, {Exception} exception, {Metrics} metrics, {Health} health",
+            batch.ApiKey,
+            batch.HttpEvents.Count,
+            batch.ExceptionEvents.Count,
+            batch.MetricsEvents.Count,
+            batch.HealthEvents.Count);
+
+        var searchDocs = new List<LogSearchDocument>();
+        var tags = new ResourceTags(batch.Environment, batch.Release, batch.Host);
+        var issueTransitions = new List<IssueTransition>();
+        var healthSignals = new List<HealthSignal>();
+
+        if (batch.HttpEvents.Count > 0)
+            await ProcessHttpEvents(batch.ApiKey, tags, messageKey, batch.HttpEvents, searchDocs, ct);
+
+        if (batch.ExceptionEvents.Count > 0)
+            issueTransitions = await ProcessExceptionEvents(batch.ApiKey, tags, messageKey, batch.ExceptionEvents, searchDocs, ct);
+
+        if (batch.MetricsEvents.Count > 0)
+            await ProcessMetricsEvents(batch.ApiKey, tags, messageKey, batch.MetricsEvents, searchDocs, ct);
+
+        if (batch.HealthEvents.Count > 0)
+            healthSignals = await ProcessHealthEvents(batch.ApiKey, tags, messageKey, batch.HealthEvents, searchDocs, ct);
+
+        if (searchDocs.Count > 0)
+            await IndexSearchDocuments(searchDocs, ct);
+
+        // Inline (event-driven) alert detection runs after persistence so a fired alert always corresponds to
+        // stored data. Best-effort: alerting must never fail or re-drive an already-persisted batch.
+        try
+        {
+            await alertDetector.EmitIssueAlertsAsync(batch.ApiKey, tags.Environment, issueTransitions, ct);
+            await alertDetector.EmitHealthAlertsAsync(batch.ApiKey, tags.Environment, healthSignals, ct);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Alert detection failed for batch from {ApiKey}; telemetry already persisted",
+                batch.ApiKey);
+        }
+
+        logger.LogInformation("Batch from {ApiKey} processed successfully", batch.ApiKey);
+    }
+
+    private async Task ProcessHttpEvents(string apiKey, ResourceTags tags, string messageKey,
+        List<HttpEventDto> events, List<LogSearchDocument> searchDocs, CancellationToken ct)
+    {
+        var documents = new List<HttpEventDocument>();
+
+        for (var i = 0; i < events.Count; i++)
+        {
+            var e = events[i];
+            var docId = DeterministicId(messageKey, "http", i);
+            string? requestBodyKey = null;
+            string? responseBodyKey = null;
+
+            if (e.RequestBody is not null)
+            {
+                requestBodyKey = $"{apiKey}/{docId}/request.json";
+                await UploadToMinIo(requestBodyKey, e.RequestBody, ct);
+            }
+
+            if (e.ResponseBody is not null)
+            {
+                responseBodyKey = $"{apiKey}/{docId}/response.json";
+                await UploadToMinIo(responseBodyKey, e.ResponseBody, ct);
+            }
+
+            documents.Add(new HttpEventDocument
+            {
+                Id = docId,
+                ApiKey = apiKey,
+                Environment = tags.Environment,
+                Release = tags.Release,
+                Host = tags.Host,
+                Timestamp = e.Timestamp,
+                Path = e.Path,
+                Method = e.Method,
+                StatusCode = e.StatusCode,
+                DurationMs = e.DurationMs,
+                Headers = new Dictionary<string, string?[]>(e.Headers),
+                RequestSizeBytes = e.RequestSizeBytes,
+                ResponseSizeBytes = e.ResponseSizeBytes,
+                TraceId = e.TraceId,
+                RequestBodyKey = requestBodyKey,
+                ResponseBodyKey = responseBodyKey
+            });
+
+            var headersNormalized =
+                string.Join(" ", e.Headers.Select(x => $"{x.Key}:{string.Join(",", x.Value)}").ToList());
+            searchDocs.Add(new LogSearchDocument
+            {
+                Id = docId.ToString(),
+                ApiKey = apiKey,
+                Environment = tags.Environment,
+                Release = tags.Release,
+                Host = tags.Host,
+                Timestamp = e.Timestamp,
+                EventType = "http",
+                TraceId = e.TraceId,
+                Path = e.Path,
+                Method = e.Method,
+                StatusCode = e.StatusCode,
+                DurationMs = e.DurationMs,
+                SearchText = $"headers: {headersNormalized} request: {e.RequestBody} response: {e.ResponseBody}"
+            });
+        }
+
+        await UpsertManyAsync(HttpEventsCollection, documents, d => d.Id, ct);
+    }
+
+    private async Task<List<IssueTransition>> ProcessExceptionEvents(string apiKey, ResourceTags tags, string messageKey,
+        List<ExceptionEventDto> events, List<LogSearchDocument> searchDocs, CancellationToken ct)
+    {
+        var documents = events.Select((e, i) =>
+        {
+            var docId = DeterministicId(messageKey, "exception", i);
+            var issueKey = IssueKey.Compute(apiKey, e.Type, e.Message);
+
+            searchDocs.Add(new LogSearchDocument
+            {
+                Id = docId.ToString(),
+                ApiKey = apiKey,
+                Environment = tags.Environment,
+                Release = tags.Release,
+                Host = tags.Host,
+                Timestamp = e.Timestamp,
+                EventType = "exception",
+                TraceId = e.TraceId,
+                Path = e.Path,
+                Method = e.Method,
+                ExceptionType = e.Type,
+                ExceptionMessage = e.Message,
+                SearchText = $"{e.Type} {e.Message}"
+            });
+
+            return new ExceptionEventDocument
+            {
+                Id = docId,
+                ApiKey = apiKey,
+                Environment = tags.Environment,
+                Release = tags.Release,
+                Host = tags.Host,
+                Timestamp = e.Timestamp,
+                Type = e.Type,
+                Message = e.Message,
+                StackTrace = e.StackTrace,
+                InnerException = MapInnerException(e.InnerException),
+                TraceId = e.TraceId,
+                Path = e.Path,
+                Method = e.Method,
+                IssueKey = issueKey
+            };
+        }).ToList();
+
+        await UpsertManyAsync(ExceptionEventsCollection, documents, d => d.Id, ct);
+        return await UpsertIssues(apiKey, tags, events, ct);
+    }
+
+    // Maintains the persistent exception_issues row per (type, message): bumps Count / FirstSeen /
+    // LastSeen, and flips a *resolved* issue back to *regressed* when it recurs (see development_plan.md
+    // §M2). Done with an idempotent aggregation-pipeline upsert so batch redelivery is safe. Release and
+    // environment are batch-level constants in the agent, so every event here shares one Release.
+    private async Task<List<IssueTransition>> UpsertIssues(string apiKey, ResourceTags tags,
+        List<ExceptionEventDto> events, CancellationToken ct)
+    {
+        var groups = events
+            .GroupBy(e => (e.Type, e.Message))
+            .Select(g => new
+            {
+                g.Key.Type,
+                g.Key.Message,
+                Count = (long)g.Count(),
+                FirstTs = new BsonDateTime(g.Min(e => e.Timestamp).UtcDateTime),
+                LastTs = new BsonDateTime(g.Max(e => e.Timestamp).UtcDateTime)
+            });
+
+        var collection = database.GetCollection<BsonDocument>(ExceptionIssuesCollection);
+        var now = new BsonDateTime(DateTime.UtcNow);
+        BsonValue release = tags.Release is null ? BsonNull.Value : tags.Release;
+        var epoch = new BsonDateTime(0L); // floor for a missing ResolvedAt in the regression comparison
+        var transitions = new List<IssueTransition>();
+
+        foreach (var g in groups)
+        {
+            var issueKey = IssueKey.Compute(apiKey, g.Type, g.Message);
+
+            // A resolved issue regresses when it recurs in a different release than it was resolved in,
+            // when it was resolved without a release, or when the new occurrence post-dates the fix.
+            var regressed = new BsonDocument("$and", new BsonArray
+            {
+                new BsonDocument("$eq", new BsonArray { new BsonDocument("$ifNull", new BsonArray { "$Status", "open" }), "resolved" }),
+                new BsonDocument("$or", new BsonArray
+                {
+                    new BsonDocument("$eq", new BsonArray { new BsonDocument("$ifNull", new BsonArray { "$ResolvedInRelease", BsonNull.Value }), BsonNull.Value }),
+                    new BsonDocument("$ne", new BsonArray { new BsonDocument("$ifNull", new BsonArray { "$ResolvedInRelease", BsonNull.Value }), release }),
+                    new BsonDocument("$gt", new BsonArray { g.LastTs, new BsonDocument("$ifNull", new BsonArray { "$ResolvedAt", epoch }) })
+                })
+            });
+
+            var pipeline = new BsonDocument[]
+            {
+                new("$set", new BsonDocument
+                {
+                    { "ApiKey", apiKey },
+                    { "Type", g.Type },
+                    { "Message", g.Message },
+                    { "FirstSeen", new BsonDocument("$min", new BsonArray { new BsonDocument("$ifNull", new BsonArray { "$FirstSeen", g.FirstTs }), g.FirstTs }) },
+                    { "LastSeen", new BsonDocument("$max", new BsonArray { new BsonDocument("$ifNull", new BsonArray { "$LastSeen", g.LastTs }), g.LastTs }) },
+                    { "Count", new BsonDocument("$add", new BsonArray { new BsonDocument("$ifNull", new BsonArray { "$Count", 0L }), g.Count }) },
+                    { "Status", new BsonDocument("$ifNull", new BsonArray { "$Status", "open" }) },
+                    { "UpdatedAt", now },
+                    { "_regress", regressed }
+                }),
+                new("$set", new BsonDocument
+                {
+                    { "Status", new BsonDocument("$cond", new BsonArray { "$_regress", "regressed", "$Status" }) },
+                    { "RegressedAt", new BsonDocument("$cond", new BsonArray { "$_regress", now, "$RegressedAt" }) },
+                    { "RegressedInRelease", new BsonDocument("$cond", new BsonArray { "$_regress", release, "$RegressedInRelease" }) }
+                }),
+                new("$unset", "_regress")
+            };
+
+            // FindOneAndUpdate (not UpdateOne) so we get the pre-image: a null before-image means this was a
+            // fresh insert (a *new* issue); a before-image with Status == resolved that satisfies the same
+            // regression rule the pipeline applied means it just flipped to *regressed*. These two transitions
+            // are what the event-driven alert rules subscribe to.
+            var update = new PipelineUpdateDefinition<BsonDocument>(pipeline);
+            var before = await collection.FindOneAndUpdateAsync(new BsonDocument("_id", issueKey), update,
+                new FindOneAndUpdateOptions<BsonDocument> { IsUpsert = true, ReturnDocument = ReturnDocument.Before },
+                ct);
+
+            if (before is null)
+            {
+                transitions.Add(new IssueTransition(issueKey, g.Type, g.Message, IssueTransitionKind.New));
+            }
+            else if (before.GetValue("Status", "open").AsString == "resolved")
+            {
+                var prevRelease = before.TryGetValue("ResolvedInRelease", out var rv) && !rv.IsBsonNull
+                    ? rv.AsString
+                    : null;
+                DateTime? prevResolvedAt = before.TryGetValue("ResolvedAt", out var ra) && ra.IsBsonDateTime
+                    ? ra.ToUniversalTime()
+                    : null;
+
+                if (IssueRegression.ShouldRegress(prevRelease, prevResolvedAt, tags.Release, g.LastTs.ToUniversalTime()))
+                    transitions.Add(new IssueTransition(issueKey, g.Type, g.Message, IssueTransitionKind.Regressed));
+            }
+        }
+
+        return transitions;
+    }
+
+    private async Task ProcessMetricsEvents(string apiKey, ResourceTags tags, string messageKey,
+        List<MetricsEventDto> events, List<LogSearchDocument> searchDocs, CancellationToken ct)
+    {
+        var documents = events.Select((e, i) =>
+        {
+            var docId = DeterministicId(messageKey, "metrics", i);
+
+            searchDocs.Add(new LogSearchDocument
+            {
+                Id = docId.ToString(),
+                ApiKey = apiKey,
+                Environment = tags.Environment,
+                Release = tags.Release,
+                Host = tags.Host,
+                Timestamp = e.Timestamp,
+                EventType = "metrics",
+                CpuPercent = e.CpuProcessPercent,
+                MemoryBytes = e.WorkingSetBytes,
+                SearchText = $"metrics cpu: {e.CpuProcessPercent} memory: {e.WorkingSetBytes}"
+            });
+
+            return new MetricsEventDocument
+            {
+                Id = docId,
+                ApiKey = apiKey,
+                Environment = tags.Environment,
+                Release = tags.Release,
+                Host = tags.Host,
+                Timestamp = e.Timestamp,
+                CpuProcessPercent = e.CpuProcessPercent,
+                WorkingSetBytes = e.WorkingSetBytes,
+                ManagedHeapBytes = e.ManagedHeapBytes,
+                Gen0Collections = e.Gen0Collections,
+                Gen1Collections = e.Gen1Collections,
+                Gen2Collections = e.Gen2Collections,
+                ThreadPoolAvailableWorkerThreads = e.ThreadPoolAvailableWorkerThreads,
+                ThreadPoolAvailableIoThreads = e.ThreadPoolAvailableIoThreads,
+                ThreadPoolMaxWorkerThreads = e.ThreadPoolMaxWorkerThreads,
+                ThreadPoolMaxIoThreads = e.ThreadPoolMaxIoThreads,
+                RequestsPerSecond = e.RequestsPerSecond
+            };
+        }).ToList();
+
+        await UpsertManyAsync(MetricsEventsCollection, documents, d => d.Id, ct);
+    }
+
+    private async Task<List<HealthSignal>> ProcessHealthEvents(string apiKey, ResourceTags tags, string messageKey,
+        List<HealthEventDto> events, List<LogSearchDocument> searchDocs, CancellationToken ct)
+    {
+        var documents = events.Select((e, i) =>
+        {
+            var docId = DeterministicId(messageKey, "health", i);
+
+            var entriesNormalized =
+                string.Join(" ", e.Entries.Select(x => $"{x.Key}:{x.Value.Status}"));
+            searchDocs.Add(new LogSearchDocument
+            {
+                Id = docId.ToString(),
+                ApiKey = apiKey,
+                Environment = tags.Environment,
+                Release = tags.Release,
+                Host = tags.Host,
+                Timestamp = e.Timestamp,
+                EventType = "health",
+                HealthCategory = e.Category,
+                HealthStatus = e.Status,
+                SearchText = $"health: {e.Category} {e.Status} entries: {entriesNormalized}"
+            });
+
+            return new HealthEventDocument
+            {
+                Id = docId,
+                ApiKey = apiKey,
+                Environment = tags.Environment,
+                Release = tags.Release,
+                Host = tags.Host,
+                Timestamp = e.Timestamp,
+                Category = e.Category,
+                Status = e.Status,
+                Entries = e.Entries.ToDictionary(
+                    x => x.Key,
+                    x => new HealthEntryInfo
+                    {
+                        Status = x.Value.Status,
+                        Description = x.Value.Description,
+                        ExceptionMessage = x.Value.ExceptionMessage,
+                        Data = x.Value.Data is not null
+                            ? x.Value.Data.ToDictionary(d => d.Key, d => ConvertJsonValue(d.Value))
+                            : null,
+                        Duration = x.Value.Duration,
+                        IntervalSeconds = x.Value.IntervalSeconds,
+                        LastCheckedAt = x.Value.LastCheckedAt
+                    })
+            };
+        }).ToList();
+
+        await UpsertManyAsync(HealthEventsCollection, documents, d => d.Id, ct);
+
+        // Surface distinct non-Healthy (category, status) pairs for the health-degraded alert condition.
+        return events
+            .Where(e => !string.Equals(e.Status, "Healthy", StringComparison.OrdinalIgnoreCase))
+            .Select(e => new HealthSignal(e.Category, e.Status))
+            .Distinct()
+            .ToList();
+    }
+
+    private async Task UploadToMinIo(string objectKey, string content, CancellationToken ct)
+    {
+        var bucket = minioSettings.Value.Bucket;
+        var bytes = Encoding.UTF8.GetBytes(content);
+        using var stream = new MemoryStream(bytes);
+
+        await minioClient.PutObjectAsync(new PutObjectArgs()
+            .WithBucket(bucket)
+            .WithObject(objectKey)
+            .WithStreamData(stream)
+            .WithObjectSize(bytes.Length)
+            .WithContentType("application/json"), ct);
+    }
+
+    // Idempotent write: replace-by-_id with upsert so a redelivered batch overwrites rather than
+    // duplicates. Unordered so one bad document doesn't block the rest of the batch.
+    private Task UpsertManyAsync<T>(string collectionName, IReadOnlyList<T> documents,
+        Func<T, ObjectId> idSelector, CancellationToken ct)
+    {
+        if (documents.Count == 0) return Task.CompletedTask;
+
+        var models = documents
+            .Select(d => new ReplaceOneModel<T>(Builders<T>.Filter.Eq("_id", idSelector(d)), d) { IsUpsert = true })
+            .ToList();
+
+        return database.GetCollection<T>(collectionName)
+            .BulkWriteAsync(models, new BulkWriteOptions { IsOrdered = false }, ct);
+    }
+
+    // 12-byte ObjectId derived from a stable per-event key. The primary read sort is Timestamp with
+    // _id only as a tiebreaker, so a non-time-encoded _id is fine here.
+    private static ObjectId DeterministicId(string messageKey, string kind, int index)
+    {
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{messageKey}:{kind}:{index}"));
+        return new ObjectId(hash.AsSpan(0, 12).ToArray());
+    }
+
+    private async Task IndexSearchDocuments(List<LogSearchDocument> docs, CancellationToken ct)
+    {
+        var response = await elasticClient.BulkAsync(b => b
+            .Index(SearchIndex)
+            .IndexMany(docs), ct);
+
+        if (response.Errors)
+            logger.LogWarning("Some Elasticsearch bulk index operations failed: {Errors}",
+                JsonSerializer.Serialize(response.ItemsWithErrors.Select(i => i.Error)));
+    }
+
+    // System.Text.Json materializes `object?` values as JsonElement, which the MongoDB driver
+    // cannot serialize. Normalize to CLR primitives / List / Dictionary so inserts succeed.
+    private static object? ConvertJsonValue(object? value)
+    {
+        return value is JsonElement element ? ConvertJsonElement(element) : value;
+    }
+
+    private static object? ConvertJsonElement(JsonElement element)
+    {
+        return element.ValueKind switch
+        {
+            JsonValueKind.String => element.GetString(),
+            JsonValueKind.Number => element.TryGetInt64(out var l) ? l : element.GetDouble(),
+            JsonValueKind.True or JsonValueKind.False => element.GetBoolean(),
+            JsonValueKind.Null or JsonValueKind.Undefined => null,
+            JsonValueKind.Array => element.EnumerateArray().Select(ConvertJsonElement).ToList(),
+            JsonValueKind.Object => element.EnumerateObject()
+                .ToDictionary(p => p.Name, p => ConvertJsonElement(p.Value)),
+            _ => element.GetRawText()
+        };
+    }
+
+    private static InnerExceptionInfo? MapInnerException(InnerExceptionInfoDto? dto)
+    {
+        if (dto is null) return null;
+        return new InnerExceptionInfo
+        {
+            Type = dto.Type,
+            Message = dto.Message,
+            StackTrace = dto.StackTrace,
+            InnerException = MapInnerException(dto.InnerException)
+        };
+    }
+
+    // Process-wide resource tags lifted off the batch and stamped onto every event document.
+    private readonly record struct ResourceTags(string? Environment, string? Release, string? Host);
+}

@@ -1,0 +1,1200 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<template id="__bundler_thumbnail">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="18" fill="#0b0f14"/><g transform="translate(30,30)"><rect width="40" height="40" rx="10" fill="#8b5cf6"/><path d="M8 22h6l4 10 6-22 4 14h4" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" transform="translate(0,-2)"/></g></svg>
+</template>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body { font-family: "IBM Plex Sans", system-ui, sans-serif; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: var(--border-2); border-radius: 6px; border: 2px solid transparent; background-clip: padding-box; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--text-3); background-clip: padding-box; }
+  :root {
+    --bg:#0b0f14; --surface:#10151c; --surface-2:#161d27; --surface-3:#1d2632;
+    --border:#212c39; --border-2:#2c3848; --text:#e7eef6; --text-2:#9aabbf; --text-3:#637488;
+    --accent:#8b5cf6; --accent-2:#a78bfa; --accent-soft:rgba(139,92,246,.15);
+    --ok:#34d399; --ok-soft:rgba(52,211,153,.14); --info:#60a5fa; --info-soft:rgba(96,165,250,.14);
+    --warn:#fbbf24; --warn-soft:rgba(251,191,36,.15); --err:#f87171; --err-soft:rgba(248,113,113,.14);
+    --shadow:0 16px 40px rgba(0,0,0,.5);
+  }
+  [data-theme="light"] {
+    --bg:#eef1f6; --surface:#ffffff; --surface-2:#f4f6fa; --surface-3:#e9edf3;
+    --border:#e1e6ee; --border-2:#ccd5e1; --text:#101a26; --text-2:#54637a; --text-3:#8090a3;
+    --accent:#7c3aed; --accent-2:#6d28d9; --accent-soft:rgba(124,58,237,.10);
+    --ok:#0d9f6e; --ok-soft:rgba(13,159,110,.12); --info:#2563eb; --info-soft:rgba(37,99,235,.10);
+    --warn:#b45309; --warn-soft:rgba(217,119,6,.13); --err:#dc2626; --err-soft:rgba(220,38,38,.10);
+    --shadow:0 16px 40px rgba(16,24,40,.14);
+  }
+  @keyframes mq-spin { to { transform: rotate(360deg); } }
+  @keyframes mq-pulse { 0%,100% { opacity:1; } 50% { opacity:.35; } }
+  @keyframes mq-shimmer { 0% { background-position: -400px 0; } 100% { background-position: 400px 0; } }
+  @keyframes mq-slidein { from { transform: translateX(28px); opacity:0; } to { transform: translateX(0); opacity:1; } }
+  @keyframes mq-fade { from { opacity:0; } to { opacity:1; } }
+  .mq-skel { background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface-3) 37%, var(--surface-2) 63%); background-size: 800px 100%; animation: mq-shimmer 1.3s infinite linear; border-radius:6px; }
+</style>
+<script src="chart.js"></script>
+</helmet>
+
+<div data-theme="{{ theme }}" data-screen-label="Metriquee {{ screenLabel }}" style="display:grid; grid-template-columns:228px 1fr; height:100vh; width:100%; background:var(--bg); color:var(--text); font-size:13px; overflow:hidden;">
+
+  <!-- ===================== SIDEBAR ===================== -->
+  <aside style="background:var(--surface); border-right:1px solid var(--border); display:flex; flex-direction:column; min-height:0;">
+    <div style="display:flex; align-items:center; gap:10px; padding:16px 16px 14px;">
+      <div style="width:28px; height:28px; border-radius:8px; background:linear-gradient(135deg,var(--accent),var(--accent-2)); display:flex; align-items:center; justify-content:center; box-shadow:0 4px 12px var(--accent-soft); flex:none;">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13h3l2 5 4-13 2 8h2"></path><circle cx="20" cy="13" r="1.4" fill="#fff" stroke="none"></circle></svg>
+      </div>
+      <div style="line-height:1.05;">
+        <div style="font-weight:700; font-size:15px; letter-spacing:-.01em;">Metriquee</div>
+        <div style="font-size:10px; color:var(--text-3); letter-spacing:.06em; text-transform:uppercase;">Self-hosted</div>
+      </div>
+    </div>
+
+    <div style="padding:4px 10px 0;">
+      <div style="font-size:10px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--text-3); padding:10px 8px 6px;">Observe</div>
+      <sc-for list="{{ navMain }}" as="item" hint-placeholder-count="6">
+        <button onClick="{{ item.go }}" style="display:flex; align-items:center; gap:11px; width:100%; padding:8px 10px; margin-bottom:1px; border:none; border-radius:8px; cursor:pointer; background:{{ item.bg }}; color:{{ item.color }}; font:inherit; font-size:13px; font-weight:{{ item.weight }}; text-align:left; position:relative; transition:background .12s;">
+          <span style="position:absolute; left:-10px; top:50%; transform:translateY(-50%); width:3px; height:16px; border-radius:0 3px 3px 0; background:var(--accent); opacity:{{ item.barOpacity }};"></span>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="{{ item.icon }}"></path></svg>
+          <span style="flex:1;">{{ item.label }}</span>
+          <sc-if value="{{ item.badge }}" hint-placeholder-val="">
+            <span style="font-family:'IBM Plex Mono',monospace; font-size:10px; font-weight:600; padding:1px 6px; border-radius:20px; background:var(--err-soft); color:var(--err);">{{ item.badge }}</span>
+          </sc-if>
+        </button>
+      </sc-for>
+
+      <div style="font-size:10px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--text-3); padding:16px 8px 6px;">Manage</div>
+      <sc-for list="{{ navManage }}" as="item" hint-placeholder-count="2">
+        <button onClick="{{ item.go }}" style="display:flex; align-items:center; gap:11px; width:100%; padding:8px 10px; margin-bottom:1px; border:none; border-radius:8px; cursor:pointer; background:{{ item.bg }}; color:{{ item.color }}; font:inherit; font-size:13px; font-weight:{{ item.weight }}; text-align:left; position:relative;">
+          <span style="position:absolute; left:-10px; top:50%; transform:translateY(-50%); width:3px; height:16px; border-radius:0 3px 3px 0; background:var(--accent); opacity:{{ item.barOpacity }};"></span>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="{{ item.icon }}"></path></svg>
+          <span>{{ item.label }}</span>
+        </button>
+      </sc-for>
+    </div>
+
+    <div style="margin-top:auto; padding:12px; border-top:1px solid var(--border); display:flex; align-items:center; gap:10px;">
+      <div style="width:30px; height:30px; border-radius:50%; background:var(--surface-3); display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:600; color:var(--text-2); flex:none;">AC</div>
+      <div style="flex:1; line-height:1.2; min-width:0;">
+        <div style="font-size:12px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Ava Chen</div>
+        <div style="font-size:10px; color:var(--text-3);">Admin · ops.local</div>
+      </div>
+      <div style="display:flex; align-items:center; gap:5px; font-size:10px; color:var(--ok);">
+        <span style="width:6px; height:6px; border-radius:50%; background:var(--ok); animation:mq-pulse 2s infinite;"></span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ===================== MAIN ===================== -->
+  <main style="display:flex; flex-direction:column; min-width:0; min-height:0;">
+
+    <!-- TOPBAR -->
+    <header style="display:flex; align-items:center; gap:12px; padding:10px 18px; border-bottom:1px solid var(--border); background:var(--surface); flex:none; position:relative; z-index:20;">
+      <!-- app switcher -->
+      <div style="position:relative;">
+        <button onClick="{{ toggleAppMenu }}" style="display:flex; align-items:center; gap:9px; padding:6px 10px; border:1px solid var(--border-2); border-radius:9px; background:var(--surface-2); color:var(--text); cursor:pointer; font:inherit; font-size:13px;">
+          <span style="width:8px; height:8px; border-radius:50%; background:{{ app.dot }}; box-shadow:0 0 0 3px {{ app.dotSoft }};"></span>
+          <span style="font-weight:600;">{{ app.name }}</span>
+          <span style="font-family:'IBM Plex Mono',monospace; font-size:10px; color:var(--text-3); padding:1px 5px; border-radius:4px; background:var(--surface-3);">{{ app.env }}</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"></path></svg>
+        </button>
+        <sc-if value="{{ appMenu }}" hint-placeholder-val="">
+          <div style="position:absolute; top:42px; left:0; width:300px; background:var(--surface); border:1px solid var(--border-2); border-radius:12px; box-shadow:var(--shadow); padding:6px; z-index:40; animation:mq-fade .12s;">
+            <div style="font-size:10px; font-weight:600; letter-spacing:.07em; text-transform:uppercase; color:var(--text-3); padding:8px 10px 6px;">Applications · {{ appCount }}</div>
+            <sc-for list="{{ apps }}" as="a" hint-placeholder-count="5">
+              <button onClick="{{ a.pick }}" style="display:flex; align-items:center; gap:10px; width:100%; padding:8px 10px; border:none; border-radius:8px; background:{{ a.rowBg }}; color:var(--text); cursor:pointer; font:inherit; text-align:left;">
+                <span style="width:8px; height:8px; border-radius:50%; background:{{ a.dot }}; flex:none;"></span>
+                <span style="flex:1; min-width:0;">
+                  <span style="display:block; font-size:13px; font-weight:600;">{{ a.name }}</span>
+                  <span style="display:block; font-family:'IBM Plex Mono',monospace; font-size:10px; color:var(--text-3);">{{ a.key }} · {{ a.lastSeen }}</span>
+                </span>
+                <span style="font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--text-2);">{{ a.rps }} rps</span>
+              </button>
+            </sc-for>
+          </div>
+        </sc-if>
+      </div>
+
+      <span style="width:1px; height:22px; background:var(--border);"></span>
+
+      <!-- time range -->
+      <div style="display:flex; align-items:center; gap:2px; background:var(--surface-2); border:1px solid var(--border); border-radius:9px; padding:2px;">
+        <sc-for list="{{ ranges }}" as="r" hint-placeholder-count="6">
+          <button onClick="{{ r.pick }}" style="padding:5px 9px; border:none; border-radius:7px; cursor:pointer; font:inherit; font-size:12px; font-weight:{{ r.weight }}; font-family:'IBM Plex Mono',monospace; background:{{ r.bg }}; color:{{ r.color }};">{{ r.label }}</button>
+        </sc-for>
+      </div>
+
+      <!-- auto refresh -->
+      <button onClick="{{ toggleRefresh }}" style="display:flex; align-items:center; gap:7px; padding:6px 11px; border:1px solid {{ refresh.border }}; border-radius:9px; background:{{ refresh.bg }}; color:{{ refresh.color }}; cursor:pointer; font:inherit; font-size:12px; font-weight:500;">
+        <span style="width:7px; height:7px; border-radius:50%; background:{{ refresh.color }}; animation:{{ refresh.anim }};"></span>
+        {{ refresh.label }}
+      </button>
+
+      <div style="flex:1;"></div>
+
+      <!-- trace search -->
+      <div style="position:relative; width:280px;">
+        <svg style="position:absolute; left:10px; top:50%; transform:translateY(-50%);" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--text-3)" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4-4"></path></svg>
+        <input value="{{ traceQ }}" onInput="{{ onTraceInput }}" onKeyDown="{{ onTraceKey }}" placeholder="Search by traceId…" style="width:100%; padding:7px 10px 7px 32px; border:1px solid var(--border-2); border-radius:9px; background:var(--surface-2); color:var(--text); font:inherit; font-size:12px; font-family:'IBM Plex Mono',monospace; outline:none;" />
+      </div>
+
+      <!-- theme toggle -->
+      <button onClick="{{ toggleTheme }}" title="Toggle theme" style="width:34px; height:34px; display:flex; align-items:center; justify-content:center; border:1px solid var(--border-2); border-radius:9px; background:var(--surface-2); color:var(--text-2); cursor:pointer;">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="{{ themeIcon }}"></path></svg>
+      </button>
+    </header>
+
+    <!-- SCROLL AREA -->
+    <div style="flex:1; overflow:auto; min-height:0; position:relative;">
+
+      <!-- ============ OVERVIEW ============ -->
+      <sc-if value="{{ isOverview }}" hint-placeholder-val="{{ true }}">
+        <div style="padding:20px 22px 40px;">
+          <div style="display:flex; align-items:flex-end; justify-content:space-between; margin-bottom:18px;">
+            <div>
+              <h1 style="margin:0; font-size:20px; font-weight:700; letter-spacing:-.01em;">{{ app.name }} <span style="color:var(--text-3); font-weight:500;">overview</span></h1>
+              <p style="margin:5px 0 0; font-size:12.5px; color:var(--text-2);">{{ app.instances }} instances reporting · {{ rangeLabel }} · updated {{ app.lastSeen }}</p>
+            </div>
+            <span style="display:inline-flex; align-items:center; gap:7px; padding:6px 12px; border-radius:9px; background:{{ healthTile.soft }}; color:{{ healthTile.color }}; font-size:12.5px; font-weight:600;">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="{{ healthTile.icon }}"></path></svg>
+              {{ healthTile.label }}
+            </span>
+          </div>
+
+          <!-- KPI tiles -->
+          <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:12px; margin-bottom:14px;">
+            <sc-for list="{{ kpis }}" as="k" hint-placeholder-count="4">
+              <div style="background:var(--surface); border:1px solid var(--border); border-radius:11px; padding:14px 15px; position:relative; overflow:hidden;">
+                <div style="display:flex; align-items:center; justify-content:space-between;">
+                  <span style="font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--text-3);">{{ k.label }}</span>
+                  <span style="font-size:11px; font-weight:600; font-family:'IBM Plex Mono',monospace; color:{{ k.deltaColor }};">{{ k.delta }}</span>
+                </div>
+                <div style="display:flex; align-items:baseline; gap:5px; margin-top:8px;">
+                  <span style="font-size:27px; font-weight:700; font-family:'IBM Plex Mono',monospace; letter-spacing:-.02em;">{{ k.value }}</span>
+                  <span style="font-size:13px; color:var(--text-3); font-weight:500;">{{ k.unit }}</span>
+                </div>
+                <div style="margin-top:8px; height:30px;">
+                  <m-chart kind="sparkline" height="30" line="{{ k.color }}" theme="{{ theme }}" data="{{ k.spark }}"></m-chart>
+                </div>
+              </div>
+            </sc-for>
+          </div>
+
+          <!-- charts row -->
+          <div style="display:grid; grid-template-columns:1.6fr 1fr; gap:12px; margin-bottom:14px;">
+            <div style="background:var(--surface); border:1px solid var(--border); border-radius:11px; padding:14px 16px 8px;">
+              <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
+                <span style="font-size:12.5px; font-weight:600;">Request volume &amp; RPS</span>
+                <span style="font-size:11px; font-family:'IBM Plex Mono',monospace; color:var(--text-3);">req / 30m · peak {{ peakRps }} rps</span>
+              </div>
+              <m-chart kind="area" height="180" line="{{ accentHex }}" theme="{{ theme }}" data="{{ rpsJson }}"></m-chart>
+            </div>
+            <div style="background:var(--surface); border:1px solid var(--border); border-radius:11px; padding:14px 16px 8px;">
+              <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
+                <span style="font-size:12.5px; font-weight:600;">Error rate</span>
+                <span style="font-size:11px; font-family:'IBM Plex Mono',monospace; color:var(--err);">5xx + 4xx · %</span>
+              </div>
+              <m-chart kind="area" height="180" line="{{ errHex }}" theme="{{ theme }}" unit="%" data="{{ errJson }}"></m-chart>
+            </div>
+          </div>
+
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px;">
+            <div style="background:var(--surface); border:1px solid var(--border); border-radius:11px; padding:14px 16px 8px;">
+              <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
+                <span style="font-size:12.5px; font-weight:600;">Latency percentiles</span>
+                <div style="display:flex; gap:12px; font-size:11px; font-family:'IBM Plex Mono',monospace;">
+                  <span style="color:var(--info);">● p50</span><span style="color:var(--warn);">● p95</span><span style="color:var(--err);">● p99</span>
+                </div>
+              </div>
+              <m-chart kind="multiline" height="180" theme="{{ theme }}" unit="ms" data="{{ latencyJson }}"></m-chart>
+            </div>
+            <div style="background:var(--surface); border:1px solid var(--border); border-radius:11px; padding:14px 16px 8px;">
+              <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
+                <span style="font-size:12.5px; font-weight:600;">CPU &amp; memory</span>
+                <div style="display:flex; gap:12px; font-size:11px; font-family:'IBM Plex Mono',monospace;">
+                  <span style="color:var(--accent-2);">● CPU %</span><span style="color:var(--info);">● Working set MB</span>
+                </div>
+              </div>
+              <m-chart kind="multiline" height="180" theme="{{ theme }}" data="{{ cpuMemJson }}"></m-chart>
+            </div>
+          </div>
+
+          <!-- recent exceptions -->
+          <div style="background:var(--surface); border:1px solid var(--border); border-radius:11px; overflow:hidden;">
+            <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 16px; border-bottom:1px solid var(--border);">
+              <span style="font-size:12.5px; font-weight:600;">Recent exceptions</span>
+              <button onClick="{{ goExceptions }}" style="font:inherit; font-size:12px; color:var(--accent-2); background:none; border:none; cursor:pointer; font-weight:600;">View all →</button>
+            </div>
+            <sc-for list="{{ recentExceptions }}" as="e" hint-placeholder-count="4">
+              <button onClick="{{ e.open }}" style="display:flex; align-items:center; gap:12px; width:100%; padding:11px 16px; border:none; border-bottom:1px solid var(--border); background:none; color:var(--text); cursor:pointer; text-align:left; font:inherit;">
+                <span style="width:8px; height:8px; border-radius:2px; background:{{ e.levelColor }}; flex:none;"></span>
+                <span style="min-width:0; flex:1;">
+                  <span style="display:flex; align-items:center; gap:8px;"><span style="font-family:'IBM Plex Mono',monospace; font-size:12.5px; font-weight:600;">{{ e.type }}</span></span>
+                  <span style="display:block; font-size:12px; color:var(--text-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:560px;">{{ e.message }}</span>
+                </span>
+                <span style="font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--text-2); text-align:right;">{{ e.count }}×<br><span style="color:var(--text-3); font-size:10.5px;">{{ e.lastSeen }}</span></span>
+              </button>
+            </sc-for>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- ============ REQUESTS ============ -->
+      <sc-if value="{{ isRequests }}" hint-placeholder-val="">
+        <div style="padding:18px 22px 40px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:14px;">
+            <div>
+              <h1 style="margin:0; font-size:18px; font-weight:700;">HTTP requests</h1>
+              <p style="margin:4px 0 0; font-size:12px; color:var(--text-2);">{{ reqCount }} events · {{ rangeLabel }}</p>
+            </div>
+          </div>
+
+          <!-- filter bar -->
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+            <div style="position:relative; width:260px;">
+              <svg style="position:absolute; left:10px; top:50%; transform:translateY(-50%);" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-3)" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4-4"></path></svg>
+              <input value="{{ reqSearch }}" onInput="{{ onReqSearch }}" placeholder="Filter by path…" style="width:100%; padding:7px 10px 7px 31px; border:1px solid var(--border-2); border-radius:8px; background:var(--surface-2); color:var(--text); font:inherit; font-size:12px; font-family:'IBM Plex Mono',monospace; outline:none;" />
+            </div>
+            <div style="display:flex; gap:2px; background:var(--surface-2); border:1px solid var(--border); border-radius:8px; padding:2px;">
+              <sc-for list="{{ methodFilters }}" as="m" hint-placeholder-count="5">
+                <button onClick="{{ m.pick }}" style="padding:5px 9px; border:none; border-radius:6px; cursor:pointer; font:inherit; font-size:11px; font-weight:600; font-family:'IBM Plex Mono',monospace; background:{{ m.bg }}; color:{{ m.color }};">{{ m.label }}</button>
+              </sc-for>
+            </div>
+            <div style="display:flex; gap:2px; background:var(--surface-2); border:1px solid var(--border); border-radius:8px; padding:2px;">
+              <sc-for list="{{ statusFilters }}" as="s" hint-placeholder-count="5">
+                <button onClick="{{ s.pick }}" style="padding:5px 9px; border:none; border-radius:6px; cursor:pointer; font:inherit; font-size:11px; font-weight:600; font-family:'IBM Plex Mono',monospace; background:{{ s.bg }}; color:{{ s.color }};">{{ s.label }}</button>
+              </sc-for>
+            </div>
+          </div>
+
+          <sc-if value="{{ hasActiveFilter }}" hint-placeholder-val="">
+            <div style="display:flex; align-items:center; gap:8px; margin-bottom:12px;">
+              <span style="font-size:11.5px; color:var(--text-3);">Filtered:</span>
+              <span style="display:inline-flex; align-items:center; gap:7px; font-family:'IBM Plex Mono',monospace; font-size:11.5px; padding:4px 9px; border-radius:7px; background:var(--accent-soft); border:1px solid var(--accent); color:var(--accent-2);">{{ activeFilterLabel }}<button onClick="{{ clearReqFilters }}" style="display:inline-flex; border:none; background:none; color:var(--accent-2); cursor:pointer; padding:0;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></span>
+              <span style="font-size:11.5px; color:var(--text-3);">{{ reqCount }} matching</span>
+            </div>
+          </sc-if>
+
+          <!-- table -->
+          <div style="background:var(--surface); border:1px solid var(--border); border-radius:11px; overflow:hidden;">
+            <div style="display:grid; grid-template-columns:118px 64px 1fr 78px 96px 1fr 38px; gap:0; padding:9px 14px; border-bottom:1px solid var(--border); background:var(--surface-2); font-size:10.5px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--text-3);">
+              <button onClick="{{ sortTime }}" style="text-align:left; background:none; border:none; color:inherit; font:inherit; font-size:10.5px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; cursor:pointer; display:flex; align-items:center; gap:4px;">Time {{ sortTimeArrow }}</button>
+              <span>Method</span>
+              <span>Path</span>
+              <span>Status</span>
+              <button onClick="{{ sortDur }}" style="text-align:left; background:none; border:none; color:inherit; font:inherit; font-size:10.5px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; cursor:pointer; display:flex; align-items:center; gap:4px;">Latency {{ sortDurArrow }}</button>
+              <span>Trace</span>
+              <span></span>
+            </div>
+            <sc-if value="{{ hasRequests }}" hint-placeholder-val="{{ true }}">
+              <sc-for list="{{ requests }}" as="r" hint-placeholder-count="12">
+                <button onClick="{{ r.open }}" style="display:grid; grid-template-columns:118px 64px 1fr 78px 96px 1fr 38px; gap:0; align-items:center; width:100%; padding:8px 14px; border:none; border-bottom:1px solid var(--border); background:{{ r.rowBg }}; color:var(--text); cursor:pointer; text-align:left; font:inherit;">
+                  <span style="font-family:'IBM Plex Mono',monospace; font-size:11.5px; color:var(--text-2);">{{ r.time }}</span>
+                  <span style="font-family:'IBM Plex Mono',monospace; font-size:11px; font-weight:600; color:{{ r.methodColor }};">{{ r.method }}</span>
+                  <span style="font-family:'IBM Plex Mono',monospace; font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding-right:10px;">{{ r.path }}</span>
+                  <span><span style="display:inline-flex; align-items:center; gap:5px; font-family:'IBM Plex Mono',monospace; font-size:11.5px; font-weight:600; color:{{ r.statusColor }};"><span style="width:6px; height:6px; border-radius:50%; background:{{ r.statusColor }};"></span>{{ r.status }}</span></span>
+                  <span style="font-family:'IBM Plex Mono',monospace; font-size:12px; color:{{ r.durColor }}; font-weight:500;">{{ r.dur }}</span>
+                  <span style="display:flex; align-items:center; gap:6px; min-width:0;"><span style="font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--text-3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ r.traceId }}</span><sc-if value="{{ r.hasEx }}" hint-placeholder-val=""><span style="font-size:9px; font-weight:700; padding:1px 5px; border-radius:4px; background:var(--err-soft); color:var(--err); flex:none;">EXC</span></sc-if></span>
+                  <span style="text-align:right;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--text-3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg></span>
+                </button>
+              </sc-for>
+            </sc-if>
+            <sc-if value="{{ noRequests }}" hint-placeholder-val="">
+              <div style="padding:48px 20px; text-align:center;">
+                <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="var(--text-3)" stroke-width="1.5" style="margin-bottom:10px;"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4-4"></path></svg>
+                <div style="font-size:13px; font-weight:600; color:var(--text-2);">No requests match your filters</div>
+                <button onClick="{{ clearReqFilters }}" style="margin-top:10px; font:inherit; font-size:12px; color:var(--accent-2); background:none; border:none; cursor:pointer; font-weight:600;">Clear filters</button>
+              </div>
+            </sc-if>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- ============ EXCEPTIONS ============ -->
+      <sc-if value="{{ isExceptions }}" hint-placeholder-val="">
+        <sc-if value="{{ exDetail }}" hint-placeholder-val="">
+          <div style="padding:18px 22px 40px; max-width:980px;">
+            <button onClick="{{ backToExceptions }}" style="display:inline-flex; align-items:center; gap:6px; font:inherit; font-size:12px; color:var(--text-2); background:none; border:none; cursor:pointer; margin-bottom:14px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"></path></svg> All exceptions</button>
+            <div style="display:flex; align-items:flex-start; gap:12px; margin-bottom:18px;">
+              <span style="width:10px; height:10px; border-radius:3px; background:{{ exD.levelColor }}; margin-top:7px; flex:none;"></span>
+              <div style="flex:1; min-width:0;">
+                <h1 style="margin:0; font-family:'IBM Plex Mono',monospace; font-size:18px; font-weight:600; letter-spacing:-.01em;">{{ exD.type }}</h1>
+                <p style="margin:6px 0 0; font-size:13.5px; color:var(--text-2); font-family:'IBM Plex Mono',monospace; line-height:1.5;">{{ exD.message }}</p>
+              </div>
+              <button onClick="{{ exD.viewRequest }}" style="display:inline-flex; align-items:center; gap:7px; padding:8px 13px; border:1px solid var(--accent); border-radius:9px; background:var(--accent-soft); color:var(--accent-2); cursor:pointer; font:inherit; font-size:12.5px; font-weight:600; white-space:nowrap;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"></path></svg> Correlated request
+              </button>
+            </div>
+
+            <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:16px;">
+              <div style="background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:12px 14px;"><div style="font-size:10.5px; text-transform:uppercase; letter-spacing:.04em; color:var(--text-3); font-weight:600;">Occurrences</div><div style="font-size:21px; font-weight:700; font-family:'IBM Plex Mono',monospace; margin-top:4px;">{{ exD.count }}</div></div>
+              <div style="background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:12px 14px;"><div style="font-size:10.5px; text-transform:uppercase; letter-spacing:.04em; color:var(--text-3); font-weight:600;">First seen</div><div style="font-size:15px; font-weight:600; font-family:'IBM Plex Mono',monospace; margin-top:6px;">{{ exD.firstSeen }}</div></div>
+              <div style="background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:12px 14px;"><div style="font-size:10.5px; text-transform:uppercase; letter-spacing:.04em; color:var(--text-3); font-weight:600;">Last seen</div><div style="font-size:15px; font-weight:600; font-family:'IBM Plex Mono',monospace; margin-top:6px; color:var(--err);">{{ exD.lastSeen }}</div></div>
+              <div style="background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:12px 14px;"><div style="font-size:10.5px; text-transform:uppercase; letter-spacing:.04em; color:var(--text-3); font-weight:600;">Last 24h</div><div style="height:34px; margin-top:4px;"><m-chart kind="sparkline" height="34" line="{{ errHex }}" theme="{{ theme }}" data="{{ exD.spark }}"></m-chart></div></div>
+            </div>
+
+            <div style="display:flex; align-items:center; gap:8px; margin-bottom:14px; flex-wrap:wrap;">
+              <span style="font-size:11px; color:var(--text-3); font-weight:600;">Affected endpoints:</span>
+              <sc-for list="{{ exD.endpoints }}" as="ep" hint-placeholder-count="2">
+                <span style="font-family:'IBM Plex Mono',monospace; font-size:11.5px; padding:3px 8px; border-radius:6px; background:var(--surface-2); border:1px solid var(--border); color:var(--text-2);">{{ ep }}</span>
+              </sc-for>
+            </div>
+
+            <!-- stack trace -->
+            <div style="background:var(--surface); border:1px solid var(--border); border-radius:11px; overflow:hidden; margin-bottom:14px;">
+              <div style="display:flex; align-items:center; justify-content:space-between; padding:11px 15px; border-bottom:1px solid var(--border); background:var(--surface-2);">
+                <span style="font-size:12px; font-weight:600;">Stack trace</span>
+                <span style="font-size:10.5px; color:var(--text-3); font-family:'IBM Plex Mono',monospace;">{{ exD.frameCount }} frames · app frames highlighted</span>
+              </div>
+              <div style="padding:6px 0; font-family:'IBM Plex Mono',monospace; font-size:12px; line-height:1.5;">
+                <sc-for list="{{ exD.stack }}" as="f" hint-placeholder-count="6">
+                  <div style="padding:3px 16px; background:{{ f.bg }}; border-left:2px solid {{ f.bar }}; color:{{ f.color }}; white-space:pre-wrap; word-break:break-word;">{{ f.text }}</div>
+                </sc-for>
+              </div>
+            </div>
+
+            <!-- inner exception chain -->
+            <sc-if value="{{ exD.hasInner }}" hint-placeholder-val="">
+              <div style="background:var(--surface); border:1px solid var(--border); border-radius:11px; overflow:hidden;">
+                <div style="padding:11px 15px; border-bottom:1px solid var(--border); background:var(--surface-2); font-size:12px; font-weight:600;">Inner exception chain</div>
+                <div style="padding:6px 14px 14px;">
+                  <sc-for list="{{ exD.inner }}" as="inn" hint-placeholder-count="1">
+                    <div style="display:flex; gap:10px; padding-top:12px;">
+                      <div style="display:flex; flex-direction:column; align-items:center; flex:none;"><span style="width:9px; height:9px; border-radius:50%; border:2px solid var(--err); margin-top:4px;"></span><span style="width:2px; flex:1; background:var(--border-2); margin:3px 0;"></span></div>
+                      <div style="flex:1; min-width:0;">
+                        <div style="font-family:'IBM Plex Mono',monospace; font-size:12.5px; font-weight:600; color:var(--err);">{{ inn.type }}</div>
+                        <div style="font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--text-2); margin-top:2px;">{{ inn.message }}</div>
+                      </div>
+                    </div>
+                  </sc-for>
+                </div>
+              </div>
+            </sc-if>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ exList }}" hint-placeholder-val="{{ true }}">
+          <div style="padding:18px 22px 40px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:14px;">
+              <div>
+                <h1 style="margin:0; font-size:18px; font-weight:700;">Exceptions</h1>
+                <p style="margin:4px 0 0; font-size:12px; color:var(--text-2);">Grouped by type &amp; message · {{ rangeLabel }}</p>
+              </div>
+            </div>
+            <div style="background:var(--surface); border:1px solid var(--border); border-radius:11px; overflow:hidden;">
+              <div style="display:grid; grid-template-columns:1fr 90px 110px 96px 130px; gap:0; padding:9px 16px; border-bottom:1px solid var(--border); background:var(--surface-2); font-size:10.5px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--text-3);">
+                <span>Exception</span><span style="text-align:right;">Events</span><span>Last 24h</span><span style="text-align:right;">First seen</span><span style="text-align:right;">Last seen</span>
+              </div>
+              <sc-for list="{{ exceptions }}" as="e" hint-placeholder-count="7">
+                <button onClick="{{ e.open }}" style="display:grid; grid-template-columns:1fr 90px 110px 96px 130px; gap:0; align-items:center; width:100%; padding:12px 16px; border:none; border-bottom:1px solid var(--border); background:none; color:var(--text); cursor:pointer; text-align:left; font:inherit;">
+                  <span style="display:flex; align-items:flex-start; gap:10px; min-width:0;">
+                    <span style="width:8px; height:8px; border-radius:2px; background:{{ e.levelColor }}; margin-top:4px; flex:none;"></span>
+                    <span style="min-width:0;">
+                      <span style="display:block; font-family:'IBM Plex Mono',monospace; font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ e.type }}</span>
+                      <span style="display:block; font-size:12px; color:var(--text-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:520px; margin-top:2px;">{{ e.message }}</span>
+                      <span style="display:block; font-size:10.5px; color:var(--text-3); margin-top:3px; font-family:'IBM Plex Mono',monospace;">{{ e.endpointsLabel }}</span>
+                    </span>
+                  </span>
+                  <span style="text-align:right; font-family:'IBM Plex Mono',monospace; font-size:14px; font-weight:600;">{{ e.count }}</span>
+                  <span style="height:26px; padding:0 8px;"><m-chart kind="sparkline" height="26" line="{{ e.sparkColor }}" theme="{{ theme }}" data="{{ e.spark }}"></m-chart></span>
+                  <span style="text-align:right; font-family:'IBM Plex Mono',monospace; font-size:11.5px; color:var(--text-3);">{{ e.firstSeen }}</span>
+                  <span style="text-align:right; font-family:'IBM Plex Mono',monospace; font-size:11.5px; color:var(--text-2);">{{ e.lastSeen }}</span>
+                </button>
+              </sc-for>
+            </div>
+          </div>
+        </sc-if>
+      </sc-if>
+
+      <!-- ============ ENDPOINTS ============ -->
+      <sc-if value="{{ isEndpoints }}" hint-placeholder-val="">
+        <div style="padding:18px 22px 40px;">
+          <div style="margin-bottom:14px;">
+            <h1 style="margin:0; font-size:18px; font-weight:700;">Endpoints</h1>
+            <p style="margin:4px 0 0; font-size:12px; color:var(--text-2);">Aggregated by route template · {{ rangeLabel }}</p>
+          </div>
+          <div style="background:var(--surface); border:1px solid var(--border); border-radius:11px; overflow:hidden;">
+            <div style="display:grid; grid-template-columns:minmax(180px,1fr) 78px 70px 58px 58px 64px 72px; gap:0; padding:9px 16px; border-bottom:1px solid var(--border); background:var(--surface-2); font-size:10.5px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--text-3);">
+              <span>Route</span>
+              <button onClick="{{ sortEp.count }}" style="text-align:right; background:none; border:none; color:inherit; font:inherit; font-size:10.5px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; cursor:pointer; justify-content:flex-end; display:flex; gap:3px;">Requests {{ epArrow.count }}</button>
+              <button onClick="{{ sortEp.errPct }}" style="text-align:right; background:none; border:none; color:inherit; font:inherit; font-size:10.5px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; cursor:pointer; justify-content:flex-end; display:flex; gap:3px;">Error % {{ epArrow.errPct }}</button>
+              <button onClick="{{ sortEp.p50 }}" style="text-align:right; background:none; border:none; color:inherit; font:inherit; font-size:10.5px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; cursor:pointer; justify-content:flex-end; display:flex; gap:3px;">p50 {{ epArrow.p50 }}</button>
+              <button onClick="{{ sortEp.p95 }}" style="text-align:right; background:none; border:none; color:inherit; font:inherit; font-size:10.5px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; cursor:pointer; justify-content:flex-end; display:flex; gap:3px;">p95 {{ epArrow.p95 }}</button>
+              <button onClick="{{ sortEp.p99 }}" style="text-align:right; background:none; border:none; color:inherit; font:inherit; font-size:10.5px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; cursor:pointer; justify-content:flex-end; display:flex; gap:3px;">p99 {{ epArrow.p99 }}</button>
+              <span style="text-align:right;">Throughput</span>
+            </div>
+            <sc-for list="{{ endpoints }}" as="e" hint-placeholder-count="11">
+              <button onClick="{{ e.open }}" style="display:grid; grid-template-columns:minmax(180px,1fr) 78px 70px 58px 58px 64px 72px; gap:0; align-items:center; width:100%; padding:11px 16px; border:none; border-bottom:1px solid var(--border); background:none; color:var(--text); cursor:pointer; text-align:left; font:inherit;" style-hover="background:var(--surface-2);">
+                <span style="display:flex; align-items:center; gap:9px; min-width:0;">
+                  <span style="font-family:'IBM Plex Mono',monospace; font-size:10.5px; font-weight:700; padding:2px 6px; border-radius:5px; background:var(--surface-3); color:{{ e.methodColor }}; flex:none;">{{ e.method }}</span>
+                  <span style="font-family:'IBM Plex Mono',monospace; font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ e.path }}</span>
+                </span>
+                <span style="text-align:right; font-family:'IBM Plex Mono',monospace; font-size:12.5px; font-weight:500;">{{ e.count }}</span>
+                <span style="text-align:right; font-family:'IBM Plex Mono',monospace; font-size:12.5px; font-weight:600; color:{{ e.errColor }};">{{ e.errPct }}</span>
+                <span style="text-align:right; font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--text-2);">{{ e.p50 }}</span>
+                <span style="text-align:right; font-family:'IBM Plex Mono',monospace; font-size:12px; color:{{ e.p95Color }};">{{ e.p95 }}</span>
+                <span style="text-align:right; font-family:'IBM Plex Mono',monospace; font-size:12px; color:{{ e.p99Color }};">{{ e.p99 }}</span>
+                <span style="padding-left:14px; height:22px; display:flex; align-items:center; gap:6px;"><m-chart kind="hbar" height="22" theme="{{ theme }}" data="{{ e.bar }}" style="flex:1;"></m-chart><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none;"><path d="M9 6l6 6-6 6"></path></svg></span>
+              </button>
+            </sc-for>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- ============ RUNTIME METRICS ============ -->
+      <sc-if value="{{ isMetrics }}" hint-placeholder-val="">
+        <div style="padding:18px 22px 40px;">
+          <div style="margin-bottom:14px;">
+            <h1 style="margin:0; font-size:18px; font-weight:700;">Runtime metrics</h1>
+            <p style="margin:4px 0 0; font-size:12px; color:var(--text-2);">.NET process &amp; GC counters · {{ app.instances }} instances · {{ rangeLabel }}</p>
+          </div>
+          <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:14px;">
+            <sc-for list="{{ metricKpis }}" as="m" hint-placeholder-count="4">
+              <div style="background:var(--surface); border:1px solid var(--border); border-radius:11px; padding:13px 15px;">
+                <div style="font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--text-3);">{{ m.label }}</div>
+                <div style="display:flex; align-items:baseline; gap:5px; margin-top:7px;"><span style="font-size:24px; font-weight:700; font-family:'IBM Plex Mono',monospace;">{{ m.value }}</span><span style="font-size:12px; color:var(--text-3);">{{ m.unit }}</span></div>
+              </div>
+            </sc-for>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+            <div style="background:var(--surface); border:1px solid var(--border); border-radius:11px; padding:14px 16px 8px;">
+              <div style="font-size:12.5px; font-weight:600; margin-bottom:6px;">CPU usage <span style="color:var(--text-3); font-weight:400; font-family:'IBM Plex Mono',monospace; font-size:11px;">· %</span></div>
+              <m-chart kind="area" height="170" line="{{ accentHex }}" theme="{{ theme }}" unit="%" data="{{ cpuJson }}"></m-chart>
+            </div>
+            <div style="background:var(--surface); border:1px solid var(--border); border-radius:11px; padding:14px 16px 8px;">
+              <div style="display:flex; justify-content:space-between; margin-bottom:6px;"><span style="font-size:12.5px; font-weight:600;">Memory</span><div style="display:flex; gap:12px; font-size:11px; font-family:'IBM Plex Mono',monospace;"><span style="color:var(--info);">● Working set</span><span style="color:var(--accent-2);">● Heap</span></div></div>
+              <m-chart kind="multiline" height="170" theme="{{ theme }}" unit="MB" data="{{ memJson }}"></m-chart>
+            </div>
+            <div style="background:var(--surface); border:1px solid var(--border); border-radius:11px; padding:14px 16px 8px;">
+              <div style="display:flex; justify-content:space-between; margin-bottom:6px;"><span style="font-size:12.5px; font-weight:600;">GC collections</span><div style="display:flex; gap:12px; font-size:11px; font-family:'IBM Plex Mono',monospace;"><span style="color:var(--info);">● Gen 0</span><span style="color:var(--warn);">● Gen 1</span><span style="color:var(--err);">● Gen 2</span></div></div>
+              <m-chart kind="multiline" height="170" theme="{{ theme }}" data="{{ gcJson }}"></m-chart>
+            </div>
+            <div style="background:var(--surface); border:1px solid var(--border); border-radius:11px; padding:14px 16px 8px;">
+              <div style="display:flex; justify-content:space-between; margin-bottom:6px;"><span style="font-size:12.5px; font-weight:600;">ThreadPool</span><div style="display:flex; gap:12px; font-size:11px; font-family:'IBM Plex Mono',monospace;"><span style="color:var(--accent-2);">● Worker threads</span><span style="color:var(--info);">● Completion port</span></div></div>
+              <m-chart kind="multiline" height="170" theme="{{ theme }}" data="{{ threadJson }}"></m-chart>
+            </div>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- ============ HEALTH ============ -->
+      <sc-if value="{{ isHealth }}" hint-placeholder-val="">
+        <div style="padding:18px 22px 40px; max-width:1000px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:16px;">
+            <div>
+              <h1 style="margin:0; font-size:18px; font-weight:700;">Health checks</h1>
+              <p style="margin:4px 0 0; font-size:12px; color:var(--text-2);">ASP.NET HealthCheckService · updated {{ health.updated }}</p>
+            </div>
+            <span style="display:inline-flex; align-items:center; gap:8px; padding:8px 14px; border-radius:10px; background:{{ health.soft }}; color:{{ health.color }}; font-size:13px; font-weight:600;">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="{{ health.icon }}"></path></svg>
+              Overall: {{ health.overall }}
+            </span>
+          </div>
+
+          <div style="background:var(--surface); border:1px solid var(--border); border-radius:11px; padding:14px 16px; margin-bottom:14px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;"><span style="font-size:12px; font-weight:600;">Status history</span><span style="font-size:10.5px; color:var(--text-3); font-family:'IBM Plex Mono',monospace;">last 6 hours · 5-min buckets</span></div>
+            <div style="display:flex; gap:2px; align-items:flex-end;">
+              <sc-for list="{{ health.history }}" as="h" hint-placeholder-count="72">
+                <span title="{{ h.title }}" style="flex:1; height:34px; border-radius:2px; background:{{ h.color }}; opacity:.9;"></span>
+              </sc-for>
+            </div>
+            <div style="display:flex; justify-content:space-between; margin-top:7px; font-size:10px; color:var(--text-3); font-family:'IBM Plex Mono',monospace;"><span>6h ago</span><span>3h ago</span><span>now</span></div>
+          </div>
+
+          <div style="display:grid; grid-template-columns:1fr; gap:10px;">
+            <sc-for list="{{ healthChecks }}" as="c" hint-placeholder-count="6">
+              <div style="background:var(--surface); border:1px solid var(--border); border-left:3px solid {{ c.color }}; border-radius:10px; padding:13px 16px;">
+                <div style="display:flex; align-items:center; gap:11px;">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="{{ c.color }}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none;"><path d="{{ c.icon }}"></path></svg>
+                  <span style="font-family:'IBM Plex Mono',monospace; font-size:13.5px; font-weight:600;">{{ c.name }}</span>
+                  <span style="font-size:10px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; padding:2px 7px; border-radius:5px; background:var(--surface-3); color:var(--text-3);">{{ c.cat }}</span>
+                  <span style="flex:1;"></span>
+                  <span style="font-family:'IBM Plex Mono',monospace; font-size:11.5px; color:var(--text-3);">{{ c.duration }}</span>
+                  <span style="font-size:11.5px; font-weight:600; color:{{ c.color }};">{{ c.status }}</span>
+                </div>
+                <div style="font-size:12.5px; color:var(--text-2); margin-top:7px; padding-left:28px;">{{ c.desc }}</div>
+                <sc-if value="{{ c.hasErr }}" hint-placeholder-val="">
+                  <div style="font-family:'IBM Plex Mono',monospace; font-size:11.5px; color:var(--err); margin-top:7px; padding:8px 11px; margin-left:28px; background:var(--err-soft); border-radius:7px; word-break:break-word;">{{ c.exceptionMessage }}</div>
+                </sc-if>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- ============ APPS & API KEYS ============ -->
+      <sc-if value="{{ isApps }}" hint-placeholder-val="">
+        <div style="padding:18px 22px 40px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:16px;">
+            <div>
+              <h1 style="margin:0; font-size:18px; font-weight:700;">Applications</h1>
+              <p style="margin:4px 0 0; font-size:12px; color:var(--text-2);">{{ appCount }} apps sending telemetry to this collector</p>
+            </div>
+            <button onClick="{{ openRegister }}" style="display:inline-flex; align-items:center; gap:7px; padding:8px 14px; border:none; border-radius:9px; background:var(--accent); color:#fff; cursor:pointer; font:inherit; font-size:12.5px; font-weight:600;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg> Register app</button>
+          </div>
+          <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:12px;">
+            <sc-for list="{{ appCards }}" as="a" hint-placeholder-count="6">
+              <div style="background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:16px 18px;">
+                <div style="display:flex; align-items:center; gap:11px; margin-bottom:14px;">
+                  <span style="width:10px; height:10px; border-radius:50%; background:{{ a.dot }}; box-shadow:0 0 0 4px {{ a.soft }}; flex:none;"></span>
+                  <span style="font-size:15px; font-weight:600;">{{ a.name }}</span>
+                  <span style="font-family:'IBM Plex Mono',monospace; font-size:10px; color:var(--text-3); padding:2px 6px; border-radius:5px; background:var(--surface-3);">{{ a.env }}</span>
+                  <span style="flex:1;"></span>
+                  <span style="font-size:11.5px; font-weight:600; color:{{ a.dot }};">{{ a.status }}</span>
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:14px;">
+                  <div><div style="font-size:10px; text-transform:uppercase; color:var(--text-3); font-weight:600; letter-spacing:.04em;">Instances</div><div style="font-family:'IBM Plex Mono',monospace; font-size:16px; font-weight:600; margin-top:3px;">{{ a.instances }}</div></div>
+                  <div><div style="font-size:10px; text-transform:uppercase; color:var(--text-3); font-weight:600; letter-spacing:.04em;">RPS</div><div style="font-family:'IBM Plex Mono',monospace; font-size:16px; font-weight:600; margin-top:3px;">{{ a.rps }}</div></div>
+                  <div><div style="font-size:10px; text-transform:uppercase; color:var(--text-3); font-weight:600; letter-spacing:.04em;">Error rate</div><div style="font-family:'IBM Plex Mono',monospace; font-size:16px; font-weight:600; margin-top:3px; color:{{ a.errColor }};">{{ a.errRate }}%</div></div>
+                </div>
+                <div style="display:flex; align-items:center; gap:8px; padding:9px 12px; background:var(--surface-2); border:1px solid var(--border); border-radius:9px;">
+                  <span style="font-size:10px; text-transform:uppercase; color:var(--text-3); font-weight:600; letter-spacing:.04em; flex:none;">API key</span>
+                  <span style="flex:1; font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--text-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ a.key }}</span>
+                  <button onClick="{{ a.toggleReveal }}" style="font:inherit; font-size:11px; color:var(--accent-2); background:none; border:none; cursor:pointer; font-weight:600; flex:none;">{{ a.revealLabel }}</button>
+                </div>
+                <div style="display:flex; align-items:center; justify-content:space-between; margin-top:11px; font-size:11px; color:var(--text-3); font-family:'IBM Plex Mono',monospace;"><span>created {{ a.created }}</span><span>last seen {{ a.lastSeen }}</span></div>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- ============ SETTINGS ============ -->
+      <sc-if value="{{ isSettings }}" hint-placeholder-val="">
+        <div style="padding:18px 22px 40px; max-width:840px;">
+          <div style="margin-bottom:18px;">
+            <h1 style="margin:0; font-size:18px; font-weight:700;">Settings</h1>
+            <p style="margin:4px 0 0; font-size:12px; color:var(--text-2);">Collector configuration · applies to all applications</p>
+          </div>
+
+          <div style="background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:6px 18px; margin-bottom:14px;">
+            <div style="padding:14px 0; font-size:13px; font-weight:600; border-bottom:1px solid var(--border);">Data retention</div>
+            <sc-for list="{{ retentionRows }}" as="r" hint-placeholder-count="4">
+              <div style="display:flex; align-items:center; justify-content:space-between; padding:13px 0; border-bottom:1px solid var(--border);">
+                <div><div style="font-size:13px; font-weight:500;">{{ r.label }}</div><div style="font-size:11.5px; color:var(--text-3); margin-top:2px;">{{ r.desc }}</div></div>
+                <span style="font-family:'IBM Plex Mono',monospace; font-size:13px; font-weight:600; padding:5px 12px; border-radius:8px; background:var(--surface-2); border:1px solid var(--border-2);">{{ r.value }}</span>
+              </div>
+            </sc-for>
+          </div>
+
+          <div style="background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:6px 18px; margin-bottom:14px;">
+            <div style="padding:14px 0; font-size:13px; font-weight:600; border-bottom:1px solid var(--border);">Capture &amp; privacy</div>
+            <sc-for list="{{ toggleRows }}" as="t" hint-placeholder-count="5">
+              <div style="display:flex; align-items:center; justify-content:space-between; padding:13px 0; border-bottom:1px solid var(--border);">
+                <div style="flex:1; min-width:0;"><div style="font-size:13px; font-weight:500;">{{ t.label }}</div><div style="font-size:11.5px; color:var(--text-3); margin-top:2px;">{{ t.desc }}</div></div>
+                <button onClick="{{ t.toggle }}" style="width:42px; height:24px; border-radius:14px; border:none; cursor:pointer; background:{{ t.bg }}; position:relative; transition:background .15s; flex:none;">
+                  <span style="position:absolute; top:3px; left:{{ t.knobLeft }}; width:18px; height:18px; border-radius:50%; background:#fff; transition:left .15s; box-shadow:0 1px 3px rgba(0,0,0,.3);"></span>
+                </button>
+              </div>
+            </sc-for>
+          </div>
+
+          <div style="background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:6px 18px; margin-bottom:14px;">
+            <div style="padding:14px 0; font-size:13px; font-weight:600; border-bottom:1px solid var(--border);">Masked field patterns</div>
+            <div style="padding:14px 0;">
+              <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                <sc-for list="{{ maskPatterns }}" as="m" hint-placeholder-count="6">
+                  <span style="display:inline-flex; align-items:center; gap:7px; font-family:'IBM Plex Mono',monospace; font-size:12px; padding:5px 11px; border-radius:7px; background:var(--surface-2); border:1px solid var(--border-2); color:var(--text);">{{ m }}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--text-3)" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></span>
+                </sc-for>
+                <span style="display:inline-flex; align-items:center; gap:5px; font-family:'IBM Plex Mono',monospace; font-size:12px; padding:5px 11px; border-radius:7px; border:1px dashed var(--border-2); color:var(--text-3); cursor:pointer;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>Add pattern</span>
+              </div>
+              <div style="font-size:11.5px; color:var(--text-3); margin-top:11px;">Header names &amp; JSON body keys matching these patterns are replaced with <span style="font-family:'IBM Plex Mono',monospace; color:var(--warn);">***</span> before storage.</div>
+            </div>
+          </div>
+
+          <div style="background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:6px 18px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; padding:14px 0; border-bottom:1px solid var(--border);"><span style="font-size:13px; font-weight:600;">Team</span><button style="font:inherit; font-size:11.5px; color:var(--accent-2); background:none; border:none; cursor:pointer; font-weight:600;">+ Invite</button></div>
+            <sc-for list="{{ teamRows }}" as="u" hint-placeholder-count="3">
+              <div style="display:flex; align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid var(--border);">
+                <span style="width:32px; height:32px; border-radius:50%; background:var(--surface-3); display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:600; color:var(--text-2); flex:none;">{{ u.init }}</span>
+                <div style="flex:1; min-width:0;"><div style="font-size:13px; font-weight:500;">{{ u.name }}</div><div style="font-size:11.5px; color:var(--text-3); font-family:'IBM Plex Mono',monospace;">{{ u.email }}</div></div>
+                <span style="font-size:11px; color:var(--text-3); font-family:'IBM Plex Mono',monospace;">{{ u.last }}</span>
+                <span style="font-size:11px; font-weight:600; padding:3px 9px; border-radius:6px; background:{{ u.roleBg }}; color:{{ u.roleColor }};">{{ u.role }}</span>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+      </sc-if>
+
+    </div>
+  </main>
+
+  <!-- ===================== REQUEST DRAWER ===================== -->
+  <sc-if value="{{ drawerOpen }}" hint-placeholder-val="">
+    <div onClick="{{ closeDrawer }}" style="position:fixed; inset:0; background:rgba(3,6,10,.55); z-index:90; animation:mq-fade .15s;"></div>
+    <div style="position:fixed; top:0; right:0; bottom:0; width:560px; max-width:92vw; background:var(--surface); border-left:1px solid var(--border-2); box-shadow:var(--shadow); z-index:91; display:flex; flex-direction:column; animation:mq-slidein .18s cubic-bezier(.2,.8,.2,1);">
+      <div style="display:flex; align-items:center; gap:10px; padding:14px 18px; border-bottom:1px solid var(--border); flex:none;">
+        <span style="font-family:'IBM Plex Mono',monospace; font-size:12px; font-weight:600; padding:3px 8px; border-radius:6px; background:{{ dr.methodSoft }}; color:{{ dr.methodColor }};">{{ dr.method }}</span>
+        <span style="flex:1; font-family:'IBM Plex Mono',monospace; font-size:13.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ dr.path }}</span>
+        <button onClick="{{ closeDrawer }}" style="width:30px; height:30px; display:flex; align-items:center; justify-content:center; border:none; border-radius:7px; background:var(--surface-2); color:var(--text-2); cursor:pointer;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+      </div>
+      <div style="flex:1; overflow:auto; padding:18px;">
+        <!-- summary grid -->
+        <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-bottom:16px;">
+          <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:9px; padding:10px 12px;"><div style="font-size:10px; text-transform:uppercase; letter-spacing:.04em; color:var(--text-3); font-weight:600;">Status</div><div style="font-family:'IBM Plex Mono',monospace; font-size:17px; font-weight:600; color:{{ dr.statusColor }}; margin-top:3px;">{{ dr.status }}</div></div>
+          <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:9px; padding:10px 12px;"><div style="font-size:10px; text-transform:uppercase; letter-spacing:.04em; color:var(--text-3); font-weight:600;">Duration</div><div style="font-family:'IBM Plex Mono',monospace; font-size:17px; font-weight:600; color:{{ dr.durColor }}; margin-top:3px;">{{ dr.dur }}</div></div>
+          <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:9px; padding:10px 12px;"><div style="font-size:10px; text-transform:uppercase; letter-spacing:.04em; color:var(--text-3); font-weight:600;">Time</div><div style="font-family:'IBM Plex Mono',monospace; font-size:13px; font-weight:600; margin-top:6px;">{{ dr.time }}</div></div>
+        </div>
+
+        <!-- correlated exception banner -->
+        <sc-if value="{{ dr.hasEx }}" hint-placeholder-val="">
+          <button onClick="{{ dr.viewException }}" style="display:flex; align-items:center; gap:11px; width:100%; padding:12px 14px; margin-bottom:16px; border:1px solid var(--err); border-radius:10px; background:var(--err-soft); color:var(--text); cursor:pointer; text-align:left; font:inherit;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--err)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none;"><path d="M12 3l9 16H3zM12 10v4M12 17h.01"></path></svg>
+            <span style="flex:1; min-width:0;"><span style="display:block; font-size:12px; font-weight:600;">This request threw an unhandled exception</span><span style="display:block; font-family:'IBM Plex Mono',monospace; font-size:11.5px; color:var(--text-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ dr.exType }}</span></span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--err)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg>
+          </button>
+        </sc-if>
+
+        <!-- traceId -->
+        <button onClick="{{ dr.copyTrace }}" style="display:flex; align-items:center; gap:8px; width:100%; margin-bottom:16px; padding:9px 12px; background:var(--surface-2); border:1px solid var(--border); border-radius:9px; cursor:pointer; font:inherit; text-align:left;">
+          <span style="font-size:10.5px; text-transform:uppercase; letter-spacing:.04em; color:var(--text-3); font-weight:600;">traceId</span>
+          <span style="flex:1; font-family:'IBM Plex Mono',monospace; font-size:12.5px; color:var(--accent-2);">{{ dr.traceId }}</span>
+          <span style="display:inline-flex; align-items:center; gap:5px; font-size:10.5px; font-weight:600; color:{{ dr.traceCopiedColor }};"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="{{ dr.traceCopyIcon }}"></path></svg>{{ dr.traceCopyLabel }}</span>
+        </button>
+
+        <!-- sizes -->
+        <div style="display:flex; gap:8px; margin-bottom:18px;">
+          <div style="flex:1; background:var(--surface-2); border:1px solid var(--border); border-radius:9px; padding:9px 12px;"><div style="font-size:10px; text-transform:uppercase; letter-spacing:.04em; color:var(--text-3); font-weight:600;">Request size</div><div style="font-family:'IBM Plex Mono',monospace; font-size:13px; margin-top:4px;">{{ dr.reqSize }}</div></div>
+          <div style="flex:1; background:var(--surface-2); border:1px solid var(--border); border-radius:9px; padding:9px 12px;"><div style="font-size:10px; text-transform:uppercase; letter-spacing:.04em; color:var(--text-3); font-weight:600;">Response size</div><div style="font-family:'IBM Plex Mono',monospace; font-size:13px; margin-top:4px;">{{ dr.resSize }}</div></div>
+        </div>
+
+        <!-- headers -->
+        <div style="font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--text-3); margin-bottom:8px;">Headers</div>
+        <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:9px; overflow:hidden; margin-bottom:18px;">
+          <sc-for list="{{ dr.headers }}" as="h" hint-placeholder-count="6">
+            <div style="display:grid; grid-template-columns:170px 1fr; gap:10px; padding:7px 12px; border-bottom:1px solid var(--border); font-family:'IBM Plex Mono',monospace; font-size:11.5px;">
+              <span style="color:var(--text-3);">{{ h.name }}</span>
+              <span style="min-width:0; word-break:break-all; color:{{ h.valColor }}; display:flex; align-items:center; gap:7px;">{{ h.value }} <sc-if value="{{ h.masked }}" hint-placeholder-val=""><span style="font-size:9px; font-weight:700; padding:1px 5px; border-radius:4px; background:var(--warn-soft); color:var(--warn); flex:none;">MASKED</span></sc-if></span>
+            </div>
+          </sc-for>
+        </div>
+
+        <!-- request body -->
+        <sc-if value="{{ dr.hasReqBody }}" hint-placeholder-val="">
+          <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;"><span style="font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--text-3);">Request body</span><span style="font-family:'IBM Plex Mono',monospace; font-size:9px; font-weight:600; padding:1px 6px; border-radius:4px; background:var(--surface-3); color:var(--text-3);">{{ dr.reqBodyType }}</span><sc-if value="{{ dr.reqMasked }}" hint-placeholder-val=""><span style="font-size:9px; font-weight:700; padding:1px 6px; border-radius:4px; background:var(--warn-soft); color:var(--warn);">FIELDS MASKED</span></sc-if><span style="flex:1;"></span><button onClick="{{ dr.copyReq }}" style="display:inline-flex; align-items:center; gap:5px; font:inherit; font-size:11px; font-weight:600; color:{{ dr.reqCopiedColor }}; background:none; border:none; cursor:pointer; padding:2px 4px;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="{{ dr.reqCopyIcon }}"></path></svg>{{ dr.reqCopyLabel }}</button></div>
+          <pre style="background:var(--surface-2); border:1px solid var(--border); border-radius:9px; padding:12px 14px; margin:0 0 18px; font-family:'IBM Plex Mono',monospace; font-size:12px; line-height:1.55; color:var(--text); overflow:auto; white-space:pre-wrap; word-break:break-word;">{{ dr.reqBody }}</pre>
+        </sc-if>
+
+        <!-- response body -->
+        <sc-if value="{{ dr.hasResBody }}" hint-placeholder-val="">
+          <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;"><span style="font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--text-3);">Response body</span><span style="font-family:'IBM Plex Mono',monospace; font-size:9px; font-weight:600; padding:1px 6px; border-radius:4px; background:var(--surface-3); color:var(--text-3);">{{ dr.resBodyType }}</span><sc-if value="{{ dr.resTruncated }}" hint-placeholder-val=""><span style="font-size:9px; font-weight:700; padding:1px 6px; border-radius:4px; background:var(--info-soft); color:var(--info);">TRUNCATED</span></sc-if><span style="flex:1;"></span><button onClick="{{ dr.copyRes }}" style="display:inline-flex; align-items:center; gap:5px; font:inherit; font-size:11px; font-weight:600; color:{{ dr.resCopiedColor }}; background:none; border:none; cursor:pointer; padding:2px 4px;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="{{ dr.resCopyIcon }}"></path></svg>{{ dr.resCopyLabel }}</button></div>
+          <pre style="background:var(--surface-2); border:1px solid var(--border); border-radius:9px; padding:12px 14px; margin:0; font-family:'IBM Plex Mono',monospace; font-size:12px; line-height:1.55; color:var(--text); overflow:auto; white-space:pre-wrap; word-break:break-word;">{{ dr.resBody }}</pre>
+          <sc-if value="{{ dr.resTruncated }}" hint-placeholder-val=""><div style="font-size:11px; color:var(--text-3); margin-top:6px; font-family:'IBM Plex Mono',monospace;">⟨ body truncated at 4096 bytes by agent ⟩</div></sc-if>
+        </sc-if>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- ===================== REGISTER APP MODAL ===================== -->
+  <sc-if value="{{ registerOpen }}" hint-placeholder-val="">
+    <div onClick="{{ closeRegister }}" style="position:fixed; inset:0; background:rgba(3,6,10,.55); z-index:90; animation:mq-fade .15s;"></div>
+    <div style="position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:440px; max-width:92vw; background:var(--surface); border:1px solid var(--border-2); border-radius:14px; box-shadow:var(--shadow); z-index:91; animation:mq-fade .15s;">
+      <div style="display:flex; align-items:center; justify-content:space-between; padding:16px 18px; border-bottom:1px solid var(--border);">
+        <span style="font-size:15px; font-weight:700;">Register application</span>
+        <button onClick="{{ closeRegister }}" style="width:30px; height:30px; display:flex; align-items:center; justify-content:center; border:none; border-radius:7px; background:var(--surface-2); color:var(--text-2); cursor:pointer;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+      </div>
+      <div style="padding:18px;">
+        <label style="display:block; font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--text-3); margin-bottom:7px;">Application name</label>
+        <input value="{{ regName }}" onInput="{{ onRegName }}" placeholder="e.g. Orders Service" style="width:100%; padding:9px 12px; border:1px solid var(--border-2); border-radius:9px; background:var(--surface-2); color:var(--text); font:inherit; font-size:13px; outline:none; margin-bottom:16px;" />
+        <label style="display:block; font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--text-3); margin-bottom:7px;">Environment</label>
+        <div style="display:flex; gap:8px; margin-bottom:18px;">
+          <sc-for list="{{ regEnvs }}" as="v" hint-placeholder-count="3">
+            <button onClick="{{ v.pick }}" style="flex:1; padding:9px 0; border:1px solid {{ v.border }}; border-radius:9px; background:{{ v.bg }}; color:{{ v.color }}; cursor:pointer; font:inherit; font-size:12.5px; font-weight:600; font-family:'IBM Plex Mono',monospace;">{{ v.label }}</button>
+          </sc-for>
+        </div>
+        <label style="display:block; font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--text-3); margin-bottom:7px;">Generated API key</label>
+        <div style="display:flex; align-items:center; gap:8px; padding:10px 12px; background:var(--surface-2); border:1px solid var(--border); border-radius:9px;">
+          <span style="flex:1; font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--accent-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ regKey }}</span>
+          <button onClick="{{ copyRegKey }}" style="display:inline-flex; align-items:center; gap:5px; font:inherit; font-size:11px; font-weight:600; color:{{ regKeyCopiedColor }}; background:none; border:none; cursor:pointer;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="{{ regKeyCopyIcon }}"></path></svg>{{ regKeyCopyLabel }}</button>
+        </div>
+        <div style="font-size:11px; color:var(--text-3); margin-top:8px; line-height:1.5;">Add this key to your app's <span style="font-family:'IBM Plex Mono',monospace; color:var(--text-2);">Metriquee:ApiKey</span> config. Telemetry appears here within seconds of first request.</div>
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:9px; padding:14px 18px; border-top:1px solid var(--border);">
+        <button onClick="{{ closeRegister }}" style="padding:8px 15px; border:1px solid var(--border-2); border-radius:9px; background:var(--surface-2); color:var(--text-2); cursor:pointer; font:inherit; font-size:12.5px; font-weight:600;">Cancel</button>
+        <button onClick="{{ submitRegister }}" style="padding:8px 16px; border:none; border-radius:9px; background:{{ regSubmitBg }}; color:#fff; cursor:{{ regSubmitCursor }}; font:inherit; font-size:12.5px; font-weight:600; opacity:{{ regSubmitOpacity }};">Create application</button>
+      </div>
+    </div>
+  </sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  state = {
+    theme: 'dark',
+    screen: 'overview',
+    app: 'checkout-api',
+    range: '24h',
+    autoRefresh: true,
+    appMenu: false,
+    traceQ: '',
+    reqMethod: 'all',
+    reqStatus: 'all',
+    reqSearch: '',
+    reqSortCol: 'time',
+    reqSortDir: 'desc',
+    reqId: null,
+    exId: null,
+    endpointSort: 'count',
+    endpointDir: 'desc',
+    revealApp: null,
+    toggles: { captureBodies: true, maskPii: true, captureHeaders: true, sampleHealthz: false, slowOnly: false },
+    registerOpen: false,
+    regName: '',
+    regEnv: 'prod',
+    extraApps: [],
+    copied: null,
+  };
+
+  copyText(text, key) {
+    try { if (navigator.clipboard) navigator.clipboard.writeText(text); } catch (e) {}
+    this.setState({ copied: key });
+    clearTimeout(this._ct);
+    this._ct = setTimeout(() => this.setState({ copied: null }), 1300);
+  }
+  copyMeta(key) {
+    const on = this.state.copied === key;
+    return { label: on ? 'Copied' : 'Copy', icon: on ? 'M20 6L9 17l-5-5' : 'M9 9h10v10H9zM5 15V5h10', color: on ? this.C.ok : 'var(--accent-2)' };
+  }
+  fmtBody(b) { return b == null ? null : (typeof b === 'object' ? JSON.stringify(b, null, 2) : b); }
+  openEndpoint(method, path) {
+    const prefix = path.split('{')[0].replace(/\/$/, '') || path;
+    this.setState({ screen: 'requests', reqMethod: method, reqStatus: 'all', reqSearch: prefix, reqId: null, appMenu: false });
+  }
+  openRegister() { this.setState({ registerOpen: true, regName: '', regEnv: 'prod', copied: null }); }
+  closeRegister() { this.setState({ registerOpen: false }); }
+  submitRegister() {
+    const name = this.state.regName.trim();
+    if (!name) return;
+    const id = 'app-' + Date.now();
+    const key = (this.state.regEnv === 'staging' ? 'mq_test_' : 'mq_live_') + Math.random().toString(16).slice(2, 10) + Math.random().toString(16).slice(2, 10) + Math.random().toString(16).slice(2, 7);
+    const app = { id, name, status: 'Healthy', lastSeen: 'awaiting first event', instances: 0, rps: 0, errRate: 0, env: this.state.regEnv, key: key.slice(0, 16) + '••••' + key.slice(-3), keyFull: key, created: '2026-06-15' };
+    this.setState({ extraApps: [...this.state.extraApps, app], registerOpen: false });
+  }
+  get regKeyPreview() {
+    if (!this._regKeyCache || this._regKeyCacheEnv !== this.state.regEnv) {
+      this._regKeyCacheEnv = this.state.regEnv;
+      this._regKeyCache = (this.state.regEnv === 'staging' ? 'mq_test_' : 'mq_live_') + 'a7f3c8b21e6f04a25dc419b3';
+    }
+    return this._regKeyCache;
+  }
+
+  // ---------- deterministic data ----------
+  rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+  curve(n, base, amp, noise, r, phase, trend) {
+    const out = []; phase = phase || 0; trend = trend || 0;
+    for (let i = 0; i < n; i++) { const t = i / (n - 1); let v = base + amp * Math.sin(t * Math.PI * 2 - phase) + (r() - 0.5) * noise + trend * t; out.push(v); }
+    return out;
+  }
+  spike(arr, at, amt, w) { return arr.map((v, i) => { const d = Math.abs(i - at); return d < w ? v + amt * (1 - d / w) : v; }); }
+  round(arr, dp) { const m = Math.pow(10, dp || 0); return arr.map(v => Math.round(Math.max(0, v) * m) / m); }
+
+  get db() {
+    if (this._db) return this._db;
+    const r = this.rng(20260614);
+    const N = 48;
+    const labels = []; for (let i = 0; i < N; i++) { const m = i * 30; labels.push(String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0')); }
+    const incident = 30;
+    const rps = this.round(this.curve(N, 110, 48, 16, r, 1.2), 0);
+    const reqVol = rps.map(v => Math.round(v * 1800));
+    let errRate = this.curve(N, 0.7, 0.4, 0.25, r, 0.4); errRate = this.spike(errRate, incident, 3.6, 5); errRate = this.round(errRate, 2);
+    const p50 = this.round(this.curve(N, 38, 7, 5, r, 0.6), 0);
+    let p95 = this.spike(this.curve(N, 195, 55, 26, r, 0.5), incident, 380, 5); p95 = this.round(p95, 0);
+    let p99 = this.spike(this.curve(N, 460, 110, 55, r, 0.5), incident, 760, 5); p99 = this.round(p99, 0);
+    let cpu = this.spike(this.curve(N, 31, 12, 5, r, 0.9), incident, 38, 5); cpu = this.round(cpu, 0);
+    const ws = this.round(this.curve(N, 408, 26, 12, r, 0.3, 36), 0);
+    const heap = this.round(this.curve(N, 176, 22, 9, r, 0.7), 0);
+    const gen0 = this.round(this.curve(N, 118, 28, 14, r, 0.5), 0);
+    const gen1 = this.round(this.curve(N, 13, 4, 3, r, 0.5), 0);
+    const gen2 = this.round(this.curve(N, 1.3, 0.7, 0.5, r, 0.5), 0);
+    let twWorker = this.spike(this.curve(N, 792, 40, 22, r, 0.9).map(v => -v + 1584), 0, 0, 1); twWorker = this.round(this.curve(N, 792, 50, 26, r, 1.0), 0);
+    twWorker = twWorker.map(v => Math.min(1023, Math.max(120, 1023 - (this.spike([], 0, 0, 0), 0) - v + 792)));
+    twWorker = this.round(this.spike(this.curve(N, 880, 70, 30, r, 1.1), incident, -360, 5), 0).map(v => Math.min(1023, Math.max(40, v)));
+    const twIo = this.round(this.curve(N, 988, 9, 6, r, 0.4), 0).map(v => Math.min(1000, v));
+    const rpsNow = rps[N - 1];
+
+    const hdr = (trace) => [
+      { name: 'Content-Type', value: 'application/json', masked: false },
+      { name: 'Authorization', value: '***', masked: true },
+      { name: 'User-Agent', value: 'checkout-web/2.4.1 (+https://shop.local)', masked: false },
+      { name: 'X-Forwarded-For', value: '10.4.2.118', masked: false },
+      { name: 'Cookie', value: '***', masked: true },
+      { name: 'X-Request-Id', value: trace, masked: false },
+      { name: 'Accept', value: 'application/json', masked: false },
+    ];
+
+    const http = [
+      { id: 'h1', time: '14:32:07.913', method: 'POST', path: '/api/checkout', status: 500, dur: 1184, reqSize: 612, resSize: 248, traceId: 'a91f3c77d0e24b15', exId: 'e1', headers: hdr('a91f3c77d0e24b15'), reqBody: { cartId: 'c_8821', userId: 'u_4471', card: { number: '***', cvc: '***', exp: '12/27' }, amount: 4299, currency: 'GBP' }, reqMasked: true, resBody: { error: 'internal_error', traceId: 'a91f3c77d0e24b15' }, resTruncated: false },
+      { id: 'h2', time: '14:31:58.402', method: 'GET', path: '/api/products/search', status: 200, dur: 142, reqSize: 0, resSize: 18244, traceId: '3c0f9a2b71d845e6', resBody: '{\n  "results": [ /* 24 products */ ],\n  "total": 318,\n  "page": 1\n}', resTruncated: true },
+      { id: 'h3', time: '14:31:55.118', method: 'GET', path: '/api/orders/9f21', status: 500, dur: 88, reqSize: 0, resSize: 132, traceId: 'c4e8b1029f7a4d63', exId: 'e2', resBody: '{ "error": "internal_error" }', resTruncated: false },
+      { id: 'h4', time: '14:31:51.770', method: 'GET', path: '/healthz', status: 200, dur: 3, reqSize: 0, resSize: 18, traceId: 'b73d2e10c9a4f582' },
+      { id: 'h5', time: '14:31:49.005', method: 'POST', path: '/api/payments/authorize', status: 502, dur: 5012, reqSize: 388, resSize: 96, traceId: 'f20a7e9b3c1d8856', exId: 'e3', reqBody: { orderId: 'o_99213', token: '***', amount: 4299 }, reqMasked: true, resBody: { error: 'bad_gateway' }, resTruncated: false },
+      { id: 'h6', time: '14:31:44.621', method: 'GET', path: '/api/cart/c_8821', status: 200, dur: 31, reqSize: 0, resSize: 1402, traceId: '8a1c7f33e0b94d27', resBody: '{ "cartId": "c_8821", "items": [ … ] }', resTruncated: false },
+      { id: 'h7', time: '14:31:40.330', method: 'GET', path: '/api/products/search', status: 504, dur: 3001, reqSize: 0, resSize: 64, traceId: '5db6c8e1a4920f37', exId: 'e4', resBody: '{ "error": "gateway_timeout" }', resTruncated: false },
+      { id: 'h8', time: '14:31:36.902', method: 'PUT', path: '/api/cart/c_8821', status: 200, dur: 54, reqSize: 220, resSize: 1418, traceId: '2f9b4c8e71a03d65', reqBody: '{ "qty": 2, "sku": "SKU-7741" }', resBody: '{ "ok": true }', resTruncated: false },
+      { id: 'h9', time: '14:31:33.214', method: 'GET', path: '/api/orders', status: 200, dur: 76, reqSize: 0, resSize: 9211, traceId: 'd1e8a72c4b0f9356', resBody: '{ "orders": [ … ], "total": 42 }', resTruncated: true },
+      { id: 'h10', time: '14:31:29.880', method: 'POST', path: '/api/orders', status: 201, dur: 168, reqSize: 540, resSize: 612, traceId: '7c2a9f01e3b8d544', reqBody: { cartId: 'c_8810', userId: 'u_2210', idempotencyKey: 'idem_7c2a9f01' }, resBody: { orderId: 'o_99214', status: 'created', total: 4299, lines: [{ sku: 'SKU-7741', qty: 2 }] }, resTruncated: false },
+      { id: 'h11', time: '14:31:24.551', method: 'GET', path: '/api/products/9f', status: 404, dur: 22, reqSize: 0, resSize: 84, traceId: 'a0b1c2d3e4f50617', resBody: '{ "error": "not_found" }', resTruncated: false },
+      { id: 'h12', time: '14:31:20.117', method: 'DELETE', path: '/api/cart/c_8821/items/SKU-7741', status: 204, dur: 41, reqSize: 0, resSize: 0, traceId: '4b8e1d7a2c9f0356' },
+      { id: 'h13', time: '14:31:15.902', method: 'GET', path: '/api/cart/c_8744', status: 200, dur: 28, reqSize: 0, resSize: 1290, traceId: '6e3c9b0a1f7d2485', resBody: '{ "cartId": "c_8744", "items": [ … ] }', resTruncated: false },
+      { id: 'h14', time: '14:31:11.443', method: 'POST', path: '/api/checkout', status: 200, dur: 421, reqSize: 604, resSize: 318, traceId: 'cc1209ab83ef7d40', reqBody: '{ "cartId": "c_8744", "card": { "number": "***", "cvc": "***" } }', reqMasked: true, resBody: '{ "orderId": "o_99211", "status": "confirmed" }', resTruncated: false },
+      { id: 'h15', time: '14:31:06.778', method: 'GET', path: '/api/products/search', status: 200, dur: 119, reqSize: 0, resSize: 17880, traceId: '90af3c7b21e0d845', resBody: '{ "results": [ … ] }', resTruncated: true },
+      { id: 'h16', time: '14:31:01.220', method: 'GET', path: '/api/orders/8b02', status: 403, dur: 12, reqSize: 0, resSize: 72, traceId: 'f7e6d5c4b3a29180', resBody: '{ "error": "forbidden" }', resTruncated: false },
+      { id: 'h17', time: '14:30:57.004', method: 'GET', path: '/healthz', status: 200, dur: 2, reqSize: 0, resSize: 18, traceId: '11aa22bb33cc44dd' },
+      { id: 'h18', time: '14:30:52.661', method: 'POST', path: '/api/payments/authorize', status: 200, dur: 244, reqSize: 372, resSize: 188, traceId: '5599aa11ee33bb77', reqBody: '{ "orderId": "o_99211", "token": "***" }', reqMasked: true, resBody: '{ "authorized": true }', resTruncated: false },
+      { id: 'h19', time: '14:30:48.319', method: 'GET', path: '/api/cart/c_8744', status: 200, dur: 26, reqSize: 0, resSize: 1288, traceId: '0a9b8c7d6e5f4031', resBody: '{ "cartId": "c_8744" }', resTruncated: false },
+      { id: 'h20', time: '14:30:43.870', method: 'GET', path: '/api/orders', status: 429, dur: 6, reqSize: 0, resSize: 58, traceId: 'abcd1234ef567890', resBody: '{ "error": "rate_limited" }', resTruncated: false },
+      { id: 'h21', time: '14:30:39.115', method: 'GET', path: '/api/products/3a', status: 200, dur: 34, reqSize: 0, resSize: 980, traceId: 'deadbeef00112233', resBody: '{ "id": "3a", "name": "…" }', resTruncated: false },
+      { id: 'h22', time: '14:30:34.552', method: 'POST', path: '/api/checkout', status: 200, dur: 388, reqSize: 598, resSize: 322, traceId: '99887766aabbccdd', reqBody: '{ "cartId": "c_8801" }', resBody: '{ "orderId": "o_99210" }', resTruncated: false },
+    ];
+
+    const exceptions = [
+      { id: 'e1', type: 'Microsoft.Data.SqlClient.SqlException', message: 'Timeout expired. The timeout period elapsed prior to completion of the operation or the server is not responding.', level: 'error', count: 1284, firstSeen: '3d ago', lastSeen: '2m ago', endpoints: ['POST /api/checkout', 'POST /api/orders'], sampleTrace: 'a91f3c77d0e24b15',
+        spark: this.round(this.spike(this.curve(24, 30, 18, 10, this.rng(11)), 20, 60, 4), 0),
+        stack: ['at Microsoft.Data.SqlClient.SqlConnection.OnError(SqlException exception, Boolean breakConnection, Action`1 wrapCloseInAction)', 'at Microsoft.Data.SqlClient.TdsParser.ThrowExceptionAndWarning(TdsParserStateObject stateObj, Boolean callerHasConnectionLock, Boolean asyncClose)', 'at Microsoft.Data.SqlClient.SqlCommand.<>c.<ExecuteDbDataReaderAsync>b__0(Task`1 result)', 'at Checkout.Data.OrderRepository.GetOpenOrdersAsync(Guid userId) in /src/Checkout.Data/OrderRepository.cs:line 142', 'at Checkout.Services.CheckoutService.PlaceOrderAsync(CheckoutRequest req) in /src/Checkout.Services/CheckoutService.cs:line 88', 'at Checkout.Api.Controllers.CheckoutController.Post(CheckoutRequest req) in /src/Checkout.Api/Controllers/CheckoutController.cs:line 54'],
+        inner: [{ type: 'System.ComponentModel.Win32Exception', message: 'The wait operation timed out.' }] },
+      { id: 'e2', type: 'System.NullReferenceException', message: 'Object reference not set to an instance of an object.', level: 'error', count: 842, firstSeen: '6d ago', lastSeen: '5m ago', endpoints: ['GET /api/orders/{id}'], sampleTrace: 'c4e8b1029f7a4d63',
+        spark: this.round(this.curve(24, 22, 12, 8, this.rng(12)), 0),
+        stack: ['at Checkout.Api.Mappers.OrderMapper.ToDto(Order order) in /src/Checkout.Api/Mappers/OrderMapper.cs:line 37', 'at Checkout.Api.Controllers.OrdersController.GetById(String id) in /src/Checkout.Api/Controllers/OrdersController.cs:line 71', 'at lambda_method12(Closure, Object, Object[])', 'at Microsoft.AspNetCore.Mvc.Infrastructure.ActionMethodExecutor.execute(...)'],
+        inner: [] },
+      { id: 'e3', type: 'System.Net.Http.HttpRequestException', message: 'Connection refused (payments-gw:443)', level: 'error', count: 391, firstSeen: '14h ago', lastSeen: '1m ago', endpoints: ['POST /api/payments/authorize'], sampleTrace: 'f20a7e9b3c1d8856',
+        spark: this.round(this.spike(this.curve(24, 8, 6, 5, this.rng(13)), 18, 40, 5), 0),
+        stack: ['at System.Net.Http.HttpConnectionPool.ConnectToTcpHostAsync(...)', 'at System.Net.Http.HttpConnectionPool.CreateHttp11ConnectionAsync(...)', 'at Checkout.Payments.GatewayClient.AuthorizeAsync(AuthRequest req) in /src/Checkout.Payments/GatewayClient.cs:line 58', 'at Checkout.Api.Controllers.PaymentsController.Authorize(AuthRequest req) in /src/Checkout.Api/Controllers/PaymentsController.cs:line 33'],
+        inner: [{ type: 'System.Net.Sockets.SocketException', message: 'Connection refused' }] },
+      { id: 'e4', type: 'System.Threading.Tasks.TaskCanceledException', message: 'A task was canceled. (HttpClient.Timeout of 3s elapsed)', level: 'warn', count: 268, firstSeen: '2d ago', lastSeen: '8m ago', endpoints: ['GET /api/products/search'], sampleTrace: '5db6c8e1a4920f37',
+        spark: this.round(this.curve(24, 11, 7, 6, this.rng(14)), 0),
+        stack: ['at System.Net.Http.HttpClient.HandleFailure(Task task, ...)', 'at Checkout.Catalog.SearchClient.QueryAsync(String term) in /src/Checkout.Catalog/SearchClient.cs:line 44', 'at Checkout.Api.Controllers.ProductsController.Search(String q) in /src/Checkout.Api/Controllers/ProductsController.cs:line 29'],
+        inner: [{ type: 'System.TimeoutException', message: 'The operation was canceled.' }] },
+      { id: 'e5', type: 'System.InvalidOperationException', message: 'Sequence contains no elements', level: 'error', count: 233, firstSeen: '4d ago', lastSeen: '22m ago', endpoints: ['GET /api/orders'], sampleTrace: 'd1e8a72c4b0f9356',
+        spark: this.round(this.curve(24, 9, 5, 4, this.rng(15)), 0),
+        stack: ['at System.Linq.ThrowHelper.ThrowNoElementsException()', 'at System.Linq.Enumerable.First[TSource](IEnumerable`1 source)', 'at Checkout.Services.OrderService.GetLatest(Guid userId) in /src/Checkout.Services/OrderService.cs:line 96'],
+        inner: [] },
+      { id: 'e6', type: 'System.ArgumentNullException', message: "Value cannot be null. (Parameter 'userId')", level: 'error', count: 118, firstSeen: '1d ago', lastSeen: '47m ago', endpoints: ['POST /api/orders'], sampleTrace: '7c2a9f01e3b8d544',
+        spark: this.round(this.curve(24, 5, 3, 3, this.rng(16)), 0),
+        stack: ['at Checkout.Services.OrderService.Create(Guid userId, Cart cart) in /src/Checkout.Services/OrderService.cs:line 41', 'at Checkout.Api.Controllers.OrdersController.Create(CreateOrderRequest req) in /src/Checkout.Api/Controllers/OrdersController.cs:line 52'],
+        inner: [] },
+      { id: 'e7', type: 'FluentValidation.ValidationException', message: 'One or more validation errors occurred: Amount must be greater than 0.', level: 'warn', count: 64, firstSeen: '9h ago', lastSeen: '1h ago', endpoints: ['POST /api/checkout'], sampleTrace: 'cc1209ab83ef7d40',
+        spark: this.round(this.curve(24, 3, 2, 2, this.rng(17)), 0),
+        stack: ['at FluentValidation.AbstractValidator`1.ValidateAndThrow(T instance)', 'at Checkout.Api.Validation.CheckoutValidator.Ensure(CheckoutRequest req) in /src/Checkout.Api/Validation/CheckoutValidator.cs:line 24'],
+        inner: [] },
+    ];
+
+    const endpoints = [
+      { method: 'POST', path: '/api/checkout', count: 48210, errPct: 1.9, p50: 62, p95: 540, p99: 1184, rpm: 33 },
+      { method: 'GET', path: '/api/products/search', count: 201400, errPct: 0.6, p50: 28, p95: 160, p99: 3001, rpm: 140 },
+      { method: 'GET', path: '/api/cart/{id}', count: 142900, errPct: 0.1, p50: 11, p95: 44, p99: 96, rpm: 99 },
+      { method: 'POST', path: '/api/payments/authorize', count: 31002, errPct: 3.4, p50: 88, p95: 720, p99: 5012, rpm: 21 },
+      { method: 'GET', path: '/api/orders/{id}', count: 88120, errPct: 0.9, p50: 18, p95: 88, p99: 240, rpm: 61 },
+      { method: 'GET', path: '/api/orders', count: 64530, errPct: 0.5, p50: 24, p95: 112, p99: 380, rpm: 45 },
+      { method: 'PUT', path: '/api/cart/{id}', count: 39880, errPct: 0.2, p50: 19, p95: 70, p99: 150, rpm: 28 },
+      { method: 'GET', path: '/healthz', count: 172800, errPct: 0.0, p50: 2, p95: 5, p99: 9, rpm: 120 },
+      { method: 'DELETE', path: '/api/cart/{id}/items/{itemId}', count: 21044, errPct: 0.3, p50: 21, p95: 64, p99: 132, rpm: 15 },
+      { method: 'GET', path: '/api/products/{id}', count: 96710, errPct: 0.4, p50: 14, p95: 52, p99: 118, rpm: 67 },
+      { method: 'POST', path: '/api/orders', count: 47220, errPct: 1.2, p50: 84, p95: 320, p99: 640, rpm: 33 },
+    ];
+
+    const apps = [
+      { id: 'checkout-api', name: 'Checkout API', status: 'Degraded', lastSeen: '8s ago', instances: 3, rps: 142, errRate: 1.2, env: 'prod', key: 'mq_live_8f2a••••c41', keyFull: 'mq_live_8f2a7d3c9b1e6f04a25dc41', created: '2025-11-02' },
+      { id: 'identity', name: 'Identity Service', status: 'Healthy', lastSeen: '3s ago', instances: 2, rps: 86, errRate: 0.2, env: 'prod', key: 'mq_live_3b71••••9e2', keyFull: 'mq_live_3b7190af4c2e8d116b3a9e2', created: '2025-09-18' },
+      { id: 'payments-worker', name: 'Payments Worker', status: 'Unhealthy', lastSeen: '4m ago', instances: 1, rps: 12, errRate: 6.8, env: 'prod', key: 'mq_live_a04e••••7f1', keyFull: 'mq_live_a04ec2918b3d6045f2a17f1', created: '2025-10-21' },
+      { id: 'inventory', name: 'Inventory API', status: 'Healthy', lastSeen: '6s ago', instances: 2, rps: 54, errRate: 0.4, env: 'prod', key: 'mq_live_c93d••••2b8', keyFull: 'mq_live_c93d1a7е05f8b246390c2b8', created: '2025-08-30' },
+      { id: 'web-bff', name: 'Web BFF', status: 'Healthy', lastSeen: '2s ago', instances: 4, rps: 210, errRate: 0.3, env: 'prod', key: 'mq_live_72f0••••1d4', keyFull: 'mq_live_72f0c3e91a8b5d0647f21d4', created: '2025-07-12' },
+      { id: 'notifications', name: 'Notifications', status: 'Healthy', lastSeen: '11s ago', instances: 1, rps: 9, errRate: 0.1, env: 'staging', key: 'mq_test_19ab••••5c0', keyFull: 'mq_test_19ab7c4e02d9ف1368a05c0', created: '2026-01-08' },
+    ];
+
+    const healthEntries = [
+      { name: 'liveness', cat: 'self', status: 'Healthy', duration: 0, desc: 'Process responsive' },
+      { name: 'disk-space', cat: 'self', status: 'Healthy', duration: 1, desc: 'Free space 64% (320 GB free)', data: { freePct: 64, freeGb: 320 } },
+      { name: 'sql-database', cat: 'dependencies', status: 'Healthy', duration: 12, desc: 'SELECT 1 succeeded' },
+      { name: 'redis-cache', cat: 'dependencies', status: 'Degraded', duration: 418, desc: 'Ping latency above threshold (418 ms > 200 ms)', data: { latencyMs: 418, threshold: 200 } },
+      { name: 'payment-gateway', cat: 'dependencies', status: 'Unhealthy', duration: 5001, desc: 'Health probe timed out after 5000 ms', exceptionMessage: 'System.Net.Http.HttpRequestException: Connection refused (payments-gw:443)', data: { endpoint: 'https://payments-gw/health', timeoutMs: 5000 } },
+      { name: 'blob-storage', cat: 'dependencies', status: 'Healthy', duration: 34, desc: 'Container "uploads" reachable' },
+    ];
+    const histR = this.rng(777);
+    const history = []; for (let i = 0; i < 72; i++) { const x = histR(); let s = 'Healthy'; if (i >= 44 && i <= 52) s = 'Degraded'; if (i === 49 || i === 50) s = 'Unhealthy'; else if (x > 0.97) s = 'Degraded'; history.push(s); }
+
+    const users = [
+      { name: 'Ava Chen', email: 'ava@ops.local', role: 'Admin', last: 'online now', init: 'AC' },
+      { name: 'Marco Reyes', email: 'marco@ops.local', role: 'Admin', last: '2h ago', init: 'MR' },
+      { name: 'Priya Nair', email: 'priya@ops.local', role: 'Viewer', last: '1d ago', init: 'PN' },
+    ];
+
+    this._db = { labels, rps, reqVol, errRate, p50, p95, p99, cpu, ws, heap, gen0, gen1, gen2, twWorker, twIo, rpsNow, http, exceptions, endpoints, apps, health: { overall: 'Degraded', updated: '18s ago', entries: healthEntries, history }, users, incident };
+    return this._db;
+  }
+
+  // ---------- theme colors ----------
+  get C() {
+    const dark = this.state.theme === 'dark';
+    return {
+      accent: dark ? '#8b5cf6' : '#7c3aed',
+      ok: dark ? '#34d399' : '#0d9f6e',
+      info: dark ? '#60a5fa' : '#2563eb',
+      warn: dark ? '#fbbf24' : '#b45309',
+      err: dark ? '#f87171' : '#dc2626',
+    };
+  }
+  statusColor(code) { const C = this.C; if (code < 300) return C.ok; if (code < 400) return C.info; if (code < 500) return C.warn; return C.err; }
+  methodColor(m) { const C = this.C; return ({ GET: C.info, POST: C.ok, PUT: C.warn, DELETE: C.err, PATCH: C.accent })[m] || 'var(--text-2)'; }
+  durColor(d) { const C = this.C; if (d < 200) return 'var(--text-2)'; if (d < 1000) return C.warn; return C.err; }
+  healthMeta(s) {
+    const C = this.C;
+    if (s === 'Healthy') return { color: C.ok, soft: 'var(--ok-soft)', icon: 'M20 6L9 17l-5-5', label: 'Healthy' };
+    if (s === 'Degraded') return { color: C.warn, soft: 'var(--warn-soft)', icon: 'M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z', label: 'Degraded' };
+    return { color: C.err, soft: 'var(--err-soft)', icon: 'M12 8v5M12 16h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', label: 'Unhealthy' };
+  }
+  levelColor(l) { const C = this.C; return l === 'warn' ? C.warn : C.err; }
+
+  // ---------- nav ----------
+  get rangeLabel() { return ({ '15m': 'Last 15 minutes', '1h': 'Last 1 hour', '6h': 'Last 6 hours', '24h': 'Last 24 hours', '7d': 'Last 7 days', custom: 'Custom range' })[this.state.range]; }
+  get currentApp() { return this.db.apps.find(a => a.id === this.state.app) || this.db.apps[0]; }
+
+  fmtNum(n) { if (n >= 1e6) return (n / 1e6).toFixed(2) + 'M'; if (n >= 1e3) return (n / 1e3).toFixed(1) + 'k'; return '' + n; }
+
+  go(screen) { this.setState({ screen, exId: null, appMenu: false }); }
+  openRequest(id) { this.setState({ reqId: id }); }
+  openException(id) { this.setState({ screen: 'exceptions', exId: id, reqId: null, appMenu: false }); }
+
+  gotoTrace(q) {
+    q = (q || '').trim().toLowerCase();
+    if (!q) return;
+    const ev = this.db.http.find(h => h.traceId.toLowerCase().includes(q));
+    if (ev) this.setState({ screen: 'requests', reqId: ev.id, appMenu: false });
+  }
+
+  renderVals() {
+    const db = this.db, C = this.C, s = this.state;
+    const navDef = [
+      { key: 'overview', label: 'Overview', icon: 'M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z' },
+      { key: 'requests', label: 'HTTP requests', icon: 'M3 6h18M3 12h18M3 18h12' },
+      { key: 'endpoints', label: 'Endpoints', icon: 'M5 5v6a4 4 0 0 0 4 4h7M13 11l4 4-4 4' },
+      { key: 'exceptions', label: 'Exceptions', icon: 'M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01', badge: '4.2k' },
+      { key: 'metrics', label: 'Runtime metrics', icon: 'M3 12h4l3 8 4-16 3 8h4' },
+      { key: 'health', label: 'Health', icon: 'M3 12h4l2-4 3 8 2-5 1 1h6' },
+    ];
+    const navManageDef = [
+      { key: 'apps', label: 'Apps & API keys', icon: 'M15 7a4 4 0 1 0 .001 8.001A4 4 0 0 0 15 7zM11 11l-8 8v2h2l1-1h2v-2h2' },
+      { key: 'settings', label: 'Settings', icon: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4.5 12l-1.6 1.2 1.5 2.6 1.9-.6a6 6 0 0 0 1.4.8l.3 2h3l.3-2a6 6 0 0 0 1.4-.8l1.9.6 1.5-2.6L19.5 12l1.6-1.2-1.5-2.6-1.9.6a6 6 0 0 0-1.4-.8l-.3-2h-3l-.3 2a6 6 0 0 0-1.4.8l-1.9-.6L2.9 10.8 4.5 12z' },
+    ];
+    const mkNav = (def) => def.map(n => {
+      const active = s.screen === n.key;
+      return { ...n, go: () => this.go(n.key), bg: active ? 'var(--accent-soft)' : 'transparent', color: active ? 'var(--accent-2)' : 'var(--text-2)', weight: active ? 600 : 500, barOpacity: active ? 1 : 0 };
+    });
+
+    const app = this.currentApp;
+    const appMeta = this.healthMeta(app.status);
+
+    const ranges = ['15m', '1h', '6h', '24h', '7d'].map(r => ({ label: r, pick: () => this.setState({ range: r }), bg: s.range === r ? 'var(--surface)' : 'transparent', color: s.range === r ? 'var(--text)' : 'var(--text-3)', weight: s.range === r ? 600 : 500 }));
+
+    // charts
+    const L = db.labels;
+    const j = (o) => JSON.stringify(o);
+    const spark = (y) => j({ y });
+    const rpsJson = j({ x: L, y: db.rps });
+    const errJson = j({ x: L, y: db.errRate, min0: true });
+    const latencyJson = j({ x: L, series: [{ name: 'p50', color: C.info, y: db.p50 }, { name: 'p95', color: C.warn, y: db.p95 }, { name: 'p99', color: C.err, y: db.p99 }] });
+    const cpuMemJson = j({ x: L, series: [{ name: 'CPU%', color: C.accent, y: db.cpu }, { name: 'WS MB', color: C.info, y: db.ws }] });
+
+    // KPIs
+    const totalReq = db.reqVol.reduce((a, b) => a + b, 0);
+    const avgErr = (db.errRate.reduce((a, b) => a + b, 0) / db.errRate.length);
+    const kpis = [
+      { label: 'Requests', value: this.fmtNum(totalReq), unit: '', delta: '+4.1%', deltaColor: C.ok, color: C.accent, spark: spark(db.reqVol) },
+      { label: 'RPS now', value: '' + db.rpsNow, unit: 'req/s', delta: '+12', deltaColor: C.ok, color: C.info, spark: spark(db.rps) },
+      { label: 'Error rate', value: avgErr.toFixed(2), unit: '%', delta: '+0.9%', deltaColor: C.err, color: C.err, spark: spark(db.errRate) },
+      { label: 'p95 latency', value: '' + db.p95[db.p95.length - 1], unit: 'ms', delta: '-8%', deltaColor: C.ok, color: C.warn, spark: spark(db.p95) },
+    ];
+
+    // recent exceptions
+    const recentExceptions = db.exceptions.slice(0, 4).map(e => ({ type: e.type.split('.').pop(), message: e.message, count: this.fmtNum(e.count), lastSeen: e.lastSeen, levelColor: this.levelColor(e.level), open: () => this.openException(e.id) }));
+
+    // ---- requests ----
+    let reqs = db.http.slice();
+    if (s.reqMethod !== 'all') reqs = reqs.filter(r => r.method === s.reqMethod);
+    if (s.reqStatus !== 'all') reqs = reqs.filter(r => Math.floor(r.status / 100) === +s.reqStatus);
+    if (s.reqSearch.trim()) { const q = s.reqSearch.trim().toLowerCase(); reqs = reqs.filter(r => r.path.toLowerCase().includes(q)); }
+    reqs.sort((a, b) => { let r = 0; if (s.reqSortCol === 'dur') r = a.dur - b.dur; else r = a.time < b.time ? -1 : a.time > b.time ? 1 : 0; return s.reqSortDir === 'asc' ? r : -r; });
+    const requests = reqs.map(r => ({
+      time: r.time, method: r.method, path: r.path, status: r.status, dur: r.dur + ' ms', traceId: r.traceId,
+      methodColor: this.methodColor(r.method), statusColor: this.statusColor(r.status), durColor: this.durColor(r.dur),
+      hasEx: !!r.exId, rowBg: s.reqId === r.id ? 'var(--surface-2)' : 'transparent', open: () => this.openRequest(r.id),
+    }));
+    const methodFilters = ['all', 'GET', 'POST', 'PUT', 'DELETE'].map(m => ({ label: m === 'all' ? 'All' : m, pick: () => this.setState({ reqMethod: m }), bg: s.reqMethod === m ? 'var(--surface)' : 'transparent', color: s.reqMethod === m ? this.methodColor(m === 'all' ? '' : m) : 'var(--text-3)' }));
+    const statusFilters = [['all', 'All'], ['2', '2xx'], ['3', '3xx'], ['4', '4xx'], ['5', '5xx']].map(([v, lbl]) => ({ label: lbl, pick: () => this.setState({ reqStatus: v }), bg: s.reqStatus === v ? 'var(--surface)' : 'transparent', color: s.reqStatus === v ? (v === 'all' ? 'var(--text)' : this.statusColor(+v * 100)) : 'var(--text-3)' }));
+
+    // ---- request drawer ----
+    const ev = db.http.find(h => h.id === s.reqId);
+    let dr = {};
+    if (ev) {
+      const exType = ev.exId ? (db.exceptions.find(e => e.id === ev.exId) || {}).type : '';
+      const reqText = this.fmtBody(ev.reqBody), resText = this.fmtBody(ev.resBody);
+      const tcm = this.copyMeta('trace'), rqc = this.copyMeta('reqBody'), rsc = this.copyMeta('resBody');
+      dr = {
+        method: ev.method, path: ev.path, status: ev.status, dur: ev.dur + ' ms', time: ev.time, traceId: ev.traceId,
+        methodColor: this.methodColor(ev.method), methodSoft: 'var(--surface-3)', statusColor: this.statusColor(ev.status), durColor: this.durColor(ev.dur),
+        reqSize: ev.reqSize ? (ev.reqSize + ' B') : '—', resSize: ev.resSize ? (ev.resSize >= 1024 ? (ev.resSize / 1024).toFixed(1) + ' KB' : ev.resSize + ' B') : '—',
+        headers: (ev.headers || []).map(h => ({ name: h.name, value: h.value, masked: h.masked, valColor: h.masked ? 'var(--warn)' : 'var(--text)' })),
+        hasReqBody: !!ev.reqBody, reqBody: reqText, reqMasked: !!ev.reqMasked, reqBodyType: typeof ev.reqBody === 'object' ? 'object' : 'string',
+        hasResBody: !!ev.resBody, resBody: resText, resTruncated: !!ev.resTruncated, resBodyType: typeof ev.resBody === 'object' ? 'object' : 'string',
+        hasEx: !!ev.exId, exType: exType, viewException: () => this.openException(ev.exId),
+        copyTrace: () => this.copyText(ev.traceId, 'trace'), traceCopyLabel: tcm.label, traceCopyIcon: tcm.icon, traceCopiedColor: tcm.color,
+        copyReq: () => this.copyText(reqText || '', 'reqBody'), reqCopyLabel: rqc.label, reqCopyIcon: rqc.icon, reqCopiedColor: rqc.color,
+        copyRes: () => this.copyText(resText || '', 'resBody'), resCopyLabel: rsc.label, resCopyIcon: rsc.icon, resCopiedColor: rsc.color,
+      };
+    }
+
+    // ---- exceptions ----
+    const exceptions = db.exceptions.map(e => ({
+      type: e.type, message: e.message, count: this.fmtNum(e.count), firstSeen: e.firstSeen, lastSeen: e.lastSeen,
+      levelColor: this.levelColor(e.level), sparkColor: this.levelColor(e.level), spark: spark(e.spark),
+      endpointsLabel: e.endpoints.join('  ·  '), open: () => this.openException(e.id),
+    }));
+    const exObj = db.exceptions.find(e => e.id === s.exId);
+    let exD = {};
+    if (exObj) {
+      exD = {
+        type: exObj.type, message: exObj.message, count: this.fmtNum(exObj.count), firstSeen: exObj.firstSeen, lastSeen: exObj.lastSeen,
+        levelColor: this.levelColor(exObj.level), spark: spark(exObj.spark), endpoints: exObj.endpoints, frameCount: exObj.stack.length,
+        stack: exObj.stack.map(f => { const appFrame = f.includes('/src/'); return { text: f, bg: appFrame ? 'var(--accent-soft)' : 'transparent', bar: appFrame ? 'var(--accent)' : 'transparent', color: appFrame ? 'var(--text)' : 'var(--text-3)' }; }),
+        hasInner: exObj.inner.length > 0, inner: exObj.inner,
+        viewRequest: () => this.gotoTrace(exObj.sampleTrace),
+      };
+    }
+
+    // ---- endpoints ----
+    let eps = db.endpoints.slice();
+    eps.sort((a, b) => { const r = a[s.endpointSort] - b[s.endpointSort]; return s.endpointDir === 'asc' ? r : -r; });
+    const maxCount = Math.max(...db.endpoints.map(e => e.count));
+    const endpoints = eps.map(e => ({
+      method: e.method, path: e.path, count: this.fmtNum(e.count),
+      errPct: e.errPct.toFixed(1) + '%', errColor: e.errPct >= 2 ? C.err : e.errPct >= 1 ? C.warn : 'var(--text-2)',
+      p50: e.p50 + 'ms', p95: e.p95 + 'ms', p99: e.p99 + 'ms',
+      p95Color: e.p95 >= 500 ? C.warn : 'var(--text-2)', p99Color: e.p99 >= 1000 ? C.err : 'var(--text-2)',
+      methodColor: this.methodColor(e.method),
+      bar: JSON.stringify({ rows: [{ value: e.count, color: e.errPct >= 2 ? C.err : C.accent }], }),
+      open: () => this.openEndpoint(e.method, e.path),
+    }));
+    const epCols = ['count', 'errPct', 'p50', 'p95', 'p99'];
+    const sortEp = {}, epArrow = {};
+    epCols.forEach(col => {
+      sortEp[col] = () => this.setState({ endpointSort: col, endpointDir: s.endpointSort === col && s.endpointDir === 'desc' ? 'asc' : 'desc' });
+      epArrow[col] = s.endpointSort === col ? (s.endpointDir === 'desc' ? '↓' : '↑') : '';
+    });
+
+    // ---- runtime metrics ----
+    const metricKpis = [
+      { label: 'CPU', value: '' + db.cpu[db.cpu.length - 1], unit: '%' },
+      { label: 'Working set', value: '' + db.ws[db.ws.length - 1], unit: 'MB' },
+      { label: 'Managed heap', value: '' + db.heap[db.heap.length - 1], unit: 'MB' },
+      { label: 'GC pause', value: '2.4', unit: 'ms p99' },
+    ];
+    const cpuJson = j({ x: L, y: db.cpu, min0: true });
+    const memJson = j({ x: L, series: [{ name: 'WS', color: C.info, y: db.ws }, { name: 'Heap', color: C.accent, y: db.heap }] });
+    const gcJson = j({ x: L, series: [{ name: 'Gen0', color: C.info, y: db.gen0 }, { name: 'Gen1', color: C.warn, y: db.gen1 }, { name: 'Gen2', color: C.err, y: db.gen2 }] });
+    const threadJson = j({ x: L, series: [{ name: 'Worker', color: C.accent, y: db.twWorker }, { name: 'IOCP', color: C.info, y: db.twIo }] });
+
+    // ---- health ----
+    const hMeta = this.healthMeta(db.health.overall);
+    const healthChecks = db.health.entries.map(c => { const m = this.healthMeta(c.status); return { name: c.name, cat: c.cat, status: c.status, color: m.color, icon: m.icon, duration: c.duration + ' ms', desc: c.desc, hasErr: !!c.exceptionMessage, exceptionMessage: c.exceptionMessage || '' }; });
+    const histColor = (st) => st === 'Healthy' ? C.ok : st === 'Degraded' ? C.warn : C.err;
+    const health = { overall: db.health.overall, updated: db.health.updated, color: hMeta.color, soft: hMeta.soft, icon: hMeta.icon, history: db.health.history.map((st, i) => ({ color: histColor(st), title: st })) };
+
+    // ---- apps ----
+    const allApps = [...db.apps, ...s.extraApps];
+    const appCards = allApps.map(a => { const m = this.healthMeta(a.status); const revealed = s.revealApp === a.id; return {
+      name: a.name, env: a.env, status: a.status, dot: m.color, soft: m.soft, instances: a.instances, rps: a.rps,
+      errRate: a.errRate.toFixed(1), errColor: a.errRate >= 2 ? C.err : a.errRate >= 1 ? C.warn : 'var(--text-2)',
+      key: revealed ? a.keyFull : a.key, revealLabel: revealed ? 'Hide' : 'Reveal', toggleReveal: () => this.setState({ revealApp: revealed ? null : a.id }),
+      created: a.created, lastSeen: a.lastSeen,
+    }; });
+
+    // ---- settings ----
+    const retentionRows = [
+      { label: 'HTTP request traces', desc: 'Full request/response captures', value: '7 days' },
+      { label: 'Exceptions', desc: 'Grouped issues & occurrences', value: '30 days' },
+      { label: 'Metrics (rolled up)', desc: '1-minute resolution time series', value: '90 days' },
+      { label: 'Health check history', desc: 'Status transitions', value: '14 days' },
+    ];
+    const tdef = [
+      { key: 'captureBodies', label: 'Capture request & response bodies', desc: 'Store JSON payloads (subject to masking & 4 KB truncation)' },
+      { key: 'maskPii', label: 'Mask sensitive fields', desc: 'Apply masked-field patterns before storage' },
+      { key: 'captureHeaders', label: 'Capture headers', desc: 'Store request & response headers' },
+      { key: 'sampleHealthz', label: 'Record /healthz probes', desc: 'Off by default to reduce noise' },
+      { key: 'slowOnly', label: 'Only store slow requests (> 500 ms)', desc: 'Tail-based sampling for high-volume apps' },
+    ];
+    const toggleRows = tdef.map(t => { const on = s.toggles[t.key]; return { label: t.label, desc: t.desc, bg: on ? 'var(--accent)' : 'var(--border-2)', knobLeft: on ? '21px' : '3px', toggle: () => this.setState({ toggles: { ...s.toggles, [t.key]: !on } }) }; });
+    const maskPatterns = ['authorization', 'cookie', 'password', 'card.number', 'card.cvc', 'token', 'ssn'];
+    const teamRows = db.users.map(u => ({ name: u.name, email: u.email, last: u.last, init: u.init, role: u.role, roleBg: u.role === 'Admin' ? 'var(--accent-soft)' : 'var(--surface-3)', roleColor: u.role === 'Admin' ? 'var(--accent-2)' : 'var(--text-2)' }));
+
+    const refresh = s.autoRefresh
+      ? { label: 'Live', bg: 'var(--ok-soft)', border: 'var(--ok)', color: this.C.ok, anim: 'mq-pulse 1.6s infinite' }
+      : { label: 'Paused', bg: 'var(--surface-2)', border: 'var(--border-2)', color: 'var(--text-3)', anim: 'none' };
+
+    return {
+      theme: s.theme, themeIcon: s.theme === 'dark' ? 'M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z' : 'M12 4V2M12 22v-2M4 12H2M22 12h-2M6 6 4.5 4.5M19.5 19.5 18 18M18 6l1.5-1.5M4.5 19.5 6 18M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
+      toggleTheme: () => this.setState({ theme: s.theme === 'dark' ? 'light' : 'dark' }),
+      screenLabel: ({ overview: 'Overview', requests: 'HTTP requests', endpoints: 'Endpoints', exceptions: 'Exceptions', metrics: 'Runtime metrics', health: 'Health', apps: 'Apps & keys', settings: 'Settings' })[s.screen],
+      navMain: mkNav(navDef), navManage: mkNav(navManageDef),
+      isOverview: s.screen === 'overview', isRequests: s.screen === 'requests', isExceptions: s.screen === 'exceptions',
+      isEndpoints: s.screen === 'endpoints', isMetrics: s.screen === 'metrics', isHealth: s.screen === 'health', isApps: s.screen === 'apps', isSettings: s.screen === 'settings',
+      // topbar
+      app: { name: app.name, env: app.env, dot: appMeta.color, dotSoft: appMeta.soft, instances: app.instances, lastSeen: app.lastSeen },
+      appMenu: s.appMenu, toggleAppMenu: () => this.setState({ appMenu: !s.appMenu }), appCount: db.apps.length + s.extraApps.length,
+      apps: [...db.apps, ...s.extraApps].map(a => ({ name: a.name, key: a.keyFull.slice(0, 16) + '…', lastSeen: a.lastSeen, rps: a.rps, dot: this.healthMeta(a.status).color, rowBg: a.id === s.app ? 'var(--surface-2)' : 'transparent', pick: () => this.setState({ app: a.id, appMenu: false }) })),
+      ranges, rangeLabel: this.rangeLabel,
+      refresh, toggleRefresh: () => this.setState({ autoRefresh: !s.autoRefresh }),
+      traceQ: s.traceQ, onTraceInput: (e) => this.setState({ traceQ: e.target.value }), onTraceKey: (e) => { if (e.key === 'Enter') this.gotoTrace(s.traceQ); },
+      // overview
+      accentHex: C.accent, errHex: C.err,
+      healthTile: this.healthMeta(app.status),
+      kpis, rpsJson, errJson, latencyJson, cpuMemJson, peakRps: Math.max(...db.rps),
+      recentExceptions, goExceptions: () => this.go('exceptions'),
+      // requests
+      reqCount: requests.length, requests, hasRequests: requests.length > 0, noRequests: requests.length === 0,
+      hasActiveFilter: !!(s.reqSearch.trim() || s.reqMethod !== 'all' || s.reqStatus !== 'all'),
+      activeFilterLabel: [s.reqMethod !== 'all' ? s.reqMethod : '', s.reqSearch.trim() ? s.reqSearch.trim() : '', s.reqStatus !== 'all' ? s.reqStatus + 'xx' : ''].filter(Boolean).join(' '),
+      reqSearch: s.reqSearch, onReqSearch: (e) => this.setState({ reqSearch: e.target.value }),
+      methodFilters, statusFilters,
+      sortTime: () => this.setState({ reqSortCol: 'time', reqSortDir: s.reqSortCol === 'time' && s.reqSortDir === 'desc' ? 'asc' : 'desc' }),
+      sortDur: () => this.setState({ reqSortCol: 'dur', reqSortDir: s.reqSortCol === 'dur' && s.reqSortDir === 'desc' ? 'asc' : 'desc' }),
+      sortTimeArrow: s.reqSortCol === 'time' ? (s.reqSortDir === 'desc' ? '↓' : '↑') : '',
+      sortDurArrow: s.reqSortCol === 'dur' ? (s.reqSortDir === 'desc' ? '↓' : '↑') : '',
+      clearReqFilters: () => this.setState({ reqMethod: 'all', reqStatus: 'all', reqSearch: '' }),
+      // drawer
+      drawerOpen: !!ev, dr, closeDrawer: () => this.setState({ reqId: null }),
+      // exceptions
+      exceptions, exList: !s.exId, exDetail: !!s.exId, exD, backToExceptions: () => this.setState({ exId: null }),
+      // endpoints
+      endpoints, sortEp, epArrow,
+      // metrics
+      metricKpis, cpuJson, memJson, gcJson, threadJson,
+      // health
+      health, healthChecks,
+      // apps
+      appCards, openRegister: () => this.openRegister(), closeRegister: () => this.closeRegister(),
+      registerOpen: s.registerOpen, regName: s.regName, onRegName: (e) => this.setState({ regName: e.target.value }),
+      regEnvs: ['prod', 'staging', 'dev'].map(v => ({ label: v, pick: () => this.setState({ regEnv: v }), bg: s.regEnv === v ? 'var(--accent-soft)' : 'var(--surface-2)', border: s.regEnv === v ? 'var(--accent)' : 'var(--border-2)', color: s.regEnv === v ? 'var(--accent-2)' : 'var(--text-3)' })),
+      regKey: this.regKeyPreview,
+      copyRegKey: () => this.copyText(this.regKeyPreview, 'regKey'),
+      regKeyCopyLabel: this.copyMeta('regKey').label, regKeyCopyIcon: this.copyMeta('regKey').icon, regKeyCopiedColor: this.copyMeta('regKey').color,
+      submitRegister: () => this.submitRegister(),
+      regSubmitBg: s.regName.trim() ? 'var(--accent)' : 'var(--border-2)', regSubmitCursor: s.regName.trim() ? 'pointer' : 'not-allowed', regSubmitOpacity: s.regName.trim() ? 1 : 0.6,
+      // settings
+      retentionRows, toggleRows, maskPatterns, teamRows,
+    };
+  }
+}
+</script>
+</body>
+</html>

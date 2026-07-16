@@ -1,0 +1,34 @@
+namespace Metriquee.Shared.Alerting;
+
+/// <summary>
+///     The condition types an alert rule can watch. Event-driven conditions are detected inline as the
+///     worker processes telemetry (cheap — it sees every event); threshold conditions are evaluated by a
+///     scheduled query over a window (and so carry a <c>Threshold</c> + <c>WindowSeconds</c>). The actual
+///     evaluation/delivery is M5; M4 only persists and validates the rule shape.
+/// </summary>
+public static class AlertConditions
+{
+    // Event-driven (no threshold/window).
+    public const string NewExceptionIssue = "new-exception-issue";
+    public const string ExceptionRegression = "exception-regression";
+    public const string HealthDegraded = "health-degraded";
+
+    // Window / threshold-based.
+    public const string ErrorRate = "error-rate";   // 5xx % over the window
+    public const string LatencyP95 = "latency-p95"; // p95 latency (ms) over the window
+    public const string NoData = "no-data";         // no events for N seconds (heartbeat)
+    public const string Cpu = "cpu";                // process CPU % over the window
+    public const string Memory = "memory";          // working-set bytes over the window
+
+    public static bool IsValid(string? type) => type is
+        NewExceptionIssue or ExceptionRegression or HealthDegraded or
+        ErrorRate or LatencyP95 or NoData or Cpu or Memory;
+
+    /// <summary>True for conditions evaluated over a time window (so they carry <c>WindowSeconds</c>).</summary>
+    public static bool IsThreshold(string? type) => type is
+        ErrorRate or LatencyP95 or NoData or Cpu or Memory;
+
+    /// <summary>True for conditions that compare an observed value to a numeric <c>Threshold</c>.</summary>
+    public static bool NeedsThreshold(string? type) => type is
+        ErrorRate or LatencyP95 or Cpu or Memory;
+}

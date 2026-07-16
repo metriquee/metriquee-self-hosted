@@ -1,0 +1,24 @@
+# Root ignores for the SelfHosted monorepo.
+# Component-specific ignores live in front/.gitignore and infrastructure/.gitignore.
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editors / IDEs
+.idea/
+.vs/
+.vscode/
+*.swp
+*~
+
+# Local environment / secrets
+.env
+
+# Node (dashboard)
+node_modules/
+dist/
+
+# .NET build output
+[Bb]in/
+[Oo]bj/

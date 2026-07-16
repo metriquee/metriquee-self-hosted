@@ -1,0 +1,293 @@
+# Metriquee Query API — Design Doc
+
+> Status: **implemented** in `Metriquee.QueryApi` (see its `README.md`). This doc is the rationale
+> + contract; it was confirmed before coding.
+> Scope: the operator-facing **query API** for the self-hosted dashboard, built on the
+> storage already running in this repo (**MongoDB + MinIO + Elasticsearch**). The ingestion
+> side (`POST /api/logs` → RabbitMQ → Worker → Mongo/MinIO/ES) already exists and is **not
+> rebuilt** here — it is only documented for context and touched in two minimal, justified
+> spots (see §4).
+
+---
+
+## 1. Decisions & deviations from the source prompt
+
+The prompt (`04-claude-code-selfhost-collector-apis.md`) recommends a *fresh* PostgreSQL/Timescale
+collector. This repo already ships a working Mongo/MinIO/ES pipeline, so per the chosen approach we
+**reuse that storage** and add the query layer on top. Concrete deviations, with reasons:
+
+| Prompt recommendation | What we do | Why |
+|---|---|---|
+| PostgreSQL/TimescaleDB | Reuse MongoDB (events) + MinIO (bodies) + Elasticsearch (search) | Ingestion already persists here; rewriting the data layer is out of scope. |
+| Continuous aggregates / rollup tables | **On-demand aggregation** via Mongo aggregation pipeline (`$percentile`, `$dateTrunc`); rollup collection documented as the scale path | Self-host volumes are modest; avoids a second write path. Rollups are a clean later add. |
+| Store API-key **hashes only** | `appId` exposed in URLs is a non-secret SHA-256 hash of the key; the raw key lives in the shared Mongo `app_registry` (created from the dashboard, same registry the collector trusts) and, as today, inside event documents | Events already store the raw `ApiKey`. The hash keeps the secret out of dashboard URLs without a schema migration. *(Update: keys were originally read from config; they now live only in the `app_registry`.)* |
+| EF Core / Dapper | MongoDB.Driver + Minio + Elastic clients (already referenced by the worker) | Same drivers, same team skills. |
+
+**Assumptions**
+- The agent sends UTC (`...Z`) timestamps (per the contract examples).
+- Operators authenticate separately from ingestion (admin bearer token), as the prompt requires.
+- `appId` is derived from the API key; an app must be present in the QueryApi's config registry to
+  be queryable (so the hash can be resolved back to a key for scoping). Apps that report but aren't
+  registered are listed as "unregistered" in `GET /api/apps` but not drillable.
+
+---
+
+## 2. Project shape
+
+New project **`Metriquee.QueryApi`** (ASP.NET Core Minimal API, .NET 9), added to `Metriquee.sln`:
+
+```
+Metriquee.QueryApi/
+  Program.cs                      // DI, auth, OpenAPI, health, endpoint mapping
+  Auth/OperatorAuthFilter.cs      // Bearer session-token, validated via OperatorSessionStore
+  Apps/AppRegistry.cs             // appId <-> apiKey/name map from config
+  Infrastructure/
+    MongoModule.cs                // client + DateTimeOffset serializer alignment (§4)
+    MongoIndexInitializer.cs      // idempotent index creation (IHostedService)
+    MinioModule.cs / ElasticModule.cs
+  Endpoints/                      // one file per resource group (apps, http, exceptions, ...)
+  Models/                         // response DTOs + cursor + paging envelope
+  Reads/                          // Mongo aggregation/query services per resource
+  appsettings.json
+  Dockerfile
+```
+
+Compose: the existing `query-api` stub is now active, built from `Metriquee.QueryApi/Dockerfile`,
+exposed on `5001:8080`, depending on `mongo` + `minio-init`. It is reached **directly on `:5001`**
+(not via nginx) to avoid the `/api/*` path collision with the collector — nginx keeps proxying only
+the ingest collector on `/`. (Routing both behind one nginx vhost remains a future option.)
+
+---
+
+## 3. AuthN/Z, tenancy, paging (cross-cutting)
+
+- **Operator auth** — `Authorization: Bearer <session-token>`. Operators register / sign in with email
+  + password (`POST /api/auth/register` | `/api/auth/login`), which issues a session token (accounts +
+  hashed sessions live in Mongo). Missing/invalid → `401`. This is **separate** from the ingest
+  `X-Api-Key`; ingest keys cannot read the query API. `/api/auth/*`, `GET /healthz`,`/readyz` and
+  OpenAPI are unauthenticated.
+- **Tenancy / `appId`** — `appId = hex(SHA256(apiKey))[..16]`. `AppRegistry` maps `appId → { apiKey,
+  name }` entirely from the shared Mongo `app_registry`, where apps are created at runtime via
+  `POST /api/apps` (see the Apps table in §6). There is no static app/key config. Every `{appId}`
+  route resolves to the raw key for Mongo/ES filters; unknown `appId` → `404`.
+- **Time range** — `from`/`to` are ISO-8601 UTC. Defaults: `to = now`, `from = to − 1h`. `to < from`
+  or range > a configurable max (default 31d) → `400`.
+- **Pagination** — opaque cursor: base64url of `{ ts, id }` of the last row; sort is
+  `(timestamp desc, _id desc)`. Response envelope: `{ items: [...], nextCursor: string|null }`.
+  `limit` query param (default 50, max 200).
+- **Errors** — RFC7807 `application/problem+json`: `400` (bad params/body), `401` (auth),
+  `404` (unknown app/event/group), `503` (storage unavailable — retryable).
+
+---
+
+## 4. Two minimal touches to existing code (required for queryability)
+
+These are the **only** changes outside the new project. Both are justified by "the data must be
+queryable," not feature changes:
+
+1. **`DateTimeOffset` serializer alignment.** The Mongo C# driver does **not** serialize
+   `DateTimeOffset` as a native BSON date by default, so time-range filters and `$dateTrunc`
+   bucketing don't work against the stored `Timestamp`. Register
+   `new DateTimeOffsetSerializer(BsonType.DateTime)` **globally** (stores the UTC instant). Because
+   read and write serializers must agree, this registration is added in a small shared helper called
+   from **both** the Worker (`Program.cs`) and the QueryApi. Effect on existing data: applies to
+   newly written documents; a fresh `docker compose up` (clean volume) is consistent. *(If preserving
+   already-written data matters, the alternative is reading the legacy array form — documented but not
+   chosen.)*
+2. **Indexes.** The worker creates none today. `MongoIndexInitializer` (in QueryApi, idempotent
+   `CreateMany`) adds the indexes in §5. Safe to run repeatedly; no data change.
+
+> No change to ingestion logic, the RabbitMQ contract, the wire payload, or the documents' shape.
+
+---
+
+## 5. Storage model (as reused) + indexes
+
+Database `logging` (from worker config). Collections written by the worker:
+
+| Collection | Key fields used by queries |
+|---|---|
+| `http_events` | `ApiKey, Timestamp, Path, Method, StatusCode, DurationMs, TraceId, Headers, RequestBodyKey, ResponseBodyKey` |
+| `exception_events` | `ApiKey, Timestamp, Type, Message, StackTrace, InnerException, TraceId, Path, Method` |
+| `metrics_events` | `ApiKey, Timestamp, CpuProcessPercent, WorkingSetBytes, ManagedHeapBytes, Gen0/1/2Collections, ThreadPool*, RequestsPerSecond` |
+| `health_events` | `ApiKey, Timestamp, Category, Status, Entries{status,description,exceptionMessage,data,duration}` |
+
+Bodies live in MinIO bucket `log-bodies` at `RequestBodyKey`/`ResponseBodyKey`. ES index
+`log-events` holds the flattened `LogSearchDocument` for full-text/grouping.
+
+**Indexes created by the initializer**
+
+```
+http_events:       { ApiKey:1, Timestamp:-1 }
+                   { ApiKey:1, TraceId:1 }
+                   { ApiKey:1, Path:1, Method:1, Timestamp:-1 }   // endpoints view
+exception_events:  { ApiKey:1, Timestamp:-1 }
+                   { ApiKey:1, TraceId:1 }
+                   { ApiKey:1, Type:1, Message:1 }                // grouping
+metrics_events:    { ApiKey:1, Timestamp:-1 }
+health_events:     { ApiKey:1, Timestamp:-1 }
+```
+
+**Aggregation strategy.** Overview / endpoints / metrics-series / exception-groups are computed
+on-demand with the Mongo aggregation pipeline: `$match` (ApiKey + time range) → `$group` with
+`$percentile(p50/p95/p99, method:"approximate")` for latency, `$sum`/conditional `$sum` for status
+classes, `$dateTrunc` for time bucketing. **Retention/rollups** are documented as the scale path: a
+scheduled job writing `http_rollups_1m` (count, errors, latency percentiles per `appId,path,method,
+minute`) + per-type TTL indexes on `Timestamp`. Not implemented in this pass unless requested.
+
+---
+
+## 6. Endpoint table
+
+All routes are **operator-authenticated** unless noted. `{appId}` resolves via `AppRegistry`.
+Common query params: `from`, `to` (UTC), `limit`, `cursor`. All responses are JSON, camelCase.
+
+### Ingestion (already implemented — documented for completeness, unchanged)
+| Method | Path | Auth | Success | Errors |
+|---|---|---|---|---|
+| POST | `/api/logs` | `X-Api-Key` | `202 Accepted` (publishes batch) | `401` invalid key, `400` unparseable body |
+
+> Note: the prompt asks ingestion to return a `{accepted,rejected}` summary and skip malformed
+> *individual* events. Today the collector validates the envelope and enqueues the whole batch
+> (per-event leniency happens in the worker). Aligning the response to `{accepted,rejected}` is
+> listed as an **optional ingestion enhancement** in §8, not part of the query-API build.
+
+### Apps
+| Method | Path | Query | Success `200` | Errors |
+|---|---|---|---|---|
+| GET | `/api/apps` | — | `[{ appId, name, registered, lastSeenAt, currentHealth }]` | `401` |
+| POST | `/api/apps` | `{ name, env? }` | `201 { appId, name, env, apiKey }` (key returned once; persisted to `app_registry`, valid for ingestion immediately) | `400`, `401` |
+
+`currentHealth` = status of the latest `health_events` doc for the app; `lastSeenAt` = max
+`Timestamp` seen across collections (cheap via the `(ApiKey,Timestamp)` index).
+
+### Overview
+| Method | Path | Query | Success `200` |
+|---|---|---|---|
+| GET | `/api/apps/{appId}/overview` | `from,to` | see below |
+
+```jsonc
+{
+  "appId": "…", "from": "…", "to": "…",
+  "http": { "count": 1234, "rps": 0.34,
+            "errorRate5xx": 0.012, "errorRate4xx": 0.05,
+            "latencyMs": { "p50": 12, "p95": 88, "p99": 210 },
+            "statusClasses": { "2xx": 1100, "3xx": 20, "4xx": 90, "5xx": 24 } },
+  "health": { "status": "Healthy", "asOf": "…" },
+  "resources": { "cpuPercentAvg": 3.1, "cpuPercentMax": 41.0,
+                 "workingSetBytesAvg": 1.0e8, "workingSetBytesMax": 1.4e8 }
+}
+```
+Errors: `400` bad range, `401`, `404` unknown app, `503` storage.
+
+### HTTP requests
+| Method | Path | Query | Success `200` |
+|---|---|---|---|
+| GET | `/api/apps/{appId}/http` | `from,to,path,method,status,minDuration,limit,cursor` | `{ items:[HttpListItem], nextCursor }` |
+| GET | `/api/apps/{appId}/http/{eventId}` | — | `HttpDetail` (incl. headers + request/response bodies fetched from MinIO) |
+| GET | `/api/apps/{appId}/endpoints` | `from,to` | `[{ path, method, count, statusClasses, errorRatePct, latencyMs{p50,p95,p99}, throughputRps }]` |
+
+- `HttpListItem`: `{ id, timestamp, path, method, statusCode, durationMs, traceId }`.
+- `HttpDetail`: list item + `headers`, `requestSizeBytes`, `responseSizeBytes`, `requestBody`,
+  `responseBody` (bodies `null` if no MinIO key; `503` surfaced as `bodyUnavailable:true` if MinIO
+  read fails so the row still renders).
+- `status` filter accepts an exact code (`503`) or a class (`5xx`). `eventId` is the Mongo `_id`.
+- Errors: `400`, `401`, `404` (unknown app or eventId), `503`.
+
+### Exceptions (Sentry-style groups)
+| Method | Path | Query | Success `200` |
+|---|---|---|---|
+| GET | `/api/apps/{appId}/exceptions` | `from,to,type,path,limit,cursor` | `{ items:[ExceptionGroup], nextCursor }` |
+| GET | `/api/apps/{appId}/exceptions/{groupId}` | `from,to,limit,cursor` | `{ group, occurrences:[…], nextCursor }` |
+
+- `groupId = base64url("{type}\n{message}")` (reversible → query by `Type`+`Message`).
+- `ExceptionGroup`: `{ groupId, type, message, count, firstSeen, lastSeen, affectedEndpoints:[{path,method}] }`.
+- Group detail `occurrences`: recent `exception_events` with full `stackTrace` + recursive
+  `innerException` chain + `traceId`.
+- Errors: `400`, `401`, `404` (unknown app; malformed `groupId`), `503`.
+
+### Trace correlation
+| Method | Path | Success `200` |
+|---|---|---|
+| GET | `/api/apps/{appId}/traces/{traceId}` | `{ traceId, httpEvents:[HttpListItem], exceptions:[ExceptionOccurrence] }` |
+
+Joins `http_events` + `exception_events` on `TraceId`. `404` if neither has the trace.
+
+### Full-text search (Elasticsearch)
+| Method | Path | Query | Success `200` |
+|---|---|---|---|
+| GET | `/api/apps/{appId}/search` | `q,type,path,method,status,traceId,from,to,env,release,limit,cursor` | `{ items:[SearchHit], nextCursor }` |
+
+- Reads the worker-built `log-events` index, **hard-scoped** to the resolved app's `ApiKey` (term
+  filter applied server-side — an operator can never read another app's data).
+- `q` is full-text over `SearchText` (`match`, with `<em>` highlights); the rest are exact filters.
+  Exact-match terms and the sort tiebreaker target the `.keyword` sub-field, which exists under both
+  dynamic mapping and the worker's `log-events` index template — so search works with or without the
+  template (no reindex needed).
+- Sort: `Timestamp` desc, `Id.keyword` desc. Paging: ES `search_after` on `[Timestamp, Id]`, encoded
+  as an opaque base64url cursor to match the rest of the API.
+- `SearchHit`: `{ id, timestamp, eventType, traceId, path, method, statusCode, durationMs,
+  exceptionType?, exceptionMessage?, environment?, release?, host?, highlights[] }`.
+- Errors: `400` (bad `status`), `401`, `404` (unknown app), `503` (ES transport/cluster failure). A
+  not-yet-created index is treated as **no results**, not an error.
+
+### Metrics series
+| Method | Path | Query | Success `200` |
+|---|---|---|---|
+| GET | `/api/apps/{appId}/metrics` | `from,to,series,step` | `{ step, series: { cpu:[{t,v}], memory:[…], gc:[…], threadpool:[…], rps:[…] } }` |
+
+`series` = comma list from `cpu,memory,gc,threadpool,rps` (default all). `step` = bucket size
+(`1m`,`5m`,`1h`; default auto from range). `$dateTrunc` buckets; avg (cpu/mem/rps) / last (gc counters).
+Errors: `400` (bad series/step), `401`, `404`, `503`.
+
+### Health timeline
+| Method | Path | Query | Success `200` |
+|---|---|---|---|
+| GET | `/api/apps/{appId}/health` | `from,to,limit,cursor` | `{ current:{status,asOf,entries}, timeline:[{ timestamp, category, status }], nextCursor }` |
+
+`current` = latest `health_events` doc (per category merged) incl. its `entries`. Errors as above.
+
+### Collector self-health (unauthenticated)
+| Method | Path | Success |
+|---|---|---|
+| GET | `/healthz` | `200 {status:"ok"}` (liveness) |
+| GET | `/readyz` | `200` if Mongo reachable, else `503` (readiness) |
+
+### Admin (documented; minimal/stubbed)
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/api/admin/retention` | operator | Returns configured per-type TTL (read-only in this pass). |
+| GET | `/api/admin/apps` | operator | Lists registered apps + `appId` (no raw keys). App *creation* is `POST /api/apps`; key revocation/rotation stays in the control plane (out of scope). |
+
+---
+
+## 7. Tests (matching prompt deliverable #4)
+
+Integration tests (Testcontainers Mongo, or a Mongo fixture) + WebApplicationFactory:
+1. **Ingestion round-trip** — POST a real `BatchPayload` (camelCase) to the collector test host, run
+   the worker mapping, assert documents land in Mongo and the health `Data` (JsonElement) path
+   persists. *(Reuses/validates the existing pipeline.)*
+2. **Malformed event leniency** — a batch with one bad event still persists the good ones.
+3. **Operator auth** — query route without/with bad bearer token → `401`; valid → `200`.
+4. **Endpoints aggregation** — seed http_events, assert per-path count/error%/percentiles.
+5. **Trace correlation** — seed an http + exception sharing a `traceId`, assert the join.
+
+Unit tests: cursor encode/decode, `appId` resolution, `status`-class filter parsing, `step` parsing.
+
+---
+
+## 8. Out of scope / optional follow-ups (not built unless requested)
+- Rollup collections + TTL retention jobs (documented in §5; on-demand agg used now).
+- Ingestion `{accepted,rejected}` summary + per-event skip *at the collector* (worker already skips).
+- API-key **hashing at rest** / `appId`-on-events migration (kept consistent with existing #3/#7).
+- ES-backed full-text `search` endpoint (Mongo covers the required query shapes; ES optional).
+- Body encryption at rest in MinIO (documented posture; not implemented).
+
+---
+
+## 9. Build order (once confirmed)
+1. Scaffold `Metriquee.QueryApi` + sln/compose/nginx wiring.
+2. Mongo/MinIO/ES modules + serializer alignment + index initializer + operator auth + `AppRegistry`.
+3. `GET /api/apps`, `overview`, `http` list/detail, `endpoints`.
+4. `exceptions` groups/detail, `traces`, `metrics`, `health`, self-health.
+5. Tests + README + OpenAPI; `dotnet build` + `docker compose build` verification.

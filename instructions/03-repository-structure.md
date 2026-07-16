@@ -1,0 +1,54 @@
+# 03 — Repository structure
+
+This is a **monorepo**: the dashboard and the backend share one git repository (with the full history
+of both former repos preserved). The instrumentation agent stays in its own repository.
+
+```
+SelfHosted/
+├─ front/                     # React + TS + Vite dashboard (was metriquee-self-hosted)
+│  ├─ src/
+│  │  ├─ pages/               # Overview, Requests, Endpoints, Exceptions, Metrics, Health,
+│  │  │                       #   Search, Alerts, AlertHistory, Settings, Apps, Auth, Trace, …
+│  │  ├─ components/          # AppShell, Sidebar, TopBar, Chart, KpiTile, RequestDrawer, modals, ui
+│  │  ├─ lib/                 # api, auth, appContext, hooks, queryClient, series, time, types, format
+│  │  ├─ App.tsx · main.tsx · index.css
+│  ├─ Dockerfile · nginx.conf · index.html · vite.config.ts · package.json
+│  └─ README.md
+│
+├─ infrastructure/            # .NET 9 backend + compose stack (was metriquee-infrastructure)
+│  ├─ Metriquee.sln
+│  ├─ Metriquee.Shared/       # contracts, RabbitMQ publisher, shared app registry
+│  ├─ Metriquee.CollectorApi/ # thin/fast ingestion API (X-Api-Key)
+│  ├─ Metriquee.WorkerService/# async persistence + indexing + alert evaluation/delivery
+│  ├─ Metriquee.QueryApi/     # operator read API (Mongo aggregates, MinIO bodies, ES search)
+│  ├─ Metriquee.QueryApi.Tests/
+│  ├─ docker-compose.yml      # production stack (incl. the dashboard, built from ../front)
+│  ├─ docker-compose.dev.yml  # dev/admin overlay (nginx, Kibana, mongo-express, NPM)
+│  ├─ install.sh · install.ps1 # guided installer
+│  ├─ nginx/ · docs/query-api-design.md
+│  └─ README.md · structure.md
+│
+├─ instructions/             # this documentation set
+├─ README.md                 # umbrella readme
+└─ .gitignore
+```
+
+External sibling (separate repo, not part of this monorepo):
+
+```
+Packages/metriquee-netcore/  # the Metriquee.NetCore instrumentation agent apps embed
+```
+
+## Where to make a change
+
+| I want to change… | Go to |
+|---|---|
+| A dashboard screen or API call | `front/src/pages/` · `front/src/lib/api.ts` |
+| How telemetry is ingested | `infrastructure/Metriquee.CollectorApi/` |
+| How telemetry is persisted / indexed / alerted | `infrastructure/Metriquee.WorkerService/` |
+| What the dashboard can read | `infrastructure/Metriquee.QueryApi/` |
+| Shared contracts / RabbitMQ / app registry | `infrastructure/Metriquee.Shared/` |
+| The deployment stack or installer | `infrastructure/docker-compose*.yml` · `install.*` |
+
+The definitive, file-by-file breakdown (with dependency and runtime-topology diagrams) is
+[`../infrastructure/structure.md`](../infrastructure/structure.md).

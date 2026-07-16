@@ -1,0 +1,195 @@
+// Formatting + color helpers. Color helpers return CSS variable references
+// (e.g. "var(--err)"), which resolve correctly in normal DOM styles. For SVG
+// charts (which need a concrete color), use resolvePalette() / cssVar().
+
+import type { HealthStatus } from "./types";
+
+export function fmtNum(n: number): string {
+  if (!isFinite(n)) return "—";
+  if (Math.abs(n) >= 1e6) return (n / 1e6).toFixed(2) + "M";
+  if (Math.abs(n) >= 1e3) return (n / 1e3).toFixed(1) + "k";
+  return String(Math.round(n));
+}
+
+export function fmtPct(n: number, dp = 1): string {
+  if (!isFinite(n)) return "—";
+  return n.toFixed(dp) + "%";
+}
+
+export function fmtMs(ms: number): string {
+  if (ms == null || !isFinite(ms)) return "—";
+  if (ms >= 1000) return (ms / 1000).toFixed(2) + "s";
+  return Math.round(ms) + "ms";
+}
+
+export function fmtBytes(bytes: number | null | undefined): string {
+  if (bytes == null) return "—";
+  if (bytes < 1024) return bytes + " B";
+  const units = ["KB", "MB", "GB", "TB"];
+  let v = bytes / 1024;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return v.toFixed(v >= 100 ? 0 : 1) + " " + units[i];
+}
+
+export function bytesToMb(bytes: number | null | undefined): number {
+  return bytes == null ? 0 : bytes / (1024 * 1024);
+}
+
+export function statusColor(code: number): string {
+  if (code < 300) return "var(--ok)";
+  if (code < 400) return "var(--info)";
+  if (code < 500) return "var(--warn)";
+  return "var(--err)";
+}
+
+export function methodColor(method: string): string {
+  switch (method.toUpperCase()) {
+    case "GET":
+      return "var(--info)";
+    case "POST":
+      return "var(--ok)";
+    case "PUT":
+      return "var(--warn)";
+    case "DELETE":
+      return "var(--err)";
+    case "PATCH":
+      return "var(--accent)";
+    default:
+      return "var(--text-2)";
+  }
+}
+
+export function durColor(ms: number): string {
+  if (ms < 200) return "var(--text-2)";
+  if (ms < 1000) return "var(--warn)";
+  return "var(--err)";
+}
+
+export interface HealthMeta {
+  color: string;
+  soft: string;
+  icon: string; // SVG path d
+  label: string;
+}
+
+export function healthMeta(status: HealthStatus | null | undefined): HealthMeta {
+  if (status === "Healthy")
+    return { color: "var(--ok)", soft: "var(--ok-soft)", icon: "M20 6L9 17l-5-5", label: "Healthy" };
+  if (status === "Degraded")
+    return {
+      color: "var(--warn)",
+      soft: "var(--warn-soft)",
+      icon: "M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",
+      label: "Degraded",
+    };
+  if (status === "Unhealthy")
+    return {
+      color: "var(--err)",
+      soft: "var(--err-soft)",
+      icon: "M12 8v5M12 16h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z",
+      label: "Unhealthy",
+    };
+  return { color: "var(--text-3)", soft: "var(--surface-3)", icon: "M12 8v5M12 16h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z", label: status || "Unknown" };
+}
+
+// Exceptions carry no severity in the API; classify heuristically so validation /
+// cancellation noise reads as "warn" and everything else as "error".
+export function exceptionLevelColor(type: string): string {
+  const t = type.toLowerCase();
+  if (t.includes("validation") || t.includes("taskcanceled") || t.includes("operationcanceled"))
+    return "var(--warn)";
+  return "var(--err)";
+}
+
+export interface IssueStatusMeta {
+  color: string;
+  soft: string;
+  label: string;
+}
+
+// Visual treatment for an exception issue's workflow status (M2).
+export function issueStatusMeta(status: string | null | undefined): IssueStatusMeta {
+  switch ((status || "open").toLowerCase()) {
+    case "resolved":
+      return { color: "var(--ok)", soft: "var(--ok-soft)", label: "Resolved" };
+    case "ignored":
+      return { color: "var(--text-3)", soft: "var(--surface-3)", label: "Ignored" };
+    case "regressed":
+      return { color: "var(--err)", soft: "var(--err-soft)", label: "Regressed" };
+    default:
+      return { color: "var(--accent-2)", soft: "var(--accent-soft)", label: "Open" };
+  }
+}
+
+// .NET TimeSpan string ("00:00:00.0050000") -> milliseconds.
+export function timespanToMs(ts: string | null | undefined): number | null {
+  if (!ts) return null;
+  const m = /^(?:(\d+)\.)?(\d{2}):(\d{2}):(\d{2}(?:\.\d+)?)$/.exec(ts.trim());
+  if (!m) return null;
+  const days = m[1] ? parseInt(m[1], 10) : 0;
+  const h = parseInt(m[2], 10);
+  const min = parseInt(m[3], 10);
+  const sec = parseFloat(m[4]);
+  return (((days * 24 + h) * 60 + min) * 60 + sec) * 1000;
+}
+
+const rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+export function relTime(iso: string | null | undefined): string {
+  if (!iso) return "never";
+  const then = new Date(iso).getTime();
+  if (isNaN(then)) return "—";
+  const diffSec = Math.round((then - Date.now()) / 1000);
+  const abs = Math.abs(diffSec);
+  if (abs < 60) return rtf.format(Math.round(diffSec), "second");
+  if (abs < 3600) return rtf.format(Math.round(diffSec / 60), "minute");
+  if (abs < 86400) return rtf.format(Math.round(diffSec / 3600), "hour");
+  return rtf.format(Math.round(diffSec / 86400), "day");
+}
+
+export function fmtClock(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "—";
+  const p = (n: number, w = 2) => String(n).padStart(w, "0");
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`;
+}
+
+export function fmtDateTime(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "—";
+  return d.toLocaleString();
+}
+
+// ---- chart color resolution (SVG needs concrete colors, not var(--x)) ----
+export function cssVar(name: string): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+export interface Palette {
+  accent: string;
+  accent2: string;
+  ok: string;
+  info: string;
+  warn: string;
+  err: string;
+  text2: string;
+  text3: string;
+}
+
+export function resolvePalette(): Palette {
+  return {
+    accent: cssVar("--accent"),
+    accent2: cssVar("--accent-2"),
+    ok: cssVar("--ok"),
+    info: cssVar("--info"),
+    warn: cssVar("--warn"),
+    err: cssVar("--err"),
+    text2: cssVar("--text-2"),
+    text3: cssVar("--text-3"),
+  };
+}

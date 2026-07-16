@@ -1,0 +1,226 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Metriquee.QueryApi.Apps;
+using Metriquee.QueryApi.Common;
+using Metriquee.QueryApi.Models;
+using Metriquee.QueryApi.Storage;
+using Metriquee.Shared.Apps;
+using Microsoft.Extensions.DependencyInjection;
+using MongoDB.Bson;
+using MongoDB.Driver;
+using Xunit;
+
+namespace Metriquee.QueryApi.Tests;
+
+[Collection(MongoCollectionFixture.Name)]
+public class QueryApiTests(MongoFixture mongo)
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly string AppId = AppRegistry.ComputeAppId(QueryApiFactory.IngestKey);
+
+    [SkippableFact]
+    public async Task Query_route_requires_authentication()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var client = ctx.Factory.CreateClient();
+
+        var anonymous = await client.GetAsync("/api/apps");
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+
+        var token = await RegisterOperatorAsync(ctx);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var authorized = await client.GetAsync("/api/apps");
+        Assert.Equal(HttpStatusCode.OK, authorized.StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Unknown_app_returns_404()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var client = await AuthedAsync(ctx);
+
+        var resp = await client.GetAsync($"/api/apps/deadbeefdeadbeef/overview{Window()}");
+        Assert.Equal(HttpStatusCode.NotFound, resp.StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Endpoints_aggregation_computes_count_and_error_rate()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var now = DateTimeOffset.UtcNow;
+
+        var events = new List<HttpEventReadModel>();
+        for (var i = 0; i < 8; i++) events.Add(Http("/a", "GET", 200, 10, now, $"ok-{i}"));
+        for (var i = 0; i < 2; i++) events.Add(Http("/a", "GET", 500, 100, now, $"err-{i}"));
+        await ctx.Http().InsertManyAsync(events);
+
+        var client = await AuthedAsync(ctx);
+        var resp = await client.GetAsync($"/api/apps/{AppId}/endpoints{Window()}");
+        resp.EnsureSuccessStatusCode();
+
+        var aggregates = await resp.Content.ReadFromJsonAsync<List<EndpointAggregate>>(Json);
+        var a = Assert.Single(aggregates!, x => x.Path == "/a" && x.Method == "GET");
+
+        Assert.Equal(10L, a.Count);
+        Assert.Equal(2L, a.StatusClasses.FiveXx);
+        Assert.Equal(8L, a.StatusClasses.TwoXx);
+        Assert.Equal(20.0, a.ErrorRatePct, 3);
+    }
+
+    [SkippableFact]
+    public async Task Trace_correlation_returns_http_and_exception()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var now = DateTimeOffset.UtcNow;
+        const string trace = "trace-xyz";
+
+        await ctx.Http().InsertOneAsync(Http("/t", "POST", 500, 42, now, trace));
+        await ctx.Exceptions().InsertOneAsync(new ExceptionEventReadModel
+        {
+            Id = ObjectId.GenerateNewId(),
+            ApiKey = QueryApiFactory.IngestKey,
+            Timestamp = now,
+            Type = "System.InvalidOperationException",
+            Message = "boom",
+            StackTrace = "   at Foo()",
+            TraceId = trace,
+            Path = "/t",
+            Method = "POST"
+        });
+
+        var client = await AuthedAsync(ctx);
+        var resp = await client.GetAsync($"/api/apps/{AppId}/traces/{trace}");
+        resp.EnsureSuccessStatusCode();
+
+        var result = await resp.Content.ReadFromJsonAsync<TraceResponse>(Json);
+        Assert.Equal(trace, result!.TraceId);
+        Assert.Single(result.HttpEvents);
+        Assert.Single(result.Exceptions);
+        Assert.Equal("System.InvalidOperationException", result.Exceptions[0].Type);
+    }
+
+    [SkippableFact]
+    public async Task Http_list_returns_seeded_events()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var now = DateTimeOffset.UtcNow;
+        await ctx.Http().InsertManyAsync(new[]
+        {
+            Http("/x", "GET", 200, 5, now, "t1"),
+            Http("/y", "GET", 404, 7, now, "t2")
+        });
+
+        var client = await AuthedAsync(ctx);
+        var resp = await client.GetAsync($"/api/apps/{AppId}/http{Window()}");
+        resp.EnsureSuccessStatusCode();
+
+        var page = await resp.Content.ReadFromJsonAsync<Paged<HttpListItem>>(Json);
+        Assert.Equal(2, page!.Items.Count);
+        Assert.Null(page.NextCursor);
+    }
+
+    // ---- helpers ----
+
+    private TestContext NewContext()
+    {
+        var db = "test_" + Guid.NewGuid().ToString("N");
+        return new TestContext(new QueryApiFactory(mongo.ConnectionString, db), mongo.ConnectionString, db);
+    }
+
+    // Registers the known test app into the shared registry (replacing the old static Apps config),
+    // then returns a client authenticated with a freshly issued operator session token.
+    private static async Task<HttpClient> AuthedAsync(TestContext ctx)
+    {
+        await ctx.RegisterTestAppAsync();
+        var token = await RegisterOperatorAsync(ctx);
+        var client = ctx.Factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return client;
+    }
+
+    // Creates an operator account via the public auth endpoint and returns its session token. Each test
+    // runs against a fresh database, so registering the same email per test never collides.
+    private static async Task<string> RegisterOperatorAsync(TestContext ctx)
+    {
+        var client = ctx.Factory.CreateClient();
+        var resp = await client.PostAsJsonAsync("/api/auth/register",
+            new AuthRequest("operator@test.local", "test-password"));
+        resp.EnsureSuccessStatusCode();
+
+        var auth = await resp.Content.ReadFromJsonAsync<AuthResponse>(Json);
+        return auth!.Token;
+    }
+
+    private static string Window()
+    {
+        var from = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddHours(-1).ToString("o"));
+        var to = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddHours(1).ToString("o"));
+        return $"?from={from}&to={to}";
+    }
+
+    private static HttpEventReadModel Http(string path, string method, int status, long durationMs,
+        DateTimeOffset ts, string traceId)
+    {
+        return new HttpEventReadModel
+        {
+            Id = ObjectId.GenerateNewId(),
+            ApiKey = QueryApiFactory.IngestKey,
+            Timestamp = ts,
+            Path = path,
+            Method = method,
+            StatusCode = status,
+            DurationMs = durationMs,
+            TraceId = traceId,
+            Headers = new Dictionary<string, string?[]>()
+        };
+    }
+
+    private sealed class TestContext(QueryApiFactory factory, string connectionString, string database)
+        : IAsyncDisposable
+    {
+        public QueryApiFactory Factory { get; } = factory;
+        private IMongoDatabase Db { get; } = new MongoClient(connectionString).GetDatabase(database);
+
+        public async ValueTask DisposeAsync()
+        {
+            await Factory.DisposeAsync();
+        }
+
+        public IMongoCollection<HttpEventReadModel> Http()
+        {
+            return Db.GetCollection<HttpEventReadModel>(MongoCollections.HttpEvents);
+        }
+
+        public IMongoCollection<ExceptionEventReadModel> Exceptions()
+        {
+            return Db.GetCollection<ExceptionEventReadModel>(MongoCollections.ExceptionEvents);
+        }
+
+        // Seeds the known test app into the shared app_registry and forces the host's cached
+        // registry to load it, so {AppId} resolves on the very next request.
+        public async Task RegisterTestAppAsync()
+        {
+            var appId = AppRegistry.ComputeAppId(QueryApiFactory.IngestKey);
+            await Db.GetCollection<RegisteredAppDocument>("app_registry").ReplaceOneAsync(
+                Builders<RegisteredAppDocument>.Filter.Eq("_id", appId),
+                new RegisteredAppDocument
+                {
+                    AppId = appId,
+                    Name = "Test App",
+                    ApiKey = QueryApiFactory.IngestKey,
+                    Env = "test",
+                    CreatedAt = DateTime.UtcNow
+                },
+                new ReplaceOptions { IsUpsert = true });
+
+            await Factory.Services.GetRequiredService<RegisteredAppStore>().RefreshAsync(CancellationToken.None);
+        }
+    }
+}

@@ -1,0 +1,112 @@
+import { useMemo, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { useApp } from "../lib/appContext";
+import { useExceptions } from "../lib/hooks";
+import { rangePreset } from "../lib/time";
+import { exceptionLevelColor, fmtNum, issueStatusMeta, relTime } from "../lib/format";
+import type { ExceptionGroup } from "../lib/types";
+import { Card, EmptyState, ProblemBanner, Skeleton } from "../components/ui";
+
+const GRID = "1fr 104px 76px 116px 116px";
+const STATUS_FILTERS = ["all", "unresolved", "open", "resolved", "ignored"];
+
+export function ExceptionsPage() {
+  const { appId = "" } = useParams();
+  const navigate = useNavigate();
+  const { range } = useApp();
+  const [status, setStatus] = useState("all");
+  const query = useExceptions(appId, { status: status === "all" ? undefined : status });
+  const rows = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data]);
+
+  return (
+    <div style={{ padding: "18px 22px 40px" }}>
+      <div style={{ marginBottom: 14 }}>
+        <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Exceptions</h1>
+        <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--text-2)" }}>Grouped by type &amp; message · {rangePreset(range).longLabel}</p>
+      </div>
+
+      <div style={{ display: "flex", alignItems: "center", gap: 2, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 8, padding: 2, marginBottom: 12, width: "fit-content" }}>
+        {STATUS_FILTERS.map((s) => {
+          const active = status === s;
+          return (
+            <button
+              key={s}
+              onClick={() => setStatus(s)}
+              style={{ padding: "5px 11px", border: "none", borderRadius: 6, cursor: "pointer", font: "inherit", fontSize: 12, fontWeight: active ? 600 : 500, textTransform: "capitalize", background: active ? "var(--surface)" : "transparent", color: active ? "var(--text)" : "var(--text-3)" }}
+            >
+              {s}
+            </button>
+          );
+        })}
+      </div>
+
+      <Card style={{ overflow: "hidden" }}>
+        <div className="mono" style={{ display: "grid", gridTemplateColumns: GRID, padding: "9px 16px", borderBottom: "1px solid var(--border)", background: "var(--surface-2)", fontSize: 10.5, fontWeight: 600, letterSpacing: ".04em", textTransform: "uppercase", color: "var(--text-3)" }}>
+          <span>Exception</span>
+          <span>Status</span>
+          <span style={{ textAlign: "right" }}>Events</span>
+          <span style={{ textAlign: "right" }}>First seen</span>
+          <span style={{ textAlign: "right" }}>Last seen</span>
+        </div>
+
+        {query.isLoading ? (
+          Array.from({ length: 7 }).map((_, i) => <div key={i} style={{ padding: "12px 16px", borderBottom: "1px solid var(--border)" }}><Skeleton height={32} /></div>)
+        ) : query.error ? (
+          <div style={{ padding: 16 }}><ProblemBanner error={query.error} onRetry={() => query.refetch()} /></div>
+        ) : rows.length === 0 ? (
+          <EmptyState title="No exceptions match" hint={status === "all" ? "Nothing thrown — or telemetry hasn't arrived yet." : `No ${status} issues in this range.`} />
+        ) : (
+          rows.map((e) => <Row key={e.groupId} e={e} onOpen={() => navigate(`/apps/${appId}/exceptions/${encodeURIComponent(e.groupId)}`)} />)
+        )}
+
+        {query.hasNextPage && (
+          <div style={{ padding: 12, textAlign: "center" }}>
+            <button onClick={() => query.fetchNextPage()} disabled={query.isFetchingNextPage} className="btn" style={{ fontSize: 12 }}>
+              {query.isFetchingNextPage ? "Loading…" : "Load more"}
+            </button>
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+function endpointsLabel(e: ExceptionGroup): string {
+  if (!e.affectedEndpoints.length) return "—";
+  return e.affectedEndpoints
+    .slice(0, 3)
+    .map((ep) => `${ep.method ?? ""} ${ep.path ?? ""}`.trim())
+    .join(", ");
+}
+
+export function StatusBadge({ status }: { status: string }) {
+  const m = issueStatusMeta(status);
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 10.5, fontWeight: 600, padding: "2px 8px", borderRadius: 6, background: m.soft, color: m.color, whiteSpace: "nowrap" }}>
+      <span style={{ width: 6, height: 6, borderRadius: "50%", background: m.color, flex: "none" }} />
+      {m.label}
+    </span>
+  );
+}
+
+function Row({ e, onOpen }: { e: ExceptionGroup; onOpen: () => void }) {
+  return (
+    <button onClick={onOpen} className="row-hover" style={{ display: "grid", gridTemplateColumns: GRID, alignItems: "center", width: "100%", padding: "12px 16px", border: "none", borderBottom: "1px solid var(--border)", background: "none", color: "var(--text)", cursor: "pointer", textAlign: "left", font: "inherit" }}>
+      <span style={{ display: "flex", alignItems: "flex-start", gap: 10, minWidth: 0 }}>
+        <span style={{ width: 8, height: 8, borderRadius: 2, background: exceptionLevelColor(e.type), marginTop: 4, flex: "none" }} />
+        <span style={{ minWidth: 0 }}>
+          <span className="mono" style={{ display: "block", fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{e.type}</span>
+          <span style={{ display: "block", fontSize: 12, color: "var(--text-2)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 520, marginTop: 2 }}>{e.message}</span>
+          <span className="mono" style={{ display: "block", fontSize: 10.5, color: "var(--text-3)", marginTop: 3 }}>
+            {endpointsLabel(e)}
+            {e.assigneeEmail ? ` · @${e.assigneeEmail}` : ""}
+          </span>
+        </span>
+      </span>
+      <span><StatusBadge status={e.status} /></span>
+      <span className="mono" style={{ textAlign: "right", fontSize: 14, fontWeight: 600 }}>{fmtNum(e.count)}</span>
+      <span className="mono" style={{ textAlign: "right", fontSize: 11.5, color: "var(--text-3)" }}>{relTime(e.firstSeen)}</span>
+      <span className="mono" style={{ textAlign: "right", fontSize: 11.5, color: "var(--text-2)" }}>{relTime(e.lastSeen)}</span>
+    </button>
+  );
+}

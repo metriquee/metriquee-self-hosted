@@ -1,0 +1,318 @@
+using Metriquee.QueryApi.Apps;
+using Metriquee.QueryApi.Auth;
+using Metriquee.QueryApi.Common;
+using Metriquee.QueryApi.Configuration;
+using Metriquee.QueryApi.Models;
+using Metriquee.QueryApi.Reads;
+using Metriquee.Shared.Apps;
+using Microsoft.Extensions.Options;
+using static Metriquee.QueryApi.Endpoints.EndpointHelpers;
+
+namespace Metriquee.QueryApi.Endpoints;
+
+public static class QueryEndpoints
+{
+    public static WebApplication MapQueryEndpoints(this WebApplication app)
+    {
+        // Every route below requires an operator bearer token (separate from the ingest X-Api-Key).
+        var api = app.MapGroup("/api").AddEndpointFilter<OperatorAuthFilter>();
+
+        MapApps(api);
+        MapHttp(api);
+        MapExceptions(api);
+        MapSearch(api);
+        MapTraces(api);
+        MapMetrics(api);
+        MapHealth(api);
+        AlertEndpoints.Map(api);
+        MapAdmin(api);
+
+        return app;
+    }
+
+    private static void MapApps(RouteGroupBuilder api)
+    {
+        api.MapGet("/apps", async Task<IResult> (AppReads reads, CancellationToken ct) =>
+            Results.Ok(await reads.AllAsync(ct)));
+
+        // Register a new app: generates an ingest key (returned once), persists it, and makes it
+        // immediately valid for ingestion (the collector reads the same registry) and drillable here.
+        // The response includes a ready-to-paste connection string (endpoint + key combined).
+        api.MapPost("/apps", async Task<IResult> (
+            RegisterAppRequest? request, RegisteredAppStore store,
+            IOptions<IngestSettings> ingest, CancellationToken ct) =>
+        {
+            if (request is null || string.IsNullOrWhiteSpace(request.Name))
+                return ApiResults.BadRequest("Field 'name' is required.");
+
+            var env = string.IsNullOrWhiteSpace(request.Env) ? "prod" : request.Env.Trim();
+            var doc = await store.RegisterAsync(request.Name.Trim(), env, ct);
+
+            return Results.Created($"/api/apps/{doc.AppId}", new
+            {
+                appId = doc.AppId,
+                name = doc.Name,
+                env = doc.Env,
+                apiKey = doc.ApiKey,
+                connectionString = ConnectionStrings.Build(ingest.Value.BaseUrl, doc.ApiKey)
+            });
+        });
+
+        // Rename an app. The connection string / appId / ingest key are immutable — only the name changes.
+        api.MapPut("/apps/{appId}", async Task<IResult> (
+            string appId, UpdateAppRequest? request, RegisteredAppStore store, CancellationToken ct) =>
+        {
+            if (request is null || string.IsNullOrWhiteSpace(request.Name))
+                return ApiResults.BadRequest("Field 'name' is required.");
+
+            var doc = await store.RenameAsync(appId, request.Name.Trim(), ct);
+            return doc is null
+                ? ApiResults.NotFound($"No registered app '{appId}'.")
+                : Results.Ok(new { appId = doc.AppId, name = doc.Name, env = doc.Env });
+        });
+
+        // Delete an app: removes it from the registry, invalidating its ingest key. Stored telemetry
+        // is left to age out by retention.
+        api.MapDelete("/apps/{appId}", async Task<IResult> (
+            string appId, RegisteredAppStore store, CancellationToken ct) =>
+        {
+            var deleted = await store.DeleteAsync(appId, ct);
+            return deleted ? Results.NoContent() : ApiResults.NotFound($"No registered app '{appId}'.");
+        });
+
+        api.MapGet("/apps/{appId}/overview", async Task<IResult> (
+            string appId, string? from, string? to, string? env, string? release,
+            AppRegistry registry, HttpReads http, MetricsReads metrics, HealthReads health,
+            IOptions<QueryLimitsSettings> limits, CancellationToken ct) =>
+        {
+            if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
+            if (!TryRange(from, to, limits.Value, out var range, out var rangeError)) return rangeError;
+
+            var httpStats = await http.OverviewAsync(resolved.ApiKey, range, ct, env, release);
+            var resources = await metrics.ResourcesAsync(resolved.ApiKey, range, ct, env, release);
+            var healthSummary = await health.CurrentSummaryAsync(resolved.ApiKey, ct);
+
+            return Results.Ok(new OverviewResponse(resolved.AppId, range.From, range.To, httpStats, healthSummary,
+                resources));
+        });
+
+        // Distinct environment / release values this app has reported — powers the filter dropdowns.
+        api.MapGet("/apps/{appId}/dimensions", async Task<IResult> (
+            string appId, AppRegistry registry, AppReads reads, CancellationToken ct) =>
+        {
+            if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
+            return Results.Ok(await reads.DimensionsAsync(resolved.ApiKey, ct));
+        });
+    }
+
+    private static void MapHttp(RouteGroupBuilder api)
+    {
+        api.MapGet("/apps/{appId}/http", async Task<IResult> (
+            string appId, string? from, string? to, string? path, string? method, string? status,
+            long? minDuration, string? env, string? release, string? cursor, int? limit,
+            AppRegistry registry, HttpReads http, IOptions<QueryLimitsSettings> limits, CancellationToken ct) =>
+        {
+            if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
+            if (!TryRange(from, to, limits.Value, out var range, out var rangeError)) return rangeError;
+
+            StatusFilter? statusFilter = null;
+            if (!string.IsNullOrEmpty(status))
+            {
+                if (!StatusFilter.TryParse(status, out var parsed, out var statusError))
+                    return ApiResults.BadRequest(statusError!);
+                statusFilter = parsed;
+            }
+
+            Cursor? keyset = null;
+            if (Cursor.TryDecode(cursor, out var c)) keyset = c;
+
+            var page = await http.ListAsync(resolved.ApiKey, range, path, method, statusFilter, minDuration,
+                keyset, ResolveLimit(limit, limits.Value), ct, env, release);
+            return Results.Ok(page);
+        });
+
+        api.MapGet("/apps/{appId}/http/{eventId}", async Task<IResult> (
+            string appId, string eventId, AppRegistry registry, HttpReads http, CancellationToken ct) =>
+        {
+            if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
+
+            var detail = await http.DetailAsync(resolved.ApiKey, eventId, ct);
+            return detail is null ? ApiResults.NotFound($"No http event '{eventId}'.") : Results.Ok(detail);
+        });
+
+        api.MapGet("/apps/{appId}/endpoints", async Task<IResult> (
+            string appId, string? from, string? to, string? env, string? release,
+            AppRegistry registry, HttpReads http, IOptions<QueryLimitsSettings> limits, CancellationToken ct) =>
+        {
+            if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
+            if (!TryRange(from, to, limits.Value, out var range, out var rangeError)) return rangeError;
+
+            return Results.Ok(await http.EndpointsAsync(resolved.ApiKey, range, ct, env, release));
+        });
+    }
+
+    private static void MapExceptions(RouteGroupBuilder api)
+    {
+        api.MapGet("/apps/{appId}/exceptions", async Task<IResult> (
+            string appId, string? from, string? to, string? type, string? path, string? env, string? release,
+            string? status, string? assignee, string? cursor, int? limit,
+            AppRegistry registry, ExceptionReads exceptions, IOptions<QueryLimitsSettings> limits,
+            CancellationToken ct) =>
+        {
+            if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
+            if (!TryRange(from, to, limits.Value, out var range, out var rangeError)) return rangeError;
+
+            var page = await exceptions.GroupsAsync(resolved.ApiKey, range, type, path,
+                OffsetCursor.Decode(cursor), ResolveLimit(limit, limits.Value), ct, env, release, status, assignee);
+            return Results.Ok(page);
+        });
+
+        // Update an exception issue's workflow state (status / assignee / resolved-in-release / snooze /
+        // linked issue). Operator-attributed via the M0 enabler.
+        api.MapPatch("/apps/{appId}/exceptions/{groupId}", async Task<IResult> (
+            string appId, string groupId, UpdateIssueRequest? request,
+            HttpContext http, AppRegistry registry, ExceptionIssueStore issues, CancellationToken ct) =>
+        {
+            if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
+            if (!ExceptionReads.TryDecodeGroupId(groupId, out var type, out var message))
+                return ApiResults.NotFound($"No exception group '{groupId}'.");
+
+            request ??= new UpdateIssueRequest(null, null, null, null, null);
+            if (!string.IsNullOrEmpty(request.Status) && !ExceptionIssueStore.IsValidStatus(request.Status))
+                return ApiResults.BadRequest("Status must be one of: open, resolved, ignored.");
+
+            var updated = await issues.ApplyAsync(resolved.ApiKey, type, message, request,
+                http.RequireOperator().Email, ct);
+            return Results.Ok(ExceptionIssueStore.ToView(updated));
+        });
+
+        // Append an operator comment to an exception issue.
+        api.MapPost("/apps/{appId}/exceptions/{groupId}/comments", async Task<IResult> (
+            string appId, string groupId, AddCommentRequest? request,
+            HttpContext http, AppRegistry registry, ExceptionIssueStore issues, CancellationToken ct) =>
+        {
+            if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
+            if (!ExceptionReads.TryDecodeGroupId(groupId, out var type, out var message))
+                return ApiResults.NotFound($"No exception group '{groupId}'.");
+            if (request is null || string.IsNullOrWhiteSpace(request.Text))
+                return ApiResults.BadRequest("Field 'text' is required.");
+
+            var updated = await issues.AddCommentAsync(resolved.ApiKey, type, message, request.Text.Trim(),
+                http.RequireOperator().Email, ct);
+            return Results.Ok(ExceptionIssueStore.ToView(updated));
+        });
+
+        api.MapGet("/apps/{appId}/exceptions/{groupId}", async Task<IResult> (
+            string appId, string groupId, string? from, string? to, string? env, string? release,
+            string? cursor, int? limit,
+            AppRegistry registry, ExceptionReads exceptions, IOptions<QueryLimitsSettings> limits,
+            CancellationToken ct) =>
+        {
+            if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
+            if (!TryRange(from, to, limits.Value, out var range, out var rangeError)) return rangeError;
+
+            Cursor? keyset = null;
+            if (Cursor.TryDecode(cursor, out var c)) keyset = c;
+
+            var detail = await exceptions.GroupDetailAsync(resolved.ApiKey, groupId, range, keyset,
+                ResolveLimit(limit, limits.Value), ct, env, release);
+            return detail is null
+                ? ApiResults.NotFound($"No exception group '{groupId}' in range.")
+                : Results.Ok(detail);
+        });
+    }
+
+    private static void MapSearch(RouteGroupBuilder api)
+    {
+        // Full-text + filterable search over the Elasticsearch log-events index. Always scoped to the
+        // resolved app's key server-side. `q` is full-text (with highlights); the rest are exact filters.
+        api.MapGet("/apps/{appId}/search", async Task<IResult> (
+            string appId, string? q, string? type, string? path, string? method, string? status,
+            string? traceId, string? from, string? to, string? env, string? release, string? cursor, int? limit,
+            AppRegistry registry, SearchReads search, IOptions<QueryLimitsSettings> limits, CancellationToken ct) =>
+        {
+            if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
+            if (!TryRange(from, to, limits.Value, out var range, out var rangeError)) return rangeError;
+
+            StatusFilter? statusFilter = null;
+            if (!string.IsNullOrEmpty(status))
+            {
+                if (!StatusFilter.TryParse(status, out var parsed, out var statusError))
+                    return ApiResults.BadRequest(statusError!);
+                statusFilter = parsed;
+            }
+
+            var page = await search.SearchAsync(resolved.ApiKey, range, q, type, path, method, statusFilter,
+                traceId, env, release, cursor, ResolveLimit(limit, limits.Value), ct);
+            return Results.Ok(page);
+        });
+    }
+
+    private static void MapTraces(RouteGroupBuilder api)
+    {
+        api.MapGet("/apps/{appId}/traces/{traceId}", async Task<IResult> (
+            string appId, string traceId,
+            AppRegistry registry, HttpReads http, ExceptionReads exceptions, CancellationToken ct) =>
+        {
+            if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
+
+            var httpEvents = await http.ByTraceAsync(resolved.ApiKey, traceId, ct);
+            var exceptionEvents = await exceptions.ByTraceAsync(resolved.ApiKey, traceId, ct);
+
+            if (httpEvents.Count == 0 && exceptionEvents.Count == 0)
+                return ApiResults.NotFound($"No events for traceId '{traceId}'.");
+
+            return Results.Ok(new TraceResponse(traceId, httpEvents, exceptionEvents));
+        });
+    }
+
+    private static void MapMetrics(RouteGroupBuilder api)
+    {
+        api.MapGet("/apps/{appId}/metrics", async Task<IResult> (
+            string appId, string? from, string? to, string? series, string? step, string? env, string? release,
+            AppRegistry registry, MetricsReads metrics, IOptions<QueryLimitsSettings> limits, CancellationToken ct) =>
+        {
+            if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
+            if (!TryRange(from, to, limits.Value, out var range, out var rangeError)) return rangeError;
+
+            if (!MetricsReads.TryParseGroups(series, out var groups, out var seriesError))
+                return ApiResults.BadRequest(seriesError!);
+            if (!StepSpec.TryParse(step, range, out var stepSpec, out var stepError))
+                return ApiResults.BadRequest(stepError!);
+
+            return Results.Ok(await metrics.SeriesAsync(resolved.ApiKey, range, groups, stepSpec, ct, env, release));
+        });
+    }
+
+    private static void MapHealth(RouteGroupBuilder api)
+    {
+        api.MapGet("/apps/{appId}/health", async Task<IResult> (
+            string appId, string? from, string? to, string? env, string? release, string? cursor, int? limit,
+            AppRegistry registry, HealthReads health, IOptions<QueryLimitsSettings> limits, CancellationToken ct) =>
+        {
+            if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
+            if (!TryRange(from, to, limits.Value, out var range, out var rangeError)) return rangeError;
+
+            Cursor? keyset = null;
+            if (Cursor.TryDecode(cursor, out var c)) keyset = c;
+
+            return Results.Ok(await health.GetAsync(resolved.ApiKey, range, keyset,
+                ResolveLimit(limit, limits.Value), ct, env, release));
+        });
+    }
+
+    private static void MapAdmin(RouteGroupBuilder api)
+    {
+        // Retention is documented but managed outside this pass (on-demand aggregation, no rollups yet).
+        api.MapGet("/admin/retention", (IOptions<QueryLimitsSettings> limits) => Results.Ok(new
+        {
+            managed = false,
+            note = "Per-type TTL/rollup retention is not configured in this build; see docs/query-api-design.md §5.",
+            maxQueryRangeDays = limits.Value.MaxRangeDays
+        }));
+
+        // Registered apps without exposing raw keys. Key management lives in the control plane.
+        api.MapGet("/admin/apps", (AppRegistry registry) => Results.Ok(
+            registry.All.Select(a => new { a.AppId, a.Name }).ToList()));
+    }
+}
