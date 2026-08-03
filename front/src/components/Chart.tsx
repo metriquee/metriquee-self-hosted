@@ -3,6 +3,7 @@
 // driven by props and React lifecycle instead of a custom element. No chart deps.
 
 import { useEffect, useRef } from "react";
+import { cssVar } from "../lib/format";
 
 const NS = "http://www.w3.org/2000/svg";
 
@@ -43,10 +44,13 @@ function el(tag: string, attrs?: Record<string, string | number>): SVGElement {
   return n as SVGElement;
 }
 
+// Chart chrome. These are concrete colours rather than token references
+// because they are written to SVG attributes, which are not var()-substituted.
+// Values mirror the Meta hairline/steel/stone ramp in index.css.
 function themeColors(theme: "dark" | "light") {
   if (theme === "light")
-    return { grid: "#e7ecf2", axis: "#7a8a99", text: "#51606f", surface: "#ffffff", crosshair: "#94a3b8" };
-  return { grid: "#1b2230", axis: "#52617a", text: "#8a9bb0", surface: "#11161d", crosshair: "#4a5568" };
+    return { grid: "#dee3e9", axis: "#8595a4", text: "#5d6c7b", surface: "#ffffff", crosshair: "#8595a4" };
+  return { grid: "#1f2b32", axis: "#6d7f8d", text: "#8fa0ad", surface: "#131c21", crosshair: "#6d7f8d" };
 }
 
 function niceNum(v: number): string {
@@ -83,7 +87,9 @@ function text(x: number, y: number, anchor: string, fill: string, content: strin
   tx.setAttribute("y", String(y));
   tx.setAttribute("text-anchor", anchor);
   tx.setAttribute("fill", fill);
-  tx.setAttribute("font-size", "10");
+  // Axis ticks sit just below the 12px caption floor: at chart density the
+  // full caption size collides on a busy x-axis.
+  tx.setAttribute("font-size", "11");
   tx.setAttribute("font-family", '"IBM Plex Mono", monospace');
   tx.textContent = content;
   return tx as SVGElement;
@@ -219,9 +225,9 @@ function drawSeries(
       )
       .join("<br>");
     tip.innerHTML = `<div style="color:${c.axis};margin-bottom:3px">${x[i] || ""}</div>${rows}`;
-    tip.style.background = "#0b0f14";
-    tip.style.color = "#e6edf3";
-    tip.style.border = "1px solid " + (theme === "light" ? "#0d1117" : "#2e3a4b");
+    tip.style.background = "#0a1317";
+    tip.style.color = "#ffffff";
+    tip.style.border = "1px solid " + (theme === "light" ? "#0a1317" : "#2d3b44");
     tip.style.left = X(i) + "px";
     tip.style.top = Y(Math.max(...series!.map((s) => s.y[i]))) + "px";
     tip.style.opacity = "1";
@@ -242,7 +248,7 @@ function drawHbar(svg: SVGElement, W: number, H: number, data: ChartData) {
   rows.forEach((r, i) => {
     const y = i * rh + (rh - bh) / 2;
     const w = (r.value / max) * (W - 4);
-    svg.appendChild(el("rect", { x: 0, y, width: Math.max(1, w), height: bh, rx: "3", fill: r.color || "#8b5cf6" }));
+    svg.appendChild(el("rect", { x: 0, y, width: Math.max(1, w), height: bh, rx: "4", fill: r.color || cssVar("--accent") }));
   });
 }
 
@@ -292,7 +298,7 @@ function drawBar(svg: SVGElement, tip: HTMLDivElement, W: number, H: number, dat
   });
 }
 
-export function Chart({ kind, data, height, line = "#8b5cf6", unit = "", theme, smooth = true }: ChartProps) {
+export function Chart({ kind, data, height, line, unit = "", theme, smooth = true }: ChartProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
 
@@ -300,6 +306,10 @@ export function Chart({ kind, data, height, line = "#8b5cf6", unit = "", theme, 
     const wrap = wrapRef.current;
     const tip = tipRef.current;
     if (!wrap || !tip) return;
+
+    // Resolved at draw time (and re-resolved on theme change) because SVG
+    // attributes cannot take a var() reference.
+    const accent = line || cssVar("--accent");
 
     const render = () => {
       const W = wrap.clientWidth || 600;
@@ -309,10 +319,10 @@ export function Chart({ kind, data, height, line = "#8b5cf6", unit = "", theme, 
       svg.style.display = "block";
       svg.style.overflow = "visible";
 
-      if (kind === "sparkline") drawSparkline(svg, W, height, data, line);
-      else if (kind === "bar") drawBar(svg, tip, W, height, data, line, theme);
+      if (kind === "sparkline") drawSparkline(svg, W, height, data, accent);
+      else if (kind === "bar") drawBar(svg, tip, W, height, data, accent, theme);
       else if (kind === "hbar") drawHbar(svg, W, height, data);
-      else drawSeries(svg, tip, W, height, data, line, kind, unit, smooth, theme);
+      else drawSeries(svg, tip, W, height, data, accent, kind, unit, smooth, theme);
 
       wrap.insertBefore(svg, tip);
     };
@@ -333,9 +343,9 @@ export function Chart({ kind, data, height, line = "#8b5cf6", unit = "", theme, 
           pointerEvents: "none",
           opacity: 0,
           transition: "opacity .08s",
-          font: '11px/1.4 "IBM Plex Mono", ui-monospace, monospace',
-          padding: "6px 8px",
-          borderRadius: 6,
+          font: '12px/1.33 "IBM Plex Mono", ui-monospace, monospace',
+          padding: "8px 12px",
+          borderRadius: "var(--r-lg)",
           whiteSpace: "nowrap",
           zIndex: 5,
           transform: "translate(-50%,-115%)",

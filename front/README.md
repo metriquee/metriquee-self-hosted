@@ -7,8 +7,7 @@ platform — a **React + TypeScript + Vite** SPA over the read-only **Query API*
 
 ```bash
 npm install
-cp .env.example .env        # optional — defaults to http://localhost:5001
-npm run dev                 # http://localhost:5173
+npm run dev                 # http://localhost:5173, proxying /api to :5001
 ```
 
 Make sure the backend is running (`docker compose up -d --build` in `../infrastructure`). On first
@@ -21,8 +20,9 @@ in `localStorage` and sent as `Authorization: Bearer`.
 | `npm run build` | Typecheck + production build to `dist/` |
 | `npm run typecheck` | Type-check only |
 
-Config: `VITE_QUERY_API_BASE` (`.env`) points at the Query API. Set the Query API's `Cors__Origins__0`
-to your dashboard URL for a real deployment.
+Config: none. The dashboard always calls `/api/...` on its own origin, and `npm run dev` proxies that
+to `http://localhost:5001` (override with `VITE_DEV_API_TARGET`). Because it is same-origin, CORS
+never applies and no API host is baked into the bundle.
 
 ## Screens
 
@@ -52,5 +52,8 @@ it into the instrumented app's `Metriquee:Sender:ConnectionString` (see the
 ## Docker
 
 `docker compose up -d --build dashboard` (from `../infrastructure`) serves the SPA on
-**http://localhost:3000**. The Query API base is baked at build time via the `VITE_QUERY_API_BASE`
-build arg (default `http://localhost:5001`).
+**http://localhost:3000**, and from `http://<host-ip>:3000` for any other device on the network.
+
+The image bundles nginx, which serves the static build *and* proxies `/api/` to `query-api:8080`
+(the container-internal port — `5001` is only the host-side publish). Nothing about the API host is
+baked into the JS, so the same image works at any address without rebuilding.

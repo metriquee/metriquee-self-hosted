@@ -26,7 +26,6 @@ Run the SPA against the containerized (or locally-run) Query API:
 ```bash
 cd front
 npm install
-cp .env.example .env                 # optional — defaults to http://localhost:5001
 npm run dev                          # http://localhost:5173
 ```
 
@@ -36,8 +35,9 @@ npm run dev                          # http://localhost:5173
 | `npm run build` | Typecheck + production build to `dist/` |
 | `npm run typecheck` | Type-check only |
 
-`VITE_QUERY_API_BASE` (in `front/.env`) points the SPA at the Query API. For a real deployment, set the
-Query API's `Cors__Origins__0` to your dashboard URL.
+No configuration needed: the SPA calls `/api/...` on its own origin and the dev server proxies that to
+`http://localhost:5001` (point it elsewhere with `VITE_DEV_API_TARGET`). Same-origin in dev and in
+Docker alike, so CORS never enters the picture.
 
 ## Backend without containers
 

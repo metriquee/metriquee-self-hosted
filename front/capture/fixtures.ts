@@ -1,0 +1,853 @@
+// Deterministic demo dataset for documentation screenshots.
+//
+// This is NOT test data and it is NOT shipped in the app bundle — it exists so
+// `npm run capture` can render every dashboard surface in a realistic, populated
+// state without a live Query API behind it. Shapes mirror src/lib/types.ts
+// exactly; if the API contract changes, this file has to change with it.
+//
+// Everything is seeded from a fixed PRNG and anchored to a single `NOW`, so two
+// runs produce byte-identical charts and identical relative timestamps.
+
+import type {
+  AlertChannel,
+  AlertHistoryEntry,
+  AlertRule,
+  AppSummary,
+  DimensionsResponse,
+  EndpointAggregate,
+  ExceptionGroup,
+  ExceptionGroupDetail,
+  HealthResponse,
+  HttpDetail,
+  HttpListItem,
+  MetricsResponse,
+  OverviewResponse,
+  Paged,
+  RetentionResponse,
+  SearchHit,
+  SeriesPoint,
+  TraceResponse,
+} from "../src/lib/types";
+
+// ---------------------------------------------------------------- utilities
+
+/** mulberry32 — small, fast, seedable PRNG so screenshots are reproducible. */
+function makeRng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const NOW = Date.now();
+const iso = (msAgo: number) => new Date(NOW - msAgo).toISOString();
+const pick = <T,>(rng: () => number, xs: readonly T[]): T => xs[Math.floor(rng() * xs.length)];
+
+export const PRIMARY_APP = "payments-api";
+
+/** A wandering series with a daily-ish shape, clamped to [min,max]. */
+function wander(
+  seed: number,
+  count: number,
+  opts: { start: number; min: number; max: number; drift: number; spikeAt?: number; spike?: number },
+): number[] {
+  const rng = makeRng(seed);
+  const out: number[] = [];
+  let v = opts.start;
+  for (let i = 0; i < count; i++) {
+    const wave = Math.sin((i / count) * Math.PI * 2) * opts.drift * 0.6;
+    v += (rng() - 0.5) * opts.drift + wave * 0.15;
+    if (opts.spikeAt !== undefined && i === opts.spikeAt) v += opts.spike ?? 0;
+    v = Math.min(opts.max, Math.max(opts.min, v));
+    out.push(Number(v.toFixed(2)));
+  }
+  return out;
+}
+
+/** Turn raw values into the API's {t,v} series over the last `spanMs`. */
+function series(values: number[], spanMs: number): SeriesPoint[] {
+  const step = spanMs / values.length;
+  return values.map((v, i) => ({ t: iso(spanMs - i * step), v }));
+}
+
+// ---------------------------------------------------------------- catalogue
+
+const ROUTES = [
+  { method: "POST", path: "/api/v1/payments" },
+  { method: "GET", path: "/api/v1/payments/{id}" },
+  { method: "POST", path: "/api/v1/refunds" },
+  { method: "GET", path: "/api/v1/customers/{id}/methods" },
+  { method: "POST", path: "/api/v1/webhooks/stripe" },
+  { method: "GET", path: "/api/v1/balance" },
+  { method: "POST", path: "/api/v1/payouts" },
+  { method: "GET", path: "/api/v1/mandates" },
+] as const;
+
+const ENVIRONMENTS = ["production", "staging"];
+const RELEASES = ["2026.8.1", "2026.7.4"];
+
+const TRACE_CHARS = "0123456789abcdef";
+function traceId(rng: () => number): string {
+  let s = "";
+  for (let i = 0; i < 32; i++) s += TRACE_CHARS[Math.floor(rng() * 16)];
+  return s;
+}
+
+export const FEATURED_TRACE = "4f9c2a10be7d48c3915ab0e6d7f21c84";
+export const FEATURED_EVENT = "01JQ7X9M4KDR2VNPQZ3T8YB6WA";
+export const FEATURED_GROUP = "npgsql-timeout-payments-insert";
+
+// ---------------------------------------------------------------- apps
+
+export const apps: AppSummary[] = [
+  {
+    appId: PRIMARY_APP,
+    name: "payments-api",
+    registered: true,
+    lastSeenAt: iso(9_000),
+    currentHealth: "Healthy",
+    connectionString: "Endpoint=https://telemetry.internal:4318;ApiKey=mq_live_9f2c…",
+  },
+  {
+    appId: "checkout-web",
+    name: "checkout-web",
+    registered: true,
+    lastSeenAt: iso(41_000),
+    currentHealth: "Degraded",
+    connectionString: "Endpoint=https://telemetry.internal:4318;ApiKey=mq_live_3ab7…",
+  },
+  {
+    appId: "notifications-worker",
+    name: "notifications-worker",
+    registered: true,
+    lastSeenAt: iso(126_000),
+    currentHealth: "Healthy",
+    connectionString: "Endpoint=https://telemetry.internal:4318;ApiKey=mq_live_c418…",
+  },
+  {
+    appId: "legacy-billing",
+    name: "legacy-billing",
+    registered: false,
+    lastSeenAt: iso(1000 * 60 * 60 * 30),
+    currentHealth: null,
+    connectionString: "Endpoint=https://telemetry.internal:4318;ApiKey=mq_live_0d55…",
+  },
+];
+
+export const dimensions: DimensionsResponse = {
+  environments: ENVIRONMENTS,
+  releases: RELEASES,
+};
+
+// ---------------------------------------------------------------- overview
+
+export const overview: OverviewResponse = {
+  appId: PRIMARY_APP,
+  from: iso(1000 * 60 * 60 * 24),
+  to: iso(0),
+  http: {
+    count: 1_284_663,
+    rps: 14.86,
+    // Fractions, not percentages — OverviewPage multiplies by 100. (Endpoint
+    // aggregates below use `errorRatePct`, which really is already a percent.)
+    // 5_395 / 1_284_663 = 0.42%, 39_226 / 1_284_663 = 3.05%.
+    errorRate5xx: 0.0042,
+    errorRate4xx: 0.0305,
+    latencyMs: { p50: 38, p95: 128, p99: 412 },
+    statusClasses: { "1xx": 0, "2xx": 1_231_902, "3xx": 8_140, "4xx": 39_226, "5xx": 5_395 },
+  },
+  health: { status: "Healthy", asOf: iso(24_000) },
+  resources: {
+    cpuPercentAvg: 34.2,
+    cpuPercentMax: 71.8,
+    workingSetBytesAvg: 1.82 * 1024 * 1024 * 1024,
+    workingSetBytesMax: 2.31 * 1024 * 1024 * 1024,
+  },
+};
+
+// ---------------------------------------------------------------- metrics
+
+const DAY = 1000 * 60 * 60 * 24;
+const N = 48; // 24h at a 30m step
+
+export const metrics: MetricsResponse = {
+  step: "30m",
+  series: {
+    cpu: series(wander(101, N, { start: 32, min: 8, max: 82, drift: 9, spikeAt: 31, spike: 24 }), DAY),
+    memory: series(
+      wander(202, N, { start: 1.82, min: 1.1, max: 2.4, drift: 0.12 }).map((g) => Math.round(g * 1024 * 1024 * 1024)),
+      DAY,
+    ),
+    rps: series(wander(303, N, { start: 14.8, min: 2.5, max: 31, drift: 3.4 }), DAY),
+    gcGen0: series(wander(404, N, { start: 142, min: 40, max: 260, drift: 26 }).map(Math.round), DAY),
+    gcGen1: series(wander(505, N, { start: 38, min: 8, max: 90, drift: 9 }).map(Math.round), DAY),
+    gcGen2: series(wander(606, N, { start: 4, min: 0, max: 14, drift: 1.6 }).map(Math.round), DAY),
+    threadpoolAvailableWorker: series(wander(707, N, { start: 48, min: 12, max: 64, drift: 6 }).map(Math.round), DAY),
+    threadpoolAvailableIo: series(wander(808, N, { start: 58, min: 30, max: 64, drift: 4 }).map(Math.round), DAY),
+  },
+};
+
+// ---------------------------------------------------------------- http
+
+/** Status codes a given verb can plausibly return — a GET never yields 201. */
+function statusFor(rng: () => number, method: string): number {
+  const r = rng();
+  if (r > 0.968) return method === "GET" ? pick(rng, [500, 503] as const) : pick(rng, [500, 502, 503] as const);
+  if (r > 0.9) {
+    return method === "GET"
+      ? pick(rng, [401, 404, 404] as const)
+      : pick(rng, [400, 409, 422] as const);
+  }
+  if (method === "GET") return r > 0.87 ? 304 : 200;
+  return pick(rng, [200, 201, 201, 204] as const);
+}
+
+/**
+ * The story the screenshots tell: one payment capture times out against
+ * Postgres. It is row 0 of the request log, the subject of the request-detail
+ * drawer, the head of the featured trace, and the newest occurrence of the
+ * featured exception group — so those four screens agree with each other.
+ */
+const FEATURED_REQUEST: HttpListItem = {
+  id: FEATURED_EVENT,
+  timestamp: iso(1000 * 60 * 4),
+  path: "/api/v1/payments",
+  method: "POST",
+  statusCode: 500,
+  durationMs: 5_012,
+  traceId: FEATURED_TRACE,
+  environment: "production",
+  release: "2026.8.1",
+};
+
+function makeHttpList(count: number): HttpListItem[] {
+  const rng = makeRng(1337);
+  const out: HttpListItem[] = [FEATURED_REQUEST];
+  for (let i = 1; i < count; i++) {
+    const route = pick(rng, ROUTES);
+    const status = statusFor(rng, route.method);
+    // 5xx responses skew slow; everything else clusters near p50.
+    const duration = status >= 500 ? 900 + rng() * 2600 : 12 + rng() * rng() * 640;
+    out.push({
+      id: `01JQ7X${(900000 + i).toString(36).toUpperCase()}DR2VNPQZ3T8Y`,
+      timestamp: iso(i * 7_400 + Math.floor(rng() * 3_000)),
+      path: route.path,
+      method: route.method,
+      statusCode: status,
+      durationMs: Number(duration.toFixed(1)),
+      traceId: traceId(rng),
+      environment: rng() > 0.18 ? "production" : "staging",
+      release: rng() > 0.25 ? "2026.8.1" : "2026.7.4",
+    });
+  }
+  return out;
+}
+
+export const httpList: HttpListItem[] = makeHttpList(50);
+
+export const httpDetail: HttpDetail = {
+  ...FEATURED_REQUEST,
+  host: "payments-api-7d9f4b6c8-x2mkq",
+  requestSizeBytes: 412,
+  responseSizeBytes: 274,
+  bodyUnavailable: false,
+  headers: {
+    "content-type": ["application/json; charset=utf-8"],
+    accept: ["application/json"],
+    authorization: ["***"],
+    "x-api-key": ["***"],
+    "user-agent": ["Metriquee.NetCore/1.4.2 (.NET 9.0.1; linux-x64)"],
+    "x-request-id": ["req_9f2ca104be7d"],
+    "x-forwarded-for": ["10.42.7.19"],
+    "idempotency-key": ["idem_4f9c2a10be7d48c3"],
+  },
+  requestBody: JSON.stringify(
+    {
+      amount: 4999,
+      currency: "EUR",
+      customerId: "cus_9F2CA104",
+      paymentMethod: { type: "card", token: "***" },
+      metadata: { orderId: "ord_88213", channel: "web" },
+    },
+    null,
+    2,
+  ),
+  responseBody: JSON.stringify(
+    {
+      type: "https://httpstatuses.io/500",
+      title: "An unexpected error occurred while capturing the payment.",
+      status: 500,
+      traceId: FEATURED_TRACE,
+    },
+    null,
+    2,
+  ),
+};
+
+// ---------------------------------------------------------------- endpoints
+
+export const endpoints: EndpointAggregate[] = [
+  { method: "POST", path: "/api/v1/payments", count: 418_204, errorRatePct: 0.61, throughputRps: 4.84, latencyMs: { p50: 41, p95: 143, p99: 487 }, statusClasses: { "1xx": 0, "2xx": 402_119, "3xx": 0, "4xx": 13_534, "5xx": 2_551 } },
+  { method: "GET", path: "/api/v1/payments/{id}", count: 361_882, errorRatePct: 0.08, throughputRps: 4.19, latencyMs: { p50: 12, p95: 38, p99: 96 }, statusClasses: { "1xx": 0, "2xx": 356_402, "3xx": 4_180, "4xx": 1_010, "5xx": 290 } },
+  { method: "POST", path: "/api/v1/webhooks/stripe", count: 184_226, errorRatePct: 1.94, throughputRps: 2.13, latencyMs: { p50: 88, p95: 402, p99: 1_284 }, statusClasses: { "1xx": 0, "2xx": 176_118, "3xx": 0, "4xx": 4_534, "5xx": 3_574 } },
+  { method: "GET", path: "/api/v1/customers/{id}/methods", count: 121_744, errorRatePct: 0.03, throughputRps: 1.41, latencyMs: { p50: 18, p95: 54, p99: 121 }, statusClasses: { "1xx": 0, "2xx": 120_982, "3xx": 720, "4xx": 6, "5xx": 36 } },
+  { method: "POST", path: "/api/v1/refunds", count: 96_318, errorRatePct: 0.44, throughputRps: 1.11, latencyMs: { p50: 62, p95: 198, p99: 640 }, statusClasses: { "1xx": 0, "2xx": 93_902, "3xx": 0, "4xx": 1_992, "5xx": 424 } },
+  { method: "GET", path: "/api/v1/balance", count: 58_431, errorRatePct: 0.01, throughputRps: 0.67, latencyMs: { p50: 9, p95: 24, p99: 61 }, statusClasses: { "1xx": 0, "2xx": 58_402, "3xx": 21, "4xx": 2, "5xx": 6 } },
+  { method: "POST", path: "/api/v1/payouts", count: 27_904, errorRatePct: 2.81, throughputRps: 0.32, latencyMs: { p50: 214, p95: 892, p99: 2_410 }, statusClasses: { "1xx": 0, "2xx": 26_820, "3xx": 0, "4xx": 300, "5xx": 784 } },
+  { method: "GET", path: "/api/v1/mandates", count: 15_954, errorRatePct: 0.11, throughputRps: 0.18, latencyMs: { p50: 22, p95: 71, p99: 154 }, statusClasses: { "1xx": 0, "2xx": 15_920, "3xx": 16, "4xx": 0, "5xx": 18 } },
+];
+
+// ---------------------------------------------------------------- exceptions
+
+const NPGSQL_STACK = `   at Npgsql.NpgsqlConnector.<ReadMessage>g__ReadMessageLong|218_0(NpgsqlConnector connector, Boolean async)
+   at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsumeOnly, CancellationToken cancellationToken)
+   at Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)
+   at Metriquee.Payments.Data.PaymentRepository.InsertAsync(Payment payment, CancellationToken ct) in /src/Payments/Data/PaymentRepository.cs:line 88
+   at Metriquee.Payments.Services.PaymentService.CaptureAsync(CaptureRequest request, CancellationToken ct) in /src/Payments/Services/PaymentService.cs:line 214
+   at Metriquee.Payments.Api.PaymentsController.Create(CreatePaymentRequest body, CancellationToken ct) in /src/Payments/Api/PaymentsController.cs:line 61
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ActionMethodExecutor.TaskOfIActionResultExecutor.Execute(ActionContext actionContext, IActionResultTypeMapper mapper, ObjectMethodExecutor executor, Object controller, Object[] arguments)`;
+
+export const exceptionGroups: ExceptionGroup[] = [
+  {
+    groupId: FEATURED_GROUP,
+    type: "Npgsql.NpgsqlException",
+    message: "Exception while reading from stream: Timeout during reading attempt",
+    count: 1_284,
+    firstSeen: iso(1000 * 60 * 60 * 19),
+    lastSeen: iso(1000 * 60 * 4),
+    affectedEndpoints: [
+      { method: "POST", path: "/api/v1/payments" },
+      { method: "POST", path: "/api/v1/payouts" },
+    ],
+    status: "open",
+    assigneeEmail: "operator@example.com",
+    linkedIssueUrl: "https://github.com/acme/payments-api/issues/2184",
+  },
+  {
+    groupId: "httprequest-stripe-connect-refused",
+    type: "System.Net.Http.HttpRequestException",
+    message: "Connection refused (api.stripe.com:443)",
+    count: 612,
+    firstSeen: iso(1000 * 60 * 60 * 14),
+    lastSeen: iso(1000 * 60 * 22),
+    affectedEndpoints: [{ method: "POST", path: "/api/v1/webhooks/stripe" }],
+    status: "regressed",
+    regressedInRelease: "2026.8.1",
+  },
+  {
+    groupId: "nullref-mandate-projection",
+    type: "System.NullReferenceException",
+    message: "Object reference not set to an instance of an object.",
+    count: 341,
+    firstSeen: iso(1000 * 60 * 60 * 22),
+    lastSeen: iso(1000 * 60 * 61),
+    affectedEndpoints: [{ method: "GET", path: "/api/v1/mandates" }],
+    status: "open",
+  },
+  {
+    groupId: "insufficient-funds-payout",
+    type: "Metriquee.Payments.InsufficientFundsException",
+    message: "Insufficient funds for payout 88213 (balance 41.02 EUR, requested 250.00 EUR)",
+    count: 208,
+    firstSeen: iso(1000 * 60 * 60 * 20),
+    lastSeen: iso(1000 * 60 * 96),
+    affectedEndpoints: [{ method: "POST", path: "/api/v1/payouts" }],
+    status: "ignored",
+    ignoredUntil: iso(-1000 * 60 * 60 * 72),
+  },
+  {
+    groupId: "json-invalid-control-char",
+    type: "System.Text.Json.JsonException",
+    message: "'0x1F' is an invalid character within a JSON string.",
+    count: 96,
+    firstSeen: iso(1000 * 60 * 60 * 23),
+    lastSeen: iso(1000 * 60 * 148),
+    affectedEndpoints: [{ method: "POST", path: "/api/v1/webhooks/stripe" }],
+    status: "resolved",
+    resolvedInRelease: "2026.8.1",
+  },
+  {
+    groupId: "taskcanceled-balance-upstream",
+    type: "System.Threading.Tasks.TaskCanceledException",
+    message: "The operation was canceled because it exceeded the configured 5s timeout.",
+    count: 74,
+    firstSeen: iso(1000 * 60 * 60 * 12),
+    lastSeen: iso(1000 * 60 * 210),
+    affectedEndpoints: [{ method: "GET", path: "/api/v1/balance" }],
+    status: "open",
+  },
+];
+
+export const exceptionDetail: ExceptionGroupDetail = {
+  group: exceptionGroups[0],
+  nextCursor: null,
+  comments: [
+    {
+      author: "operator@example.com",
+      text: "Correlates with the connection-pool exhaustion we saw during the 14:00 payout batch. Raising Max Pool Size to 200 in staging first.",
+      at: iso(1000 * 60 * 48),
+    },
+    {
+      author: "sre@example.com",
+      text: "Confirmed on the Postgres side — pg_stat_activity peaked at 198/200. Linked the tracking issue.",
+      at: iso(1000 * 60 * 26),
+    },
+  ],
+  occurrences: [0, 1, 2, 3, 4].map((i) => ({
+    id: `01JQ8EX${(700000 + i).toString(36).toUpperCase()}KDR2VNPQZ3`,
+    timestamp: iso(1000 * 60 * (4 + i * 37)),
+    traceId: i === 0 ? FEATURED_TRACE : traceId(makeRng(9000 + i)),
+    path: i % 3 === 2 ? "/api/v1/payouts" : "/api/v1/payments",
+    method: "POST",
+    type: "Npgsql.NpgsqlException",
+    message: "Exception while reading from stream: Timeout during reading attempt",
+    stackTrace: NPGSQL_STACK,
+    environment: "production",
+    release: "2026.8.1",
+    innerException: {
+      type: "System.TimeoutException",
+      message: "The operation has timed out.",
+      stackTrace:
+        "   at Npgsql.Internal.NpgsqlReadBuffer.<Ensure>g__EnsureLong|42_0(NpgsqlReadBuffer buffer, Int32 count, Boolean async, Boolean readingNotifications)",
+      innerException: null,
+    },
+  })),
+};
+
+// ---------------------------------------------------------------- search
+
+export const searchHits: SearchHit[] = [
+  {
+    id: "01JQ8F2M4KDR2VNPQZ3T8YB6WA",
+    timestamp: iso(1000 * 60 * 4),
+    eventType: "exception",
+    traceId: FEATURED_TRACE,
+    path: "/api/v1/payments",
+    method: "POST",
+    statusCode: 500,
+    durationMs: 5_012,
+    exceptionType: "Npgsql.NpgsqlException",
+    exceptionMessage: "Exception while reading from stream: Timeout during reading attempt",
+    environment: "production",
+    release: "2026.8.1",
+    host: "payments-api-7d9f4b6c8-x2mkq",
+    highlights: [
+      "Exception while reading from stream: <em>Timeout</em> during reading attempt",
+      "at Metriquee.Payments.Data.PaymentRepository.InsertAsync — command <em>timeout</em> 5s exceeded",
+    ],
+  },
+  {
+    id: "01JQ8F2M4KDR2VNPQZ3T8YB6WB",
+    timestamp: iso(1000 * 60 * 11),
+    eventType: "http",
+    traceId: "9a1c740eb32f45d78120ce6a4b8f3d92",
+    path: "/api/v1/payouts",
+    method: "POST",
+    statusCode: 503,
+    durationMs: 3_441,
+    exceptionType: null,
+    exceptionMessage: null,
+    environment: "production",
+    release: "2026.8.1",
+    host: "payments-api-7d9f4b6c8-lq47t",
+    highlights: ["upstream connect error — connection <em>timeout</em> after 3000ms"],
+  },
+  {
+    id: "01JQ8F2M4KDR2VNPQZ3T8YB6WC",
+    timestamp: iso(1000 * 60 * 26),
+    eventType: "health",
+    traceId: null,
+    path: null,
+    method: null,
+    statusCode: null,
+    durationMs: null,
+    exceptionType: null,
+    exceptionMessage: null,
+    environment: "production",
+    release: "2026.8.1",
+    host: "payments-api-7d9f4b6c8-x2mkq",
+    highlights: ["check <em>postgres</em>: Degraded — connection pool saturated (198/200)"],
+  },
+  {
+    id: "01JQ8F2M4KDR2VNPQZ3T8YB6WD",
+    timestamp: iso(1000 * 60 * 34),
+    eventType: "http",
+    traceId: "c4470b2ad9184e6fa2318ce07b6d9f51",
+    path: "/api/v1/webhooks/stripe",
+    method: "POST",
+    statusCode: 500,
+    durationMs: 1_284,
+    exceptionType: "System.Net.Http.HttpRequestException",
+    exceptionMessage: "Connection refused (api.stripe.com:443)",
+    environment: "production",
+    release: "2026.8.1",
+    host: "payments-api-7d9f4b6c8-lq47t",
+    highlights: ["Connection refused — retry budget exhausted after 3 attempts (<em>timeout</em>)"],
+  },
+  {
+    id: "01JQ8F2M4KDR2VNPQZ3T8YB6WE",
+    timestamp: iso(1000 * 60 * 52),
+    eventType: "exception",
+    traceId: "7e2f9013ab5c4d82910fbe37c4a6d015",
+    path: "/api/v1/balance",
+    method: "GET",
+    statusCode: 500,
+    durationMs: 5_001,
+    exceptionType: "System.Threading.Tasks.TaskCanceledException",
+    exceptionMessage: "The operation was canceled because it exceeded the configured 5s timeout.",
+    environment: "production",
+    release: "2026.8.1",
+    host: "payments-api-7d9f4b6c8-x2mkq",
+    highlights: ["operation canceled — configured 5s <em>timeout</em> exceeded"],
+  },
+];
+
+// ---------------------------------------------------------------- trace
+
+export const trace: TraceResponse = {
+  traceId: FEATURED_TRACE,
+  httpEvents: [
+    FEATURED_REQUEST,
+    {
+      id: "01JQ8G4M4KDR2VNPQZ3T8YB6WZ",
+      timestamp: iso(1000 * 60 * 4 + 40),
+      path: "/api/v1/customers/{id}/methods",
+      method: "GET",
+      statusCode: 200,
+      durationMs: 21.4,
+      traceId: FEATURED_TRACE,
+      environment: "production",
+      release: "2026.8.1",
+    },
+  ],
+  exceptions: exceptionDetail.occurrences.slice(0, 1),
+};
+
+// ---------------------------------------------------------------- health
+
+const CHECK_NAMES = ["postgres", "elasticsearch", "stripe-api", "redis-cache", "disk-space"];
+
+export const health: HealthResponse = {
+  current: {
+    status: "Degraded",
+    asOf: iso(24_000),
+    category: "ready",
+    entries: {
+      postgres: {
+        status: "Degraded",
+        description: "Connection pool saturated (198/200 active)",
+        exceptionMessage: null,
+        data: { activeConnections: 198, maxPoolSize: 200 },
+        duration: "00:00:00.4820000",
+        intervalSeconds: 30,
+        lastCheckedAt: iso(24_000),
+      },
+      elasticsearch: {
+        status: "Healthy",
+        description: "cluster status green · 5 shards",
+        exceptionMessage: null,
+        data: { status: "green", shards: 5 },
+        duration: "00:00:00.0180000",
+        intervalSeconds: 30,
+        lastCheckedAt: iso(24_000),
+      },
+      "stripe-api": {
+        status: "Healthy",
+        description: "reachable · 118ms",
+        exceptionMessage: null,
+        data: null,
+        duration: "00:00:00.1180000",
+        intervalSeconds: 60,
+        lastCheckedAt: iso(52_000),
+      },
+      "redis-cache": {
+        status: "Healthy",
+        description: "PONG · 2ms",
+        exceptionMessage: null,
+        data: null,
+        duration: "00:00:00.0020000",
+        intervalSeconds: 15,
+        lastCheckedAt: iso(11_000),
+      },
+      "disk-space": {
+        status: "Healthy",
+        description: "62% used of 200 GB",
+        exceptionMessage: null,
+        data: { usedPct: 62 },
+        duration: "00:00:00.0040000",
+        intervalSeconds: 300,
+        lastCheckedAt: iso(140_000),
+      },
+    },
+  },
+  nextCursor: null,
+  // Newest-first, matching HealthReads.GetAsync (Sort.Descending(Timestamp)).
+  // Index 0 is "now", so the ongoing postgres degradation occupies the first
+  // few samples and agrees with `current.status` above; the brief Unhealthy
+  // blip ~1.8h ago gives the strip some history to show.
+  timeline: Array.from({ length: 120 }, (_, i) => {
+    const ongoing = i <= 4; // last ~hour — the incident still open
+    const earlier = i >= 9 && i <= 13; // lead-in, ~1.8-2.6h ago
+    const status = i === 9 ? "Unhealthy" : ongoing || earlier ? "Degraded" : "Healthy";
+    return {
+      timestamp: iso(i * 1000 * 60 * 12),
+      category: "ready",
+      status,
+      entries: Object.fromEntries(
+        CHECK_NAMES.map((n) => [n, n === "postgres" ? status : "Healthy"]),
+      ) as Record<string, string>,
+    };
+  }),
+};
+
+// ---------------------------------------------------------------- alerting
+
+export const channels: AlertChannel[] = [
+  {
+    id: "ch_telegram_ops",
+    type: "telegram",
+    name: "Ops Telegram",
+    enabled: true,
+    config: { chatId: "-1001234567890", url: null, headers: null, botTokenSet: true, secretSet: false },
+    createdAt: iso(1000 * 60 * 60 * 24 * 26),
+    updatedAt: iso(1000 * 60 * 60 * 30),
+    updatedBy: "operator@example.com",
+  },
+  {
+    id: "ch_webhook_pagerduty",
+    type: "webhook",
+    name: "PagerDuty bridge",
+    enabled: true,
+    config: {
+      chatId: null,
+      url: "https://events.pagerduty.com/v2/enqueue",
+      headers: { "X-Routing-Key": "***" },
+      botTokenSet: false,
+      secretSet: true,
+    },
+    createdAt: iso(1000 * 60 * 60 * 24 * 19),
+    updatedAt: iso(1000 * 60 * 60 * 72),
+    updatedBy: "sre@example.com",
+  },
+  {
+    id: "ch_webhook_slack",
+    type: "webhook",
+    name: "#payments-alerts",
+    enabled: false,
+    config: {
+      chatId: null,
+      url: "https://hooks.slack.com/services/T00/B00/XXXX",
+      headers: null,
+      botTokenSet: false,
+      secretSet: true,
+    },
+    createdAt: iso(1000 * 60 * 60 * 24 * 11),
+    updatedAt: iso(1000 * 60 * 60 * 24 * 4),
+    updatedBy: "operator@example.com",
+  },
+];
+
+export const rules: AlertRule[] = [
+  {
+    id: "rule_5xx_prod",
+    appId: PRIMARY_APP,
+    name: "5xx error rate above 1%",
+    enabled: true,
+    conditionType: "error-rate",
+    threshold: 1,
+    windowSeconds: 300,
+    environmentFilter: "production",
+    severity: "critical",
+    channelIds: ["ch_telegram_ops", "ch_webhook_pagerduty"],
+    cooldownSeconds: 900,
+    createdAt: iso(1000 * 60 * 60 * 24 * 22),
+    updatedAt: iso(1000 * 60 * 60 * 40),
+    updatedBy: "operator@example.com",
+  },
+  {
+    id: "rule_p95_latency",
+    appId: PRIMARY_APP,
+    name: "p95 latency above 500ms",
+    enabled: true,
+    conditionType: "latency-p95",
+    threshold: 500,
+    windowSeconds: 600,
+    environmentFilter: "production",
+    severity: "warning",
+    channelIds: ["ch_telegram_ops"],
+    cooldownSeconds: 1800,
+    createdAt: iso(1000 * 60 * 60 * 24 * 18),
+    updatedAt: iso(1000 * 60 * 60 * 24 * 2),
+    updatedBy: "operator@example.com",
+  },
+  {
+    id: "rule_new_issue",
+    appId: "*",
+    name: "Any new exception issue",
+    enabled: true,
+    conditionType: "new-exception-issue",
+    threshold: null,
+    windowSeconds: null,
+    environmentFilter: null,
+    severity: "info",
+    channelIds: ["ch_telegram_ops"],
+    cooldownSeconds: 300,
+    createdAt: iso(1000 * 60 * 60 * 24 * 15),
+    updatedAt: iso(1000 * 60 * 60 * 24 * 15),
+    updatedBy: "sre@example.com",
+  },
+  {
+    id: "rule_health_degraded",
+    appId: PRIMARY_APP,
+    name: "Dependency health degraded",
+    enabled: false,
+    conditionType: "health-degraded",
+    threshold: null,
+    windowSeconds: 120,
+    environmentFilter: "production",
+    severity: "warning",
+    channelIds: ["ch_webhook_pagerduty"],
+    cooldownSeconds: 600,
+    createdAt: iso(1000 * 60 * 60 * 24 * 9),
+    updatedAt: iso(1000 * 60 * 60 * 24 * 3),
+    updatedBy: "operator@example.com",
+  },
+];
+
+export const alertHistory: AlertHistoryEntry[] = [
+  {
+    id: "ah_01",
+    ruleId: "rule_5xx_prod",
+    ruleName: "5xx error rate above 1%",
+    conditionType: "error-rate",
+    severity: "critical",
+    summary: "5xx error rate 2.14% over 5m (threshold 1%)",
+    observed: "2.14%",
+    environment: "production",
+    isRecovery: false,
+    firedAt: iso(1000 * 60 * 12),
+    deliveries: [
+      { channelId: "ch_telegram_ops", channelName: "Ops Telegram", type: "telegram", success: true, error: null },
+      { channelId: "ch_webhook_pagerduty", channelName: "PagerDuty bridge", type: "webhook", success: true, error: null },
+    ],
+  },
+  {
+    id: "ah_02",
+    ruleId: "rule_p95_latency",
+    ruleName: "p95 latency above 500ms",
+    conditionType: "latency-p95",
+    severity: "warning",
+    summary: "p95 latency 892ms over 10m (threshold 500ms)",
+    observed: "892ms",
+    environment: "production",
+    isRecovery: false,
+    firedAt: iso(1000 * 60 * 41),
+    deliveries: [
+      { channelId: "ch_telegram_ops", channelName: "Ops Telegram", type: "telegram", success: true, error: null },
+    ],
+  },
+  {
+    id: "ah_03",
+    ruleId: "rule_new_issue",
+    ruleName: "Any new exception issue",
+    conditionType: "new-exception-issue",
+    severity: "info",
+    summary: "New issue: Npgsql.NpgsqlException — Timeout during reading attempt",
+    observed: null,
+    environment: "production",
+    isRecovery: false,
+    firedAt: iso(1000 * 60 * 64),
+    deliveries: [
+      { channelId: "ch_telegram_ops", channelName: "Ops Telegram", type: "telegram", success: true, error: null },
+    ],
+  },
+  {
+    id: "ah_04",
+    ruleId: "rule_p95_latency",
+    ruleName: "p95 latency above 500ms",
+    conditionType: "latency-p95",
+    severity: "warning",
+    summary: "Recovered — p95 latency back to 138ms",
+    observed: "138ms",
+    environment: "production",
+    isRecovery: true,
+    firedAt: iso(1000 * 60 * 120),
+    deliveries: [
+      { channelId: "ch_telegram_ops", channelName: "Ops Telegram", type: "telegram", success: true, error: null },
+    ],
+  },
+  {
+    id: "ah_05",
+    ruleId: "rule_5xx_prod",
+    ruleName: "5xx error rate above 1%",
+    conditionType: "error-rate",
+    severity: "critical",
+    summary: "5xx error rate 1.42% over 5m (threshold 1%)",
+    observed: "1.42%",
+    environment: "production",
+    isRecovery: false,
+    firedAt: iso(1000 * 60 * 214),
+    deliveries: [
+      { channelId: "ch_telegram_ops", channelName: "Ops Telegram", type: "telegram", success: true, error: null },
+      {
+        channelId: "ch_webhook_pagerduty",
+        channelName: "PagerDuty bridge",
+        type: "webhook",
+        success: false,
+        error: "502 Bad Gateway from events.pagerduty.com",
+      },
+    ],
+  },
+];
+
+export const retention: RetentionResponse = {
+  managed: true,
+  note: "Retention is enforced by the worker service: HTTP events 30d, exceptions 90d, metrics 14d, health 14d.",
+  maxQueryRangeDays: 30,
+};
+
+// ---------------------------------------------------------------- router
+
+const paged = <T,>(items: T[]): Paged<T> => ({ items, nextCursor: null });
+
+/**
+ * Maps a Query API path to its fixture. Returns `undefined` for anything the
+ * screenshot run does not exercise, which the mock surfaces as a 404 so a
+ * missing fixture is visible rather than silently empty.
+ */
+export function resolveFixture(method: string, path: string): unknown {
+  if (method !== "GET") return null; // mutations succeed with an empty body
+
+  if (path === "/api/apps") return apps;
+  if (path === "/api/alerts/channels") return channels;
+  if (path === "/api/alerts/rules") return rules;
+  if (path === "/api/admin/retention") return retention;
+
+  const app = /^\/api\/apps\/([^/]+)(\/.*)?$/.exec(path);
+  if (app) {
+    const rest = app[2] ?? "";
+    if (rest === "" ) return apps[0];
+    if (rest === "/dimensions") return dimensions;
+    if (rest === "/overview") return overview;
+    if (rest === "/metrics") return metrics;
+    if (rest === "/health") return health;
+    if (rest === "/endpoints") return endpoints;
+    if (rest === "/http") return paged(httpList);
+    if (rest === "/exceptions") return paged(exceptionGroups);
+    if (rest === "/search") return paged(searchHits);
+    if (rest === "/alerts/history") return paged(alertHistory);
+    if (rest.startsWith("/http/")) return httpDetail;
+    if (rest.startsWith("/traces/")) return trace;
+
+    const group = /^\/exceptions\/([^/]+)$/.exec(rest);
+    if (group) {
+      const found = exceptionGroups.find((g) => g.groupId === group[1]);
+      return found ? { ...exceptionDetail, group: found } : exceptionDetail;
+    }
+  }
+
+  return undefined;
+}

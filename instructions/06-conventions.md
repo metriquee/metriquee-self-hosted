@@ -37,8 +37,8 @@ Conventions worth knowing before you change code. Authoritative detail:
 - The session token is kept in `localStorage` and sent as `Authorization: Bearer`.
 - The top bar's **environment** and **release** pickers are global filters that scope Overview, HTTP,
   Endpoints, Exceptions, Metrics, and Health; they appear only for apps whose agent reports those tags.
-- `VITE_QUERY_API_BASE` selects the Query API base (baked at build time for the Docker image via the
-  build arg; from `.env` for the dev server).
+- The Query API base is always the dashboard's own origin — nginx proxies `/api/` in the image, Vite
+  proxies it in dev. No API host is baked into the bundle, so one image serves any address.
 
 ## Tagging
 

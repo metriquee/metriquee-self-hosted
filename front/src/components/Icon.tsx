@@ -40,6 +40,9 @@ interface IconProps {
   style?: React.CSSProperties;
 }
 
+// `stroke` is applied as CSS rather than as an SVG presentation attribute.
+// Presentation attributes are not var()-substituted, so `stroke="var(--x)"`
+// resolves to nothing and the icon renders unstroked (i.e. invisible).
 export function Icon({ name, size = 16, stroke = "currentColor", strokeWidth = 1.8, style }: IconProps) {
   return (
     <svg
@@ -47,11 +50,10 @@ export function Icon({ name, size = 16, stroke = "currentColor", strokeWidth = 1
       height={size}
       viewBox="0 0 24 24"
       fill="none"
-      stroke={stroke}
       strokeWidth={strokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"
-      style={style}
+      style={{ stroke, ...style }}
       aria-hidden
     >
       <path d={ICONS[name]} />
@@ -59,9 +61,9 @@ export function Icon({ name, size = 16, stroke = "currentColor", strokeWidth = 1
   );
 }
 
-export function SearchIcon({ size = 15, stroke = "var(--text-3)", style }: { size?: number; stroke?: string; style?: React.CSSProperties }) {
+export function SearchIcon({ size = 15, stroke = "var(--mq-stone)", style }: { size?: number; stroke?: string; style?: React.CSSProperties }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={stroke} strokeWidth={2} strokeLinecap="round" style={style} aria-hidden>
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" strokeWidth={2} strokeLinecap="round" style={{ stroke, ...style }} aria-hidden>
       <circle cx="11" cy="11" r="7" />
       <path d="M21 21l-4-4" />
     </svg>

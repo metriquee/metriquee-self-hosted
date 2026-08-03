@@ -84,8 +84,7 @@ Errors are RFC7807 `problem+json`: `400` (bad params), `401` (auth), `404` (unkn
   "MinIO":   { "Endpoint": "minio:9000", "AccessKey": "...", "SecretKey": "...", "Bucket": "log-bodies", "Secure": false },
   "ElasticSearch": { "Url": "http://elasticsearch:9200", "Username": "...", "Password": "...", "Index": "log-events" }, // same cluster the worker indexes into
   "OperatorAuth": { "SessionTtlHours": 720 },        // login session lifetime
-  "Ingest":  { "BaseUrl": "http://localhost:8080" }, // public ingest API URL baked into connection strings
-  "Cors":    { "Origins": ["http://localhost:5173", "http://localhost:3000"] },
+  "Ingest":  { "BaseUrl": "", "Port": 5000 },        // ingest URL put into connection strings; empty = derive it from the request
   "QueryLimits": { "DefaultPageSize": 50, "MaxPageSize": 200, "MaxRangeDays": 31 }
 }
 ```

@@ -40,7 +40,7 @@ public static class QueryEndpoints
         // The response includes a ready-to-paste connection string (endpoint + key combined).
         api.MapPost("/apps", async Task<IResult> (
             RegisterAppRequest? request, RegisteredAppStore store,
-            IOptions<IngestSettings> ingest, CancellationToken ct) =>
+            IngestBaseUrlResolver ingest, CancellationToken ct) =>
         {
             if (request is null || string.IsNullOrWhiteSpace(request.Name))
                 return ApiResults.BadRequest("Field 'name' is required.");
@@ -54,7 +54,7 @@ public static class QueryEndpoints
                 name = doc.Name,
                 env = doc.Env,
                 apiKey = doc.ApiKey,
-                connectionString = ConnectionStrings.Build(ingest.Value.BaseUrl, doc.ApiKey)
+                connectionString = ConnectionStrings.Build(ingest.Resolve(), doc.ApiKey)
             });
         });
 

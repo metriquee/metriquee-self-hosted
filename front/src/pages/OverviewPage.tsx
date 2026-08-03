@@ -39,14 +39,14 @@ export function OverviewPage() {
     <div style={{ padding: "20px 22px 40px" }}>
       <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 18, gap: 12 }}>
         <div>
-          <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>
-            {app?.name ?? appId} <span style={{ color: "var(--text-3)", fontWeight: 500 }}>overview</span>
+          <h1 style={{ margin: 0, fontSize: "var(--fs-subtitle)", fontWeight: "var(--fw-bold)" }}>
+            {app?.name ?? appId} <span style={{ color: "var(--text-3)", fontWeight: "var(--fw-medium)" }}>overview</span>
           </h1>
-          <p style={{ margin: "5px 0 0", fontSize: 12.5, color: "var(--text-2)" }}>
+          <p style={{ margin: "5px 0 0", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
             {rangePreset(range).longLabel} · last seen {relTime(app?.lastSeenAt)}
           </p>
         </div>
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "6px 12px", borderRadius: 9, background: hm.soft, color: hm.color, fontSize: 12.5, fontWeight: 600 }}>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "6px 12px", borderRadius: "var(--r-lg)", background: hm.soft, color: hm.color, fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>
           <Icon name="health" size={15} stroke={hm.color} strokeWidth={2} />
           {hm.label}
         </span>
@@ -62,15 +62,15 @@ export function OverviewPage() {
       <div style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr", gap: 12, marginBottom: 14 }}>
         <Card style={{ padding: "14px 16px 8px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-            <span style={{ fontSize: 12.5, fontWeight: 600 }}>Requests / second</span>
-            <span className="mono" style={{ fontSize: 11, color: "var(--text-3)" }}>step {metrics.data?.step ?? "—"}</span>
+            <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>Requests / second</span>
+            <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>step {metrics.data?.step ?? "—"}</span>
           </div>
           {metrics.isLoading ? <Skeleton height={180} /> : <Chart kind="area" height={180} line={pal.accent} theme={theme} data={rpsData} />}
         </Card>
         <Card style={{ padding: "14px 16px 8px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-            <span style={{ fontSize: 12.5, fontWeight: 600 }}>Status classes</span>
-            <span className="mono" style={{ fontSize: 11, color: "var(--text-3)" }}>{rangePreset(range).label}</span>
+            <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>Status classes</span>
+            <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>{rangePreset(range).label}</span>
           </div>
           <Chart
             kind="bar"
@@ -88,8 +88,8 @@ export function OverviewPage() {
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 14 }}>
         <Card style={{ padding: "14px 16px 8px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-            <span style={{ fontSize: 12.5, fontWeight: 600 }}>Latency percentiles</span>
-            <span className="mono" style={{ fontSize: 11, color: "var(--text-3)" }}>current · ms</span>
+            <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>Latency percentiles</span>
+            <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>current · ms</span>
           </div>
           <Chart
             kind="bar"
@@ -104,8 +104,8 @@ export function OverviewPage() {
         </Card>
         <Card style={{ padding: "14px 16px 8px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-            <span style={{ fontSize: 12.5, fontWeight: 600 }}>CPU &amp; memory</span>
-            <div className="mono" style={{ display: "flex", gap: 12, fontSize: 11 }}>
+            <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>CPU &amp; memory</span>
+            <div className="mono" style={{ display: "flex", gap: 12, fontSize: "var(--fs-caption)" }}>
               <span style={{ color: "var(--accent-2)" }}>● CPU %</span>
               <span style={{ color: "var(--info)" }}>● WS MB</span>
             </div>
@@ -118,13 +118,13 @@ export function OverviewPage() {
         <CardHeader
           title="Recent exceptions"
           right={
-            <button className="btn btn-ghost" onClick={() => navigate(`/apps/${appId}/exceptions`)} style={{ fontSize: 12 }}>
+            <button className="btn btn-ghost" onClick={() => navigate(`/apps/${appId}/exceptions`)} style={{ fontSize: "var(--fs-caption)" }}>
               View all →
             </button>
           }
         />
         {recent.length === 0 ? (
-          <div style={{ padding: "24px 16px", fontSize: 12.5, color: "var(--text-3)" }}>No exceptions in this range. 🎉</div>
+          <div style={{ padding: "24px 16px", fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>No exceptions in this range. 🎉</div>
         ) : (
           recent.map((e) => (
             <button
@@ -133,14 +133,14 @@ export function OverviewPage() {
               className="row-hover"
               style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", padding: "11px 16px", border: "none", borderBottom: "1px solid var(--border)", background: "none", color: "var(--text)", cursor: "pointer", textAlign: "left", font: "inherit" }}
             >
-              <span style={{ width: 8, height: 8, borderRadius: 2, background: exceptionLevelColor(e.type), flex: "none" }} />
+              <span style={{ width: 8, height: 8, borderRadius: "var(--r-xs)", background: exceptionLevelColor(e.type), flex: "none" }} />
               <span style={{ minWidth: 0, flex: 1 }}>
-                <span className="mono" style={{ display: "block", fontSize: 12.5, fontWeight: 600 }}>{e.type}</span>
-                <span style={{ display: "block", fontSize: 12, color: "var(--text-2)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 560 }}>{e.message}</span>
+                <span className="mono" style={{ display: "block", fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>{e.type}</span>
+                <span style={{ display: "block", fontSize: "var(--fs-caption)", color: "var(--text-2)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 560 }}>{e.message}</span>
               </span>
-              <span className="mono" style={{ fontSize: 12, color: "var(--text-2)", textAlign: "right" }}>
+              <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-2)", textAlign: "right" }}>
                 {fmtNum(e.count)}×<br />
-                <span style={{ color: "var(--text-3)", fontSize: 10.5 }}>{relTime(e.lastSeen)}</span>
+                <span style={{ color: "var(--text-3)", fontSize: "var(--fs-caption)" }}>{relTime(e.lastSeen)}</span>
               </span>
             </button>
           ))

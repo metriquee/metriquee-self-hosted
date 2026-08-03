@@ -9,9 +9,11 @@ using MongoDB.Driver;
 namespace Metriquee.QueryApi.Reads;
 
 public sealed class AppReads(
-    MongoCollections collections, HealthReads health, AppRegistry registry, IOptions<IngestSettings> ingest)
+    MongoCollections collections, HealthReads health, AppRegistry registry, IngestBaseUrlResolver ingest)
 {
-    private string IngestBaseUrl => ingest.Value.BaseUrl;
+    // Resolved per call: when Ingest__BaseUrl is unset this follows the host the
+    // operator actually reached the dashboard on.
+    private string IngestBaseUrl => ingest.Resolve();
 
 
     private static readonly string[] AllCollections =

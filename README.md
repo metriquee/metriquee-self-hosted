@@ -105,10 +105,14 @@ docker compose up -d --build    # builds + starts the full stack
 
 ### Then, either way
 
-1. Open the dashboard at **http://localhost:3000** and **create an operator account** (email + password).
+1. Open the dashboard at **http://localhost:3000** — or `http://<this-machine's-ip>:3000` from any
+   other device on the network — and **create an operator account** (email + password).
 2. Click **Register app** → copy the **connection string** it gives you.
 3. Paste it into your instrumented app's `Metriquee:Sender:ConnectionString` (see the
-   [agent package](../Packages/metriquee-netcore/README.md)) and run your app.
+   [agent package](../Packages/metriquee-netcore/README.md)) and run your app. The connection string
+   points at whichever host you opened the dashboard on, so registering from `http://<lan-ip>:3000`
+   gives apps on other machines a reachable ingest URL. Override with `INGEST_BASE_URL` when the
+   ingest API sits behind your own proxy or TLS.
 4. Watch requests, errors, and metrics show up in the dashboard.
 
 Full installer detail (flags, production vs dev, re-runs): [instructions/05-deployment.md](instructions/05-deployment.md).
@@ -178,12 +182,17 @@ dev defaults — change them in `.env` for any real deployment.**
 
 ## Troubleshooting
 
-- **Dashboard loads but shows no data / network errors** → the Query API must allow the dashboard
-  origin. `CORS_ORIGIN_0` defaults to `http://localhost:3000`; set it to your real dashboard URL.
+- **Dashboard loads but shows no data / network errors** → the dashboard calls the Query API
+  same-origin (its nginx proxies `/api/` to the `query-api` container), so this is never a CORS
+  problem. Check that the dashboard container can actually reach the API:
+  `docker compose exec dashboard wget -qO- http://query-api:8080/healthz`.
 - **`docker compose` build can't find the dashboard** → run compose from `infrastructure/`; the
   `dashboard` service builds from `../front`.
 - **Nothing ingests** → check the app's connection string and that the ingest API is reachable
-  (`INGEST_API_PORT`, default `5000`). Keys are created via **Register app**.
+  (`INGEST_API_PORT`, default `5000`). Keys are created via **Register app**. If the connection
+  string says `localhost` but the app runs on another machine, you registered it from a dashboard
+  opened at `localhost` — re-open the dashboard on the address other machines use and copy the
+  connection string again.
 - **Data looks empty after ingest** → ingestion is async; give the worker a few seconds to drain the
   queue, and confirm Elasticsearch/Mongo came up healthy (`docker compose ps`).
 

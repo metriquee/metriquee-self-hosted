@@ -39,11 +39,13 @@ export function CardHeader({ title, right }: { title: ReactNode; right?: ReactNo
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
-        padding: "12px 16px",
+        gap: 12,
+        padding: "14px 20px",
         borderBottom: "1px solid var(--border)",
       }}
     >
-      <span style={{ fontSize: 12.5, fontWeight: 600 }}>{title}</span>
+      {/* body-sm-bold — the shared weight for card headers and pill labels */}
+      <span style={{ fontSize: "var(--fs-sm)", fontWeight: "var(--fw-bold)", letterSpacing: "var(--ls-sm)" }}>{title}</span>
       {right}
     </div>
   );
@@ -51,10 +53,13 @@ export function CardHeader({ title, right }: { title: ReactNode; right?: ReactNo
 
 export function PageHeader({ title, subtitle, right }: { title: ReactNode; subtitle?: ReactNode; right?: ReactNode }) {
   return (
-    <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 16, gap: 12 }}>
+    <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: "var(--sp-xl)", gap: 12 }}>
       <div>
-        <h1 style={{ margin: 0, fontSize: 19, fontWeight: 700 }}>{title}</h1>
-        {subtitle && <p style={{ margin: "5px 0 0", fontSize: 12.5, color: "var(--text-2)" }}>{subtitle}</p>}
+        {/* heading-md at the 500 display weight */}
+        <h1 style={{ margin: 0, fontSize: "var(--fs-h2)", fontWeight: "var(--fw-medium)", lineHeight: "var(--lh-h2)" }}>{title}</h1>
+        {subtitle && (
+          <p style={{ margin: "6px 0 0", fontSize: "var(--fs-sm)", letterSpacing: "var(--ls-sm)", color: "var(--text-2)" }}>{subtitle}</p>
+        )}
       </div>
       {right}
     </div>
@@ -76,15 +81,20 @@ export function StatusDot({ color, pulse, size = 8 }: { color: string; pulse?: b
   );
 }
 
+// Badges are always pills at caption-bold — squared chips are not part of
+// this design language.
 export function Badge({ children, color = "var(--text-2)", soft = "var(--surface-3)", mono }: { children: ReactNode; color?: string; soft?: string; mono?: boolean }) {
   return (
     <span
       className={mono ? "mono" : undefined}
       style={{
-        fontSize: 10.5,
-        fontWeight: 600,
-        padding: "2px 7px",
-        borderRadius: 6,
+        display: "inline-flex",
+        alignItems: "center",
+        fontSize: "var(--fs-caption)",
+        lineHeight: "var(--lh-caption)",
+        fontWeight: "var(--fw-bold)",
+        padding: "4px 10px",
+        borderRadius: "var(--r-full)",
         background: soft,
         color,
         whiteSpace: "nowrap",
@@ -98,12 +108,12 @@ export function Badge({ children, color = "var(--text-2)", soft = "var(--surface
 export function EmptyState({ title, hint, action }: { title: string; hint?: string; action?: ReactNode }) {
   return (
     <div style={{ padding: "48px 20px", textAlign: "center" }}>
-      <div style={{ display: "inline-flex", marginBottom: 10, color: "var(--text-3)" }}>
+      <div style={{ display: "inline-flex", marginBottom: 12, color: "var(--mq-stone)" }}>
         <Icon name="requests" size={32} strokeWidth={1.4} />
       </div>
-      <div style={{ fontSize: 13, fontWeight: 600, color: "var(--text-2)" }}>{title}</div>
-      {hint && <div style={{ fontSize: 12, color: "var(--text-3)", marginTop: 4 }}>{hint}</div>}
-      {action && <div style={{ marginTop: 12 }}>{action}</div>}
+      <div style={{ fontSize: "var(--fs-subtitle)", fontWeight: "var(--fw-bold)", color: "var(--text-2)" }}>{title}</div>
+      {hint && <div style={{ fontSize: "var(--fs-sm)", letterSpacing: "var(--ls-sm)", color: "var(--text-3)", marginTop: 6 }}>{hint}</div>}
+      {action && <div style={{ marginTop: "var(--sp-base)" }}>{action}</div>}
     </div>
   );
 }
@@ -118,10 +128,10 @@ export function ProblemBanner({ error, onRetry }: { error: unknown; onRetry?: ()
         display: "flex",
         alignItems: "flex-start",
         gap: 12,
-        padding: "14px 16px",
+        padding: "16px 20px",
         border: "1px solid var(--err)",
         background: "var(--err-soft)",
-        borderRadius: 11,
+        borderRadius: "var(--r-xl)",
         color: "var(--text)",
       }}
     >
@@ -129,11 +139,11 @@ export function ProblemBanner({ error, onRetry }: { error: unknown; onRetry?: ()
         <Icon name="exceptions" size={18} stroke="var(--err)" strokeWidth={2} />
       </span>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 13, fontWeight: 600 }}>
+        <div style={{ fontSize: "var(--fs-subtitle)", fontWeight: "var(--fw-bold)" }}>
           {status ? `${status} · ` : ""}
           {title}
         </div>
-        {detail && <div style={{ fontSize: 12, color: "var(--text-2)", marginTop: 3 }}>{detail}</div>}
+        {detail && <div style={{ fontSize: "var(--fs-sm)", letterSpacing: "var(--ls-sm)", color: "var(--text-2)", marginTop: 4 }}>{detail}</div>}
       </div>
       {onRetry && (
         <button className="btn btn-ghost" onClick={onRetry} style={{ flex: "none" }}>

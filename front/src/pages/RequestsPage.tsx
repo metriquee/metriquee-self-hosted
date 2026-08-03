@@ -75,8 +75,8 @@ export function RequestsPage() {
   return (
     <div style={{ padding: "18px 22px 40px" }}>
       <div style={{ marginBottom: 14 }}>
-        <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>HTTP requests</h1>
-        <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--text-2)" }}>
+        <h1 style={{ margin: 0, fontSize: "var(--fs-subtitle)", fontWeight: "var(--fw-bold)" }}>HTTP requests</h1>
+        <p style={{ margin: "4px 0 0", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
           {fmtNum(rows.length)} loaded{query.hasNextPage ? "+" : ""} · sorted by {sortCol} (loaded rows)
         </p>
       </div>
@@ -84,18 +84,18 @@ export function RequestsPage() {
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
         <div style={{ position: "relative", width: 260 }}>
           <SearchIcon style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)" }} />
-          <input value={pathInput} onChange={(e) => setPathInput(e.target.value)} placeholder="Filter by path…" className="mono" style={{ width: "100%", padding: "7px 10px 7px 31px", fontSize: 12 }} />
+          <input value={pathInput} onChange={(e) => setPathInput(e.target.value)} placeholder="Filter by path…" className="mono" style={{ width: "100%", padding: "7px 10px 7px 31px", fontSize: "var(--fs-caption)" }} />
         </div>
         <Segmented options={METHODS} value={method} onChange={setMethod} colorFor={(m) => (m === "all" ? "var(--text)" : methodColor(m))} />
         <Segmented options={STATUSES} value={status} onChange={setStatus} />
-        <button onClick={() => setSlowOnly((s) => !s)} className="btn" style={{ fontSize: 11, padding: "6px 10px", borderColor: slowOnly ? "var(--accent)" : "var(--border-2)", color: slowOnly ? "var(--accent-2)" : "var(--text-2)", background: slowOnly ? "var(--accent-soft)" : "var(--surface-2)" }}>
+        <button onClick={() => setSlowOnly((s) => !s)} className="btn" style={{ fontSize: "var(--fs-caption)", padding: "6px 10px", borderColor: slowOnly ? "var(--accent)" : "var(--border-2)", color: slowOnly ? "var(--accent-2)" : "var(--text-2)", background: slowOnly ? "var(--accent-soft)" : "var(--surface-2)" }}>
           Slow &gt; 1s
         </button>
-        {hasFilter && <button onClick={clearFilters} className="btn-ghost" style={{ fontSize: 12 }}>Clear</button>}
+        {hasFilter && <button onClick={clearFilters} className="btn-ghost" style={{ fontSize: "var(--fs-caption)" }}>Clear</button>}
       </div>
 
       <Card style={{ overflow: "hidden" }}>
-        <div className="mono" style={{ display: "grid", gridTemplateColumns: GRID, padding: "9px 14px", borderBottom: "1px solid var(--border)", background: "var(--surface-2)", fontSize: 10.5, fontWeight: 600, letterSpacing: ".04em", textTransform: "uppercase", color: "var(--text-3)" }}>
+        <div className="mono" style={{ display: "grid", gridTemplateColumns: GRID, padding: "9px 14px", borderBottom: "1px solid var(--border)", background: "var(--surface-2)", fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", letterSpacing: ".04em", textTransform: "uppercase", color: "var(--text-3)" }}>
           <SortBtn onClick={() => toggleSort("time")}>Time {arrow("time")}</SortBtn>
           <span>Method</span>
           <span>Path</span>
@@ -112,14 +112,14 @@ export function RequestsPage() {
         ) : query.error ? (
           <div style={{ padding: 16 }}><ProblemBanner error={query.error} onRetry={() => query.refetch()} /></div>
         ) : sorted.length === 0 ? (
-          <EmptyState title="No requests match your filters" action={hasFilter ? <button onClick={clearFilters} className="btn-ghost" style={{ fontSize: 12 }}>Clear filters</button> : undefined} />
+          <EmptyState title="No requests match your filters" action={hasFilter ? <button onClick={clearFilters} className="btn-ghost" style={{ fontSize: "var(--fs-caption)" }}>Clear filters</button> : undefined} />
         ) : (
           sorted.map((r) => <Row key={r.id} r={r} onOpen={() => openRow(r.id)} />)
         )}
 
         {query.hasNextPage && (
           <div style={{ padding: 12, textAlign: "center" }}>
-            <button onClick={() => query.fetchNextPage()} disabled={query.isFetchingNextPage} className="btn" style={{ fontSize: 12 }}>
+            <button onClick={() => query.fetchNextPage()} disabled={query.isFetchingNextPage} className="btn" style={{ fontSize: "var(--fs-caption)" }}>
               {query.isFetchingNextPage ? "Loading…" : "Load more"}
             </button>
           </div>
@@ -134,15 +134,15 @@ export function RequestsPage() {
 function Row({ r, onOpen }: { r: HttpListItem; onOpen: () => void }) {
   return (
     <button onClick={onOpen} className="row-hover" style={{ display: "grid", gridTemplateColumns: GRID, alignItems: "center", width: "100%", padding: "8px 14px", border: "none", borderBottom: "1px solid var(--border)", background: "none", color: "var(--text)", cursor: "pointer", textAlign: "left", font: "inherit" }}>
-      <span className="mono" style={{ fontSize: 11.5, color: "var(--text-2)" }}>{fmtClock(r.timestamp)}</span>
-      <span className="mono" style={{ fontSize: 11, fontWeight: 600, color: methodColor(r.method) }}>{r.method}</span>
-      <span className="mono" style={{ fontSize: 12.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", paddingRight: 10 }}>{r.path}</span>
-      <span className="mono" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11.5, fontWeight: 600, color: statusColor(r.statusCode) }}>
+      <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>{fmtClock(r.timestamp)}</span>
+      <span className="mono" style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", color: methodColor(r.method) }}>{r.method}</span>
+      <span className="mono" style={{ fontSize: "var(--fs-caption)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", paddingRight: 10 }}>{r.path}</span>
+      <span className="mono" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", color: statusColor(r.statusCode) }}>
         <span style={{ width: 6, height: 6, borderRadius: "50%", background: statusColor(r.statusCode) }} />
         {r.statusCode}
       </span>
-      <span className="mono" style={{ fontSize: 12, color: durColor(r.durationMs), fontWeight: 500 }}>{fmtMs(r.durationMs)}</span>
-      <span className="mono" style={{ fontSize: 11, color: "var(--text-3)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.traceId}</span>
+      <span className="mono" style={{ fontSize: "var(--fs-caption)", color: durColor(r.durationMs), fontWeight: "var(--fw-medium)" }}>{fmtMs(r.durationMs)}</span>
+      <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.traceId}</span>
       <span style={{ textAlign: "right" }}><Icon name="chevronRight" size={15} stroke="var(--text-3)" strokeWidth={2} /></span>
     </button>
   );
@@ -150,7 +150,7 @@ function Row({ r, onOpen }: { r: HttpListItem; onOpen: () => void }) {
 
 function SortBtn({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
   return (
-    <button onClick={onClick} style={{ textAlign: "left", background: "none", border: "none", color: "inherit", font: "inherit", fontSize: 10.5, fontWeight: 600, textTransform: "uppercase", letterSpacing: ".04em", cursor: "pointer", display: "flex", alignItems: "center", gap: 4 }}>
+    <button onClick={onClick} style={{ textAlign: "left", background: "none", border: "none", color: "inherit", font: "inherit", fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", textTransform: "uppercase", letterSpacing: ".04em", cursor: "pointer", display: "flex", alignItems: "center", gap: 4 }}>
       {children}
     </button>
   );
@@ -158,7 +158,7 @@ function SortBtn({ children, onClick }: { children: React.ReactNode; onClick: ()
 
 function Segmented({ options, value, onChange, colorFor }: { options: string[]; value: string; onChange: (v: string) => void; colorFor?: (v: string) => string }) {
   return (
-    <div style={{ display: "flex", gap: 2, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 8, padding: 2 }}>
+    <div style={{ display: "flex", gap: 2, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: "var(--r-lg)", padding: 2 }}>
       {options.map((o) => {
         const active = value === o;
         return (
@@ -166,7 +166,7 @@ function Segmented({ options, value, onChange, colorFor }: { options: string[]; 
             key={o}
             onClick={() => onChange(o)}
             className="mono"
-            style={{ padding: "5px 9px", border: "none", borderRadius: 6, cursor: "pointer", font: "inherit", fontSize: 11, fontWeight: 600, background: active ? "var(--surface)" : "transparent", color: active ? (colorFor ? colorFor(o) : "var(--text)") : "var(--text-3)" }}
+            style={{ padding: "5px 9px", border: "none", borderRadius: "var(--r-md)", cursor: "pointer", font: "inherit", fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", background: active ? "var(--surface)" : "transparent", color: active ? (colorFor ? colorFor(o) : "var(--text)") : "var(--text-3)" }}
           >
             {o}
           </button>

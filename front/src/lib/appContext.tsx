@@ -29,7 +29,8 @@ const AppContext = createContext<AppContextValue | null>(null);
 const REFRESH_MS = 10_000;
 
 function readTheme(): Theme {
-  return (localStorage.getItem("metriquee.theme") as Theme) || "dark";
+  // Meta's system is built on a white canvas, so light is the default.
+  return (localStorage.getItem("metriquee.theme") as Theme) || "light";
 }
 function readRange(): RangeKey {
   return (localStorage.getItem("metriquee.range") as RangeKey) || DEFAULT_RANGE;

@@ -252,13 +252,13 @@ services:
       ElasticSearch__Username: "${ES_APP_USER:-metriquee}"
       ElasticSearch__Password: "${ES_APP_PASSWORD:-metriquee}"
       # Public ingest API URL embedded in the connection string handed to apps on registration.
-      # Production has no bundled proxy, so this defaults to the ingest API's published port; set it to
-      # your externally reachable ingest API (e.g. behind your own proxy/TLS) for a real deployment.
-      Ingest__BaseUrl: "${INGEST_BASE_URL:-http://localhost:5000}"
-      # Browser origin(s) allowed to call this API (CORS). Defaults cover the dockerized
-      # dashboard (:3000) and the Vite dev server (:5173). Set to your real dashboard URL for prod.
-      Cors__Origins__0: "${CORS_ORIGIN_0:-http://localhost:3000}"
-      Cors__Origins__1: "${CORS_ORIGIN_1:-http://localhost:5173}"
+      # Empty by default: the URL is then derived from the host the operator reached the dashboard
+      # on, so registering from http://<lan-ip>:3000 hands out http://<lan-ip>:${INGEST_API_PORT}
+      # instead of a localhost that only resolves on this machine. Set INGEST_BASE_URL explicitly
+      # when the ingest API sits behind your own proxy/TLS or a different hostname.
+      Ingest__BaseUrl: "${INGEST_BASE_URL:-}"
+      # Published port of the ingest API, used when deriving the URL above.
+      Ingest__Port: "${INGEST_API_PORT:-5000}"
       # Optionally tune the login session lifetime (default 30 days):
       # OperatorAuth__SessionTtlHours: "720"
     healthcheck:
@@ -275,13 +275,15 @@ services:
     build:
       context: ../front
       dockerfile: Dockerfile
-      args:
-        # Browser calls the host-published query-api; override for a real deployment.
-        VITE_QUERY_API_BASE: "${DASHBOARD_QUERY_API_BASE:-http://localhost:5001}"
     container_name: metriquee-dashboard
     networks: [metriquee-net]
     depends_on:
       query-api:
         condition: service_healthy
+    environment:
+      # Where nginx proxies /api/ to. Runtime setting, not baked into the image —
+      # change it and restart the container, no rebuild. 8080 is the Query API's
+      # in-container port (5001 is only the host-side publish).
+      QUERY_API_UPSTREAM: "${QUERY_API_UPSTREAM:-http://query-api:8080}"
     ports:
       - "${DASHBOARD_PORT:-3000}:80"

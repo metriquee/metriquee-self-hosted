@@ -9,8 +9,6 @@ using MongoDB.Driver;
 
 var builder = WebApplication.CreateBuilder(args);
 
-const string DashboardCorsPolicy = "dashboard";
-
 builder.Services.AddOpenApi();
 
 // Storage backends (reused from the worker pipeline).
@@ -28,17 +26,18 @@ builder.Services.AddSingleton<AppRegistry>();
 builder.Services.Configure<OperatorAuthSettings>(builder.Configuration.GetSection(OperatorAuthSettings.SectionName));
 builder.Services.Configure<QueryLimitsSettings>(builder.Configuration.GetSection(QueryLimitsSettings.SectionName));
 builder.Services.Configure<IngestSettings>(builder.Configuration.GetSection(IngestSettings.SectionName));
+// The ingest URL in a connection string follows the request when Ingest__BaseUrl is unset,
+// so the resolver needs the current HttpContext.
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<IngestBaseUrlResolver>();
 
 // Email/password operator login: account store + session-token store (both Mongo-backed).
 builder.Services.AddSingleton<OperatorUserStore>();
 builder.Services.AddSingleton<OperatorSessionStore>();
 
-// CORS so the browser dashboard (separate origin) can call the API.
-builder.Services.AddCors(options => options.AddPolicy(DashboardCorsPolicy, policy =>
-{
-    var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:5173"];
-    policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod();
-}));
+// No CORS policy: the dashboard reaches this API same-origin, through its own
+// nginx in Docker and through the Vite proxy in dev. Browsers therefore never
+// send a cross-origin request here, and not answering one is the safer default.
 
 // Read services.
 builder.Services.AddScoped<AppReads>();
@@ -53,8 +52,6 @@ builder.Services.AddScoped<SearchReads>();
 builder.Services.AddAlerting();
 
 var app = builder.Build();
-
-app.UseCors(DashboardCorsPolicy);
 
 // Map storage outages to a retryable 503 instead of a 500.
 app.Use(async (context, next) =>

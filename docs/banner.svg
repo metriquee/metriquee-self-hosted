@@ -1,53 +1,41 @@
 <svg width="1280" height="340" viewBox="0 0 1280 340" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Metriquee — self-hosted application telemetry you actually own.">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1280" y2="340" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#5b21b6"/>
-      <stop offset="0.55" stop-color="#7c3aed"/>
-      <stop offset="1" stop-color="#a78bfa"/>
-    </linearGradient>
-    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.20"/>
-      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
-    </radialGradient>
-    <filter id="shadow" x="-40%" y="-40%" width="180%" height="180%">
-      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#3b0764" flood-opacity="0.35"/>
-    </filter>
-  </defs>
+  <!--
+    card-promo-strip: ink-deep ground, canvas text, 32px rounding.
+    Flat by design — the Meta system treats elevation as a commerce signal,
+    so there is no gradient, glow or drop shadow here.
 
-  <!-- backdrop -->
-  <rect width="1280" height="340" rx="24" fill="url(#bg)"/>
+    Font stack is the documented Optimistic VF fallback chain. GitHub will
+    not load a webfont into an <img>-embedded SVG, so this resolves to
+    Helvetica/Arial for most viewers, which is the intended fallback.
+  -->
+  <rect width="1280" height="340" rx="32" fill="#0a1317"/>
 
   <!-- telemetry pulse line running across the banner, behind the mark -->
-  <g stroke="#ffffff" stroke-opacity="0.16" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <g stroke="#0064e0" stroke-opacity="0.55" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round">
     <path d="M0 92 H360 l16 -40 l16 66 l18 -26 H540"/>
     <path d="M740 92 l16 -30 l16 52 l16 -22 H1280"/>
   </g>
-  <g fill="#ffffff" fill-opacity="0.20">
+  <g fill="#0064e0" fill-opacity="0.9">
     <circle cx="180" cy="92" r="3"/>
     <circle cx="960" cy="92" r="3"/>
     <circle cx="1140" cy="92" r="3"/>
   </g>
 
-  <!-- soft glow behind the app mark -->
-  <circle cx="640" cy="92" r="120" fill="url(#glow)"/>
-
-  <!-- app mark: white panel with the pulse glyph (matches favicon) -->
-  <g filter="url(#shadow)">
-    <rect x="592" y="44" width="96" height="96" rx="22" fill="#ffffff"/>
-  </g>
-  <g transform="translate(599.75 51.75) scale(3.5)" fill="none" stroke="#7c3aed"
+  <!-- app mark: cobalt tile with the pulse glyph (matches the app logo) -->
+  <rect x="592" y="44" width="96" height="96" rx="24" fill="#0064e0"/>
+  <g transform="translate(599.75 51.75) scale(3.5)" fill="none" stroke="#ffffff"
      stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
     <path d="M3 13h3l2 5 4-13 2 8h2"/>
-    <circle cx="20" cy="13" r="1.4" fill="#7c3aed" stroke="none"/>
+    <circle cx="20" cy="13" r="1.4" fill="#ffffff" stroke="none"/>
   </g>
 
-  <!-- wordmark -->
-  <text x="640" y="216" text-anchor="middle" fill="#ffffff"
-        font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif"
-        font-size="66" font-weight="700" letter-spacing="-1">Metriquee</text>
+  <!-- wordmark — hero-display weight (500), no letter-spacing -->
+  <text x="640" y="218" text-anchor="middle" fill="#ffffff"
+        font-family="Montserrat, Helvetica, Arial, 'Noto Sans', sans-serif"
+        font-size="66" font-weight="500">Metriquee</text>
 
-  <!-- tagline -->
-  <text x="640" y="262" text-anchor="middle" fill="#ede9fe"
-        font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif"
-        font-size="23" font-weight="400" letter-spacing="0.2">Self-hosted application telemetry you actually own.</text>
+  <!-- tagline — subtitle-md -->
+  <text x="640" y="264" text-anchor="middle" fill="#ffffff" fill-opacity="0.72"
+        font-family="Montserrat, Helvetica, Arial, 'Noto Sans', sans-serif"
+        font-size="23" font-weight="400">Self-hosted application telemetry you actually own.</text>
 </svg>

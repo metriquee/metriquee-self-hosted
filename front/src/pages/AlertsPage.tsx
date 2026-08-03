@@ -17,14 +17,15 @@ import { Icon } from "../components/Icon";
 
 const labelStyle: React.CSSProperties = {
   display: "block",
-  fontSize: 11,
-  fontWeight: 600,
+  fontSize: "var(--fs-caption)",
+  fontWeight: "var(--fw-bold)",
   letterSpacing: ".04em",
   textTransform: "uppercase",
   color: "var(--text-3)",
   marginBottom: 7,
 };
-const inputStyle: React.CSSProperties = { width: "100%", padding: "9px 12px", fontSize: 13, marginBottom: 14 };
+// text-input — 44px box, matching the pill buttons' effective height.
+const inputStyle: React.CSSProperties = { width: "100%", padding: "11px 12px", fontSize: "var(--fs-sm)", marginBottom: 14 };
 
 const CONDITION_META: Record<string, { label: string; threshold?: boolean; window?: boolean; unit?: string }> = {
   "new-exception-issue": { label: "New exception issue" },
@@ -134,10 +135,10 @@ function SectionHeader({ title, hint, onAdd, addLabel }: { title: string; hint: 
   return (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "13px 16px", borderBottom: "1px solid var(--border)", background: "var(--surface-2)" }}>
       <div>
-        <div style={{ fontSize: 13, fontWeight: 700 }}>{title}</div>
-        <div style={{ fontSize: 11.5, color: "var(--text-3)", marginTop: 2 }}>{hint}</div>
+        <div style={{ fontSize: "var(--fs-sm)", fontWeight: "var(--fw-bold)" }}>{title}</div>
+        <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", marginTop: 2 }}>{hint}</div>
       </div>
-      <button onClick={onAdd} className="btn btn-primary" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, padding: "7px 12px" }}>
+      <button onClick={onAdd} className="btn btn-primary" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "var(--fs-caption)", padding: "7px 12px" }}>
         <Icon name="plus" size={14} strokeWidth={2} />
         {addLabel}
       </button>
@@ -161,21 +162,21 @@ function ChannelRow({ channel, onEdit }: { channel: AlertChannel; onEdit: () => 
       <div style={{ minWidth: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <Badge color={tc.color} soft={tc.soft} mono>{channel.type}</Badge>
-          <span style={{ fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{channel.name}</span>
+          <span style={{ fontSize: "var(--fs-sm)", fontWeight: "var(--fw-bold)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{channel.name}</span>
         </div>
-        <div className="mono" style={{ fontSize: 11, color: "var(--text-3)", marginTop: 4, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+        <div className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", marginTop: 4, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
           {target || "—"}
           {channel.config.botTokenSet && " · token set"}
           {channel.config.secretSet && " · signed"}
         </div>
         {test.data && (
-          <div style={{ fontSize: 11, marginTop: 5, color: test.data.success ? "var(--ok)" : "var(--err)" }}>
+          <div style={{ fontSize: "var(--fs-caption)", marginTop: 5, color: test.data.success ? "var(--ok)" : "var(--err)" }}>
             {test.data.success ? "✓ Test sent" : `✗ ${test.data.error ?? "Test failed"}`}
           </div>
         )}
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-        <button onClick={() => test.mutate(channel.id)} disabled={test.isPending} className="btn" style={{ fontSize: 11.5, padding: "6px 10px" }}>
+        <button onClick={() => test.mutate(channel.id)} disabled={test.isPending} className="btn" style={{ fontSize: "var(--fs-caption)", padding: "6px 10px" }}>
           {test.isPending ? "Sending…" : "Test"}
         </button>
         <Toggle on={channel.enabled} pending={update.isPending} onChange={(v) => update.mutate({ id: channel.id, body: { enabled: v } })} />
@@ -210,12 +211,12 @@ function RuleRow({ rule, channelById, onEdit }: { rule: AlertRule; channelById: 
       <div style={{ minWidth: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <Badge color={sc.color} soft={sc.soft} mono>{rule.severity}</Badge>
-          <span style={{ fontSize: 13, fontWeight: 600 }}>{rule.name}</span>
+          <span style={{ fontSize: "var(--fs-sm)", fontWeight: "var(--fw-bold)" }}>{rule.name}</span>
           <Badge mono>{rule.appId === "*" ? "all apps" : rule.appId}</Badge>
           {rule.environmentFilter && <Badge mono color="var(--accent-2)" soft="var(--accent-soft)">{rule.environmentFilter}</Badge>}
         </div>
-        <div style={{ fontSize: 11.5, color: "var(--text-2)", marginTop: 4 }}>{summary}</div>
-        <div className="mono" style={{ fontSize: 11, color: "var(--text-3)", marginTop: 3, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+        <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-2)", marginTop: 4 }}>{summary}</div>
+        <div className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", marginTop: 3, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
           → {channelNames || "no channels"} · cooldown {Math.round(rule.cooldownSeconds / 60) || 1}m
         </div>
       </div>
@@ -242,7 +243,7 @@ function Toggle({ on, onChange, pending }: { on: boolean; onChange: (v: boolean)
       onClick={() => onChange(!on)}
       disabled={pending}
       title={on ? "Enabled — click to disable" : "Disabled — click to enable"}
-      style={{ width: 38, height: 22, borderRadius: 11, border: "none", cursor: "pointer", padding: 2, background: on ? "var(--ok)" : "var(--surface-3)", position: "relative", transition: "background .15s" }}
+      style={{ width: 38, height: 22, borderRadius: "var(--r-full)", border: "none", cursor: "pointer", padding: 2, background: on ? "var(--ok)" : "var(--surface-3)", position: "relative", transition: "background .15s" }}
     >
       <span style={{ display: "block", width: 18, height: 18, borderRadius: "50%", background: "#fff", transform: on ? "translateX(16px)" : "translateX(0)", transition: "transform .15s" }} />
     </button>
@@ -292,7 +293,9 @@ function ChannelModal({ edit, onClose }: { edit?: AlertChannel; onClose: () => v
             const disabled = isEdit && t !== edit!.type;
             return (
               <button type="button" key={t} disabled={disabled} onClick={() => setType(t)} className="mono"
-                style={{ flex: 1, padding: "9px 0", border: `1px solid ${active ? "var(--accent)" : "var(--border-2)"}`, borderRadius: 9, background: active ? "var(--accent-soft)" : "var(--surface-2)", color: active ? "var(--accent-2)" : "var(--text-2)", cursor: disabled ? "not-allowed" : "pointer", fontSize: 12.5, fontWeight: 600, opacity: disabled ? 0.4 : 1 }}>
+                // radio-option / radio-option-selected: selection is signalled
+                // by a 2px cobalt rule, not by a fill.
+                style={{ flex: 1, padding: active ? "10px 0" : "11px 0", border: active ? "2px solid var(--mq-primary-deep)" : "1px solid var(--border-2)", borderRadius: "var(--r-lg)", background: "var(--surface)", color: active ? "var(--accent)" : "var(--text-2)", cursor: disabled ? "not-allowed" : "pointer", fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", opacity: disabled ? 0.4 : 1 }}>
                 {t}
               </button>
             );
@@ -451,12 +454,12 @@ function RuleModal({ edit, channels, onClose }: { edit?: AlertRule; channels: Al
         </div>
 
         <label style={labelStyle}>Channels</label>
-        <div style={{ border: "1px solid var(--border)", borderRadius: 9, padding: channels.length ? 4 : 12, marginBottom: 14, maxHeight: 150, overflow: "auto" }}>
+        <div style={{ border: "1px solid var(--border)", borderRadius: "var(--r-lg)", padding: channels.length ? 4 : 12, marginBottom: 14, maxHeight: 150, overflow: "auto" }}>
           {channels.length === 0 ? (
-            <span style={{ fontSize: 12, color: "var(--text-3)" }}>No channels yet — add one first.</span>
+            <span style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>No channels yet — add one first.</span>
           ) : (
             channels.map((c) => (
-              <label key={c.id} style={{ display: "flex", alignItems: "center", gap: 9, padding: "6px 8px", cursor: "pointer", fontSize: 12.5 }}>
+              <label key={c.id} style={{ display: "flex", alignItems: "center", gap: 9, padding: "6px 8px", cursor: "pointer", fontSize: "var(--fs-caption)" }}>
                 <input type="checkbox" checked={channelIds.includes(c.id)} onChange={() => toggleChannel(c.id)} />
                 <Badge color={typeColor(c.type).color} soft={typeColor(c.type).soft} mono>{c.type}</Badge>
                 <span>{c.name}</span>
@@ -482,10 +485,10 @@ function RuleModal({ edit, channels, onClose }: { edit?: AlertRule; channels: Al
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
     <>
-      <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(3,6,10,.55)", zIndex: 90, animation: "mq-fade .15s" }} />
-      <div className="card" style={{ position: "fixed", top: "50%", left: "50%", transform: "translate(-50%,-50%)", width: 460, maxWidth: "92vw", maxHeight: "88vh", overflow: "auto", border: "1px solid var(--border-2)", borderRadius: 14, boxShadow: "var(--shadow)", zIndex: 91, animation: "mq-fade .15s" }}>
+      <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(10,19,23,.55)", zIndex: 90, animation: "mq-fade .15s" }} />
+      <div className="card" style={{ position: "fixed", top: "50%", left: "50%", transform: "translate(-50%,-50%)", width: 460, maxWidth: "92vw", maxHeight: "88vh", overflow: "auto", border: "1px solid var(--border-2)", borderRadius: "var(--r-xl)", boxShadow: "var(--shadow)", zIndex: 91, animation: "mq-fade .15s" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "16px 18px", borderBottom: "1px solid var(--border)", position: "sticky", top: 0, background: "var(--surface)", zIndex: 1 }}>
-          <span style={{ fontSize: 15, fontWeight: 700 }}>{title}</span>
+          <span style={{ fontSize: "var(--fs-body)", fontWeight: "var(--fw-bold)" }}>{title}</span>
           <button onClick={onClose} className="btn" style={{ width: 30, height: 30, display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}>
             <Icon name="close" size={16} strokeWidth={2} />
           </button>

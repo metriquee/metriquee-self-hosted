@@ -48,7 +48,7 @@ export function AlertHistoryPage() {
             padding: "9px 16px",
             borderBottom: "1px solid var(--border)",
             background: "var(--surface-2)",
-            fontSize: 11,
+            fontSize: "var(--fs-caption)",
             color: "var(--text-3)",
           }}
         >
@@ -71,7 +71,7 @@ export function AlertHistoryPage() {
             title="No alerts in this range"
             hint="When a rule fires (or recovers) it’ll be recorded here. Configure rules under Alerts."
             action={
-              <button onClick={() => navigate("/alerts")} className="btn-ghost" style={{ fontSize: 12 }}>
+              <button onClick={() => navigate("/alerts")} className="btn-ghost" style={{ fontSize: "var(--fs-caption)" }}>
                 Go to Alerts
               </button>
             }
@@ -82,7 +82,7 @@ export function AlertHistoryPage() {
 
         {query.hasNextPage && (
           <div style={{ padding: 12, textAlign: "center" }}>
-            <button onClick={() => query.fetchNextPage()} disabled={query.isFetchingNextPage} className="btn" style={{ fontSize: 12 }}>
+            <button onClick={() => query.fetchNextPage()} disabled={query.isFetchingNextPage} className="btn" style={{ fontSize: "var(--fs-caption)" }}>
               {query.isFetchingNextPage ? "Loading…" : "Load more"}
             </button>
           </div>
@@ -114,15 +114,15 @@ function Row({ a }: { a: AlertHistoryEntry }) {
         ) : (
           <Badge color={sev.color} soft={sev.soft} mono>{a.severity.toUpperCase()}</Badge>
         )}
-        <span className="mono" style={{ fontSize: 10.5, color: "var(--text-3)" }} title={a.firedAt}>{fmtClock(a.firedAt)}</span>
+        <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }} title={a.firedAt}>{fmtClock(a.firedAt)}</span>
       </span>
 
       <span style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 5 }}>
-        <span style={{ fontSize: 12.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-          {a.isRecovery && <span style={{ color: "var(--ok)", fontWeight: 600 }}>↩ </span>}
+        <span style={{ fontSize: "var(--fs-caption)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+          {a.isRecovery && <span style={{ color: "var(--ok)", fontWeight: "var(--fw-bold)" }}>↩ </span>}
           {a.summary}
         </span>
-        <span style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 11, color: "var(--text-3)" }}>
+        <span style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>
           <Badge mono>{condition}</Badge>
           <span style={{ color: "var(--text-2)" }}>{a.ruleName}</span>
           {a.observed && <span className="mono">· {a.observed}</span>}
@@ -132,7 +132,7 @@ function Row({ a }: { a: AlertHistoryEntry }) {
       <span style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
         {a.environment && <Badge mono>{a.environment}</Badge>}
         <DeliveryBadge total={a.deliveries.length} failed={failed.length} />
-        <span className="mono" style={{ fontSize: 10.5, color: "var(--text-3)" }} title={a.firedAt}>{relTime(a.firedAt)}</span>
+        <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }} title={a.firedAt}>{relTime(a.firedAt)}</span>
       </span>
     </div>
   );

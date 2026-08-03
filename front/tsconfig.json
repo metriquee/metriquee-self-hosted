@@ -25,5 +25,7 @@
       "@/*": ["src/*"]
     }
   },
-  "include": ["src", "vite.config.ts"]
+  // `capture` is included so the screenshot fixtures are type-checked against
+  // src/lib/types.ts — if the Query API contract changes, the build catches it.
+  "include": ["src", "capture", "vite.config.ts", "vite.capture.config.ts"]
 }

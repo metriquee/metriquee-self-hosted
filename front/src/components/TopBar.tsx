@@ -45,7 +45,7 @@ export function TopBar({ apps, appId }: { apps: AppSummary[]; appId: string | un
         display: "flex",
         alignItems: "center",
         gap: 12,
-        padding: "10px 18px",
+        padding: "12px 18px",
         borderBottom: "1px solid var(--border)",
         background: "var(--surface)",
         flex: "none",
@@ -58,10 +58,10 @@ export function TopBar({ apps, appId }: { apps: AppSummary[]; appId: string | un
         <button
           onClick={() => setMenuOpen((o) => !o)}
           className="btn"
-          style={{ display: "flex", alignItems: "center", gap: 9, padding: "6px 10px" }}
+          style={{ display: "flex", alignItems: "center", gap: 9, padding: "7px 14px" }}
         >
           <span style={{ width: 8, height: 8, borderRadius: "50%", background: hm.color, boxShadow: `0 0 0 3px ${hm.soft}` }} />
-          <span style={{ fontWeight: 600 }}>{current?.name ?? "Select app"}</span>
+          <span>{current?.name ?? "Select app"}</span>
           <Icon name="chevronDown" size={14} stroke="var(--text-3)" strokeWidth={2} />
         </button>
         {menuOpen && (
@@ -75,14 +75,14 @@ export function TopBar({ apps, appId }: { apps: AppSummary[]; appId: string | un
                 width: 300,
                 background: "var(--surface)",
                 border: "1px solid var(--border-2)",
-                borderRadius: 12,
+                borderRadius: "var(--r-xl)",
                 boxShadow: "var(--shadow)",
                 padding: 6,
                 zIndex: 40,
                 animation: "mq-fade .12s",
               }}
             >
-              <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: ".07em", textTransform: "uppercase", color: "var(--text-3)", padding: "8px 10px 6px" }}>
+              <div style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", letterSpacing: ".07em", textTransform: "uppercase", color: "var(--mq-stone)", padding: "8px 10px 6px" }}>
                 Applications · {apps.length}
               </div>
               {apps.map((a) => {
@@ -97,9 +97,9 @@ export function TopBar({ apps, appId }: { apps: AppSummary[]; appId: string | un
                       alignItems: "center",
                       gap: 10,
                       width: "100%",
-                      padding: "8px 10px",
+                      padding: "9px 12px",
                       border: "none",
-                      borderRadius: 8,
+                      borderRadius: "var(--r-lg)",
                       background: a.appId === appId ? "var(--surface-2)" : "transparent",
                       color: "var(--text)",
                       cursor: "pointer",
@@ -109,18 +109,18 @@ export function TopBar({ apps, appId }: { apps: AppSummary[]; appId: string | un
                   >
                     <span style={{ width: 8, height: 8, borderRadius: "50%", background: am.color, flex: "none" }} />
                     <span style={{ flex: 1, minWidth: 0 }}>
-                      <span style={{ display: "block", fontSize: 13, fontWeight: 600 }}>{a.name}</span>
-                      <span className="mono" style={{ display: "block", fontSize: 10, color: "var(--text-3)" }}>
+                      <span style={{ display: "block", fontSize: "var(--fs-sm)", fontWeight: "var(--fw-bold)" }}>{a.name}</span>
+                      <span className="mono" style={{ display: "block", fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>
                         {a.appId} · {relTime(a.lastSeenAt)}
                       </span>
                     </span>
                     {!a.registered && (
-                      <span className="mono" style={{ fontSize: 10, color: "var(--warn)" }}>unregistered</span>
+                      <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--warn)" }}>unregistered</span>
                     )}
                   </button>
                 );
               })}
-              {apps.length === 0 && <div style={{ padding: "10px", fontSize: 12, color: "var(--text-3)" }}>No apps reporting yet.</div>}
+              {apps.length === 0 && <div style={{ padding: "10px", fontSize: "var(--fs-sm)", color: "var(--text-3)" }}>No apps reporting yet.</div>}
             </div>
           </>
         )}
@@ -128,8 +128,8 @@ export function TopBar({ apps, appId }: { apps: AppSummary[]; appId: string | un
 
       <span style={{ width: 1, height: 22, background: "var(--border)" }} />
 
-      {/* time range */}
-      <div style={{ display: "flex", alignItems: "center", gap: 2, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 9, padding: 2 }}>
+      {/* time range — pill-tab group; the dark fill marks the active step */}
+      <div style={{ display: "flex", alignItems: "center", gap: 2, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: "var(--r-full)", padding: 3 }}>
         {RANGES.map((r) => {
           const active = range === r.key;
           return (
@@ -138,15 +138,15 @@ export function TopBar({ apps, appId }: { apps: AppSummary[]; appId: string | un
               onClick={() => setRange(r.key)}
               className="mono"
               style={{
-                padding: "5px 9px",
+                padding: "5px 12px",
                 border: "none",
-                borderRadius: 7,
+                borderRadius: "var(--r-full)",
                 cursor: "pointer",
                 font: "inherit",
-                fontSize: 12,
-                fontWeight: active ? 600 : 500,
-                background: active ? "var(--surface)" : "transparent",
-                color: active ? "var(--text)" : "var(--text-3)",
+                fontSize: "var(--fs-caption)",
+                fontWeight: active ? "var(--fw-bold)" : "var(--fw-regular)",
+                background: active ? "var(--mq-ink-deep)" : "transparent",
+                color: active ? "var(--mq-canvas)" : "var(--text-3)",
               }}
             >
               {r.label}
@@ -176,42 +176,52 @@ export function TopBar({ apps, appId }: { apps: AppSummary[]; appId: string | un
           display: "flex",
           alignItems: "center",
           gap: 7,
-          padding: "6px 11px",
-          border: `1px solid ${autoRefresh ? "var(--ok)" : "var(--border-2)"}`,
-          borderRadius: 9,
-          background: autoRefresh ? "var(--ok-soft)" : "var(--surface-2)",
+          padding: "7px 14px",
+          border: `2px solid ${autoRefresh ? "var(--ok)" : "var(--border-2)"}`,
+          borderRadius: "var(--r-full)",
+          background: autoRefresh ? "var(--ok-soft)" : "transparent",
           color: autoRefresh ? "var(--ok)" : "var(--text-2)",
           cursor: "pointer",
           font: "inherit",
-          fontSize: 12,
-          fontWeight: 500,
+          fontSize: "var(--fs-caption)",
+          fontWeight: "var(--fw-bold)",
+          whiteSpace: "nowrap",
         }}
       >
         <span style={{ width: 7, height: 7, borderRadius: "50%", background: autoRefresh ? "var(--ok)" : "var(--text-3)", animation: autoRefresh ? "mq-pulse 2s infinite" : undefined }} />
         {autoRefresh ? "Live" : "Paused"}
       </button>
 
-      <button onClick={refreshNow} title="Refresh now" className="btn" style={{ width: 34, height: 34, display: "flex", alignItems: "center", justifyContent: "center", padding: 0, color: "var(--text-2)" }}>
+      {/* button-icon-circular — 40x40 utility */}
+      <button onClick={refreshNow} title="Refresh now" className="btn" style={{ width: 40, height: 40, flex: "none", display: "flex", alignItems: "center", justifyContent: "center", padding: 0, color: "var(--text-2)" }}>
         <Icon name="refresh" size={16} />
       </button>
 
       <div style={{ flex: 1 }} />
 
-      {/* trace search */}
+      {/* trace search — search-pill */}
       <div style={{ position: "relative", width: 270 }}>
-        <SearchIcon style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)" }} />
+        <SearchIcon style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)" }} />
         <input
           value={traceQ}
           onChange={(e) => setTraceQ(e.target.value)}
           onKeyDown={submitTrace}
           placeholder="Search by traceId…"
           className="mono"
-          style={{ width: "100%", padding: "7px 10px 7px 32px", fontSize: 12 }}
+          style={{
+            width: "100%",
+            height: 40,
+            padding: "0 14px 0 36px",
+            fontSize: "var(--fs-caption)",
+            background: "var(--surface-2)",
+            border: "1px solid transparent",
+            borderRadius: "var(--r-full)",
+          }}
         />
       </div>
 
       {/* theme toggle */}
-      <button onClick={toggleTheme} title="Toggle theme" className="btn" style={{ width: 34, height: 34, display: "flex", alignItems: "center", justifyContent: "center", padding: 0, color: "var(--text-2)" }}>
+      <button onClick={toggleTheme} title="Toggle theme" className="btn" style={{ width: 40, height: 40, flex: "none", display: "flex", alignItems: "center", justifyContent: "center", padding: 0, color: "var(--text-2)" }}>
         <Icon name={theme === "dark" ? "moon" : "sun"} size={17} />
       </button>
     </header>
@@ -239,15 +249,15 @@ function FilterPicker({ label, value, options, onChange }: { label: string; valu
           alignItems: "center",
           gap: 7,
           maxWidth: 190,
-          padding: "6px 10px",
+          padding: "7px 14px",
           borderColor: active ? "var(--accent)" : "var(--border-2)",
-          background: active ? "var(--accent-soft)" : "var(--surface-2)",
+          background: active ? "var(--accent-soft)" : "transparent",
         }}
       >
-        <span className="mono" style={{ fontSize: 10, fontWeight: 600, letterSpacing: ".05em", textTransform: "uppercase", color: "var(--text-3)" }}>
+        <span className="mono" style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", letterSpacing: ".05em", textTransform: "uppercase", color: "var(--mq-stone)" }}>
           {label}
         </span>
-        <span style={{ fontSize: 12, fontWeight: 600, color: active ? "var(--accent-2)" : "var(--text-2)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", color: active ? "var(--accent)" : "var(--text-2)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {value || "All"}
         </span>
         <Icon name="chevronDown" size={13} stroke="var(--text-3)" strokeWidth={2} />
@@ -265,7 +275,7 @@ function FilterPicker({ label, value, options, onChange }: { label: string; valu
               overflow: "auto",
               background: "var(--surface)",
               border: "1px solid var(--border-2)",
-              borderRadius: 12,
+              borderRadius: "var(--r-xl)",
               boxShadow: "var(--shadow)",
               padding: 6,
               zIndex: 40,
@@ -291,15 +301,15 @@ function PickerItem({ active, onClick, children }: { active: boolean; onClick: (
       style={{
         display: "block",
         width: "100%",
-        padding: "7px 10px",
+        padding: "8px 12px",
         border: "none",
-        borderRadius: 8,
+        borderRadius: "var(--r-lg)",
         background: active ? "var(--surface-2)" : "transparent",
         color: active ? "var(--text)" : "var(--text-2)",
         cursor: "pointer",
         font: "inherit",
-        fontSize: 12,
-        fontWeight: active ? 600 : 500,
+        fontSize: "var(--fs-caption)",
+        fontWeight: active ? "var(--fw-bold)" : "var(--fw-regular)",
         textAlign: "left",
         whiteSpace: "nowrap",
         overflow: "hidden",

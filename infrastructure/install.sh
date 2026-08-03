@@ -169,11 +169,11 @@ if ask _CUSTOM "Customize host ports? (y/N)" "N"; [ "${_CUSTOM:0:1}" = "y" ] || 
   ask INGEST_API_PORT "Ingest API port" "$INGEST_API_PORT"
 fi
 
-# Production has no bundled proxy — apps ingest straight to the ingest API.
-INGEST_BASE_URL="http://${PUBLIC_HOST}:${INGEST_API_PORT}"
-DASHBOARD_QUERY_API_BASE="http://${PUBLIC_HOST}:${QUERY_API_PORT}"
-CORS_ORIGIN_0="http://${PUBLIC_HOST}:${DASHBOARD_PORT}"
-CORS_ORIGIN_1="http://localhost:5173"
+# PUBLIC_HOST is only used for the summary below. No URL settings go into .env:
+# the dashboard reaches the Query API on its own origin through its bundled nginx,
+# and the Query API derives the ingest URL from the host the operator reached it
+# on, so both are right from whatever address you open. INGEST_BASE_URL stays
+# available as a manual override when ingest sits behind your own proxy/TLS.
 
 # --- 6. write .env ----------------------------------------------------------
 if [ -f .env ]; then
@@ -193,11 +193,6 @@ ELASTIC_PASSWORD=${ELASTIC_PASSWORD}
 ES_APP_USER=${ES_APP_USER}
 ES_APP_PASSWORD=${ES_APP_PASSWORD}
 ES_JAVA_OPTS=-Xms512m -Xmx512m
-
-INGEST_BASE_URL=${INGEST_BASE_URL}
-DASHBOARD_QUERY_API_BASE=${DASHBOARD_QUERY_API_BASE}
-CORS_ORIGIN_0=${CORS_ORIGIN_0}
-CORS_ORIGIN_1=${CORS_ORIGIN_1}
 
 INGEST_API_PORT=${INGEST_API_PORT}
 QUERY_API_PORT=${QUERY_API_PORT}

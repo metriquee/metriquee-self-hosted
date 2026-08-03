@@ -31,17 +31,17 @@ export function MetricsPage() {
   return (
     <div style={{ padding: "18px 22px 40px" }}>
       <div style={{ marginBottom: 14 }}>
-        <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Runtime metrics</h1>
-        <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--text-2)" }}>.NET process &amp; GC counters · {rangePreset(range).longLabel} · step {data?.step ?? "—"}</p>
+        <h1 style={{ margin: 0, fontSize: "var(--fs-subtitle)", fontWeight: "var(--fw-bold)" }}>Runtime metrics</h1>
+        <p style={{ margin: "4px 0 0", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>.NET process &amp; GC counters · {rangePreset(range).longLabel} · step {data?.step ?? "—"}</p>
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 12, marginBottom: 14 }}>
         {kpis.map((k) => (
           <div key={k.label} className="card" style={{ padding: "13px 15px" }}>
-            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: ".04em", textTransform: "uppercase", color: "var(--text-3)" }}>{k.label}</div>
+            <div style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", letterSpacing: ".04em", textTransform: "uppercase", color: "var(--text-3)" }}>{k.label}</div>
             <div style={{ display: "flex", alignItems: "baseline", gap: 5, marginTop: 7 }}>
-              <span className="mono" style={{ fontSize: 24, fontWeight: 700 }}>{k.value}</span>
-              <span style={{ fontSize: 12, color: "var(--text-3)" }}>{k.unit}</span>
+              <span className="mono" style={{ fontSize: "var(--fs-h3)", fontWeight: "var(--fw-bold)" }}>{k.value}</span>
+              <span style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>{k.unit}</span>
             </div>
           </div>
         ))}
@@ -99,8 +99,8 @@ function ChartCard({ title, legend, children }: { title: string; legend?: React.
   return (
     <Card style={{ padding: "14px 16px 8px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-        <span style={{ fontSize: 12.5, fontWeight: 600 }}>{title}</span>
-        <div className="mono" style={{ display: "flex", gap: 12, fontSize: 11, color: "var(--text-3)" }}>{legend}</div>
+        <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>{title}</span>
+        <div className="mono" style={{ display: "flex", gap: 12, fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>{legend}</div>
       </div>
       {children}
     </Card>

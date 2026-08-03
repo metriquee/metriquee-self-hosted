@@ -12,5 +12,14 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    // Mirrors the production nginx rule so the dashboard is same-origin in dev
+    // too. Without this, QUERY_API_BASE falls back to http://localhost:5173 and
+    // every /api call lands on the SPA fallback instead of the Query API.
+    proxy: {
+      "/api": {
+        target: process.env.VITE_DEV_API_TARGET ?? "http://localhost:5001",
+        changeOrigin: true,
+      },
+    },
   },
 });

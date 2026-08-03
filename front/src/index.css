@@ -1,86 +1,392 @@
-/* Metriquee dashboard — global design tokens (ported verbatim from the design mockup)
-   plus a small set of reusable utility classes. Theme is switched via data-theme on <html>. */
+/* Metriquee dashboard — Meta design system.
 
-* { box-sizing: border-box; }
-html, body, #root { margin: 0; padding: 0; height: 100%; }
+   Light is the default (Meta's canvas is white); [data-theme="dark"]
+   overrides on <html>. The dashboard keeps its own semantic token names
+   (--bg, --surface, --text, --accent …) because they are already good
+   names and are referenced several hundred times; each one is now a view
+   onto a Meta value. The raw Meta tokens are also exposed as --mq-* for
+   new code, alongside the shape, spacing and type scales.
+
+   Note on cobalt: DESIGN-meta.md reserves --mq-primary for in-product
+   commerce CTAs and withholds it from marketing surfaces. The dashboard
+   is entirely in-product, so cobalt is the correct primary here — which
+   is why the marketing site uses black ink pills and this app does not. */
+
+/* ============================================================
+   Colour
+   ============================================================ */
+:root,
+[data-theme='light'] {
+  /* Meta palette */
+  --mq-primary: #0064e0;
+  --mq-primary-deep: #0457cb;
+  --mq-primary-soft: #0091ff;
+  --mq-on-primary: #ffffff;
+  --mq-ink-button: #000000;
+  --mq-on-ink-button: #ffffff;
+  --mq-fb-blue: #1876f2;
+  --mq-canvas: #ffffff;
+  --mq-surface-soft: #f1f4f7;
+  --mq-ink-deep: #0a1317;
+  --mq-ink: #1c1e21;
+  --mq-charcoal: #444950;
+  --mq-slate: #4b4c4f;
+  --mq-steel: #5d6c7b;
+  --mq-stone: #8595a4;
+  --mq-hairline: #ced0d4;
+  --mq-hairline-soft: #dee3e9;
+  --mq-disabled-text: #bcc0c4;
+
+  /* Dashboard semantic layer */
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f1f4f7;
+  --surface-3: #e8edf2;
+  --border: #dee3e9;
+  --border-2: #ced0d4;
+  --text: #0a1317;
+  --text-2: #4b4c4f;
+  --text-3: #5d6c7b;
+
+  --accent: #0064e0;
+  --accent-2: #0457cb;
+  --accent-soft: rgba(0, 145, 255, 0.15);
+
+  --ok: #31a24c;
+  --ok-soft: rgba(49, 162, 76, 0.12);
+  --info: #1876f2;
+  --info-soft: rgba(24, 118, 242, 0.1);
+  --warn: #f7b928;
+  --warn-soft: rgba(247, 185, 40, 0.18);
+  --err: #e41e3f;
+  --err-soft: rgba(228, 30, 63, 0.1);
+
+  /* Elevation. Meta publishes only levels 1 and 2 (below); modals and
+     drawers need more lift than a sticky panel, so --shadow extends the
+     level-2 colour to a larger blur rather than inventing a new hue. */
+  --elev-1: rgba(0, 0, 0, 0.2) 1px 1px 0px 0px;
+  --elev-2: rgba(20, 22, 26, 0.3) 0px 1px 4px 0px;
+  --shadow: rgba(20, 22, 26, 0.24) 0px 8px 28px 0px;
+}
+
+/* Derived dark ramp — DESIGN-meta.md lists dark-mode tokens as a Known
+   Gap, so these are extrapolated: ink-deep becomes the canvas, the text
+   ramp inverts, and fills lift just enough to hold contrast. */
+[data-theme='dark'] {
+  --mq-primary: #2b82f0;
+  --mq-primary-deep: #0064e0;
+  --mq-primary-soft: #6cb2ff;
+  --mq-ink-button: #ffffff;
+  --mq-on-ink-button: #0a1317;
+  --mq-fb-blue: #4a95f5;
+  --mq-canvas: #0a1317;
+  --mq-surface-soft: #1b262c;
+  --mq-ink-deep: #f5f8fa;
+  --mq-ink: #e4e9ee;
+  --mq-charcoal: #c2cbd3;
+  --mq-slate: #aab5be;
+  --mq-steel: #8fa0ad;
+  --mq-stone: #6d7f8d;
+  --mq-hairline: rgba(222, 227, 233, 0.22);
+  --mq-hairline-soft: rgba(222, 227, 233, 0.12);
+  --mq-disabled-text: #55646f;
+
+  --bg: #0a1317;
+  --surface: #131c21;
+  --surface-2: #1b262c;
+  --surface-3: #243138;
+  --border: #1f2b32;
+  --border-2: #2d3b44;
+  --text: #f5f8fa;
+  --text-2: #aab5be;
+  --text-3: #8fa0ad;
+
+  --accent: #2b82f0;
+  --accent-2: #6cb2ff;
+  --accent-soft: rgba(43, 130, 240, 0.18);
+
+  --ok: #42c463;
+  --ok-soft: rgba(66, 196, 99, 0.15);
+  --info: #4a95f5;
+  --info-soft: rgba(74, 149, 245, 0.15);
+  --warn: #ffcb4d;
+  --warn-soft: rgba(255, 203, 77, 0.16);
+  --err: #ff5c78;
+  --err-soft: rgba(255, 92, 120, 0.15);
+
+  --shadow: rgba(0, 0, 0, 0.55) 0px 8px 28px 0px;
+}
+
+/* ============================================================
+   Type, shape and spacing scales
+   ============================================================ */
+:root {
+  /* Optimistic VF is Meta-proprietary; Montserrat is the documented
+     fallback and is what ships (see fonts.css). */
+  --font-sans: 'Optimistic VF', 'Montserrat', Helvetica, Arial, 'Noto Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* ss01 + ss02 always travel together; inert under Montserrat. */
+  --ff-heading: 'ss01', 'ss02';
+
+  --fs-h1: 36px;
+  --fs-h2: 28px;
+  --fs-h3: 24px;
+  --fs-subtitle: 18px;
+  --fs-body: 16px;
+  --fs-sm: 14px;
+  --fs-caption: 12px;
+
+  --fw-light: 300;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-bold: 700;
+
+  --lh-h1: 1.28;
+  --lh-h2: 1.21;
+  --lh-h3: 1.25;
+  --lh-subtitle: 1.44;
+  --lh-body: 1.5;
+  --lh-sm: 1.43;
+  --lh-caption: 1.33;
+
+  --ls-body: -0.16px;
+  --ls-sm: -0.14px;
+
+  --r-xs: 2px;
+  --r-sm: 4px;
+  --r-md: 6px;
+  --r-lg: 8px;
+  --r-xl: 16px;
+  --r-xxl: 24px;
+  --r-xxxl: 32px;
+  --r-full: 100px;
+  --r-circle: 9999px;
+
+  --sp-xxs: 4px;
+  --sp-xs: 8px;
+  --sp-sm: 10px;
+  --sp-md: 12px;
+  --sp-base: 16px;
+  --sp-lg: 20px;
+  --sp-xl: 24px;
+  --sp-xxl: 32px;
+  --sp-xxxl: 40px;
+}
+
+/* ============================================================
+   Base
+   ============================================================ */
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+}
 body {
-  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-family: var(--font-sans);
   background: var(--bg);
   color: var(--text);
-  font-size: 13px;
+  /* body-sm is the Meta token for dense secondary text — the right base
+     for a telemetry surface. (Was 13px, which is off-scale.) */
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-regular);
+  line-height: var(--lh-sm);
+  letter-spacing: var(--ls-sm);
+  -webkit-font-smoothing: antialiased;
 }
 
-::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: var(--border-2); border-radius: 6px; border: 2px solid transparent; background-clip: padding-box; }
-::-webkit-scrollbar-thumb:hover { background: var(--text-3); background-clip: padding-box; }
-
-:root, [data-theme="dark"] {
-  --bg:#0b0f14; --surface:#10151c; --surface-2:#161d27; --surface-3:#1d2632;
-  --border:#212c39; --border-2:#2c3848; --text:#e7eef6; --text-2:#9aabbf; --text-3:#637488;
-  --accent:#8b5cf6; --accent-2:#a78bfa; --accent-soft:rgba(139,92,246,.15);
-  --ok:#34d399; --ok-soft:rgba(52,211,153,.14); --info:#60a5fa; --info-soft:rgba(96,165,250,.14);
-  --warn:#fbbf24; --warn-soft:rgba(251,191,36,.15); --err:#f87171; --err-soft:rgba(248,113,113,.14);
-  --shadow:0 16px 40px rgba(0,0,0,.5);
+h1,
+h2,
+h3,
+h4 {
+  font-feature-settings: var(--ff-heading);
+  letter-spacing: 0;
 }
-[data-theme="light"] {
-  --bg:#eef1f6; --surface:#ffffff; --surface-2:#f4f6fa; --surface-3:#e9edf3;
-  --border:#e1e6ee; --border-2:#ccd5e1; --text:#101a26; --text-2:#54637a; --text-3:#8090a3;
-  --accent:#7c3aed; --accent-2:#6d28d9; --accent-soft:rgba(124,58,237,.10);
-  --ok:#0d9f6e; --ok-soft:rgba(13,159,110,.12); --info:#2563eb; --info-soft:rgba(37,99,235,.10);
-  --warn:#b45309; --warn-soft:rgba(217,119,6,.13); --err:#dc2626; --err-soft:rgba(220,38,38,.10);
-  --shadow:0 16px 40px rgba(16,24,40,.14);
+h1 {
+  font-size: var(--fs-h2);
+  font-weight: var(--fw-medium);
+  line-height: var(--lh-h2);
 }
 
-@keyframes mq-spin { to { transform: rotate(360deg); } }
-@keyframes mq-pulse { 0%,100% { opacity:1; } 50% { opacity:.35; } }
-@keyframes mq-shimmer { 0% { background-position: -400px 0; } 100% { background-position: 400px 0; } }
-@keyframes mq-slidein { from { transform: translateX(28px); opacity:0; } to { transform: translateX(0); opacity:1; } }
-@keyframes mq-fade { from { opacity:0; } to { opacity:1; } }
+a {
+  color: var(--accent);
+  font-weight: var(--fw-bold);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-2);
+  border-radius: var(--r-md);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-3);
+  background-clip: padding-box;
+}
+
+@keyframes mq-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes mq-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes mq-shimmer {
+  0% {
+    background-position: -400px 0;
+  }
+  100% {
+    background-position: 400px 0;
+  }
+}
+@keyframes mq-slidein {
+  from {
+    transform: translateX(28px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+@keyframes mq-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
 
 .mq-skel {
   background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface-3) 37%, var(--surface-2) 63%);
   background-size: 800px 100%;
   animation: mq-shimmer 1.3s infinite linear;
-  border-radius: 6px;
+  border-radius: var(--r-md);
 }
 
-/* ---- reusable primitives ---- */
-.mono { font-family: "IBM Plex Mono", monospace; }
+/* ============================================================
+   Primitives
+   ============================================================ */
+.mono {
+  font-family: var(--font-mono);
+}
+
+/* card-icon-feature chrome — 16px rounding is the tile standard. */
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 11px;
+  border-radius: var(--r-xl);
 }
+
+/* Every button is a pill. Squared buttons read as third-party widgets in
+   this design language and are not used anywhere in the app. */
 .btn {
   font: inherit;
-  border-radius: 9px;
+  font-weight: var(--fw-bold);
+  letter-spacing: var(--ls-sm);
+  border-radius: var(--r-full);
   cursor: pointer;
-  border: 1px solid var(--border-2);
-  background: var(--surface-2);
+  border: 2px solid var(--border-2);
+  background: transparent;
   color: var(--text);
-  padding: 7px 12px;
-  transition: background .12s;
+  padding: 8px 18px;
+  transition: background 0.12s, border-color 0.12s;
+  white-space: nowrap;
 }
-.btn:hover { background: var(--surface-3); }
-.btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn-primary:hover { background: var(--accent-2); }
-.btn-primary:disabled { opacity: .5; cursor: not-allowed; }
-.btn-ghost { background: none; border: none; color: var(--accent-2); font-weight: 600; padding: 0; }
-.btn-danger { background: var(--err); border-color: var(--err); color: #fff; }
-.btn-danger:hover { filter: brightness(.93); }
-.btn-danger:disabled { opacity: .5; cursor: not-allowed; }
+.btn:hover {
+  border-color: var(--text);
+}
 
-.row-hover:hover { background: var(--surface-2); }
+/* button-buy-cta — cobalt fill, the in-product primary action. */
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--mq-on-primary);
+}
+.btn-primary:hover {
+  background: var(--accent-2);
+  border-color: var(--accent-2);
+}
+.btn-primary:active {
+  background: var(--mq-primary-deep);
+}
+.btn-primary:disabled {
+  background: var(--mq-disabled-text);
+  border-color: var(--mq-disabled-text);
+  color: var(--mq-canvas);
+  cursor: not-allowed;
+}
 
-input, textarea, select {
+.btn-ghost {
+  background: none;
+  border: none;
+  color: var(--accent);
+  font-weight: var(--fw-bold);
+  padding: 0;
+}
+.btn-ghost:hover {
+  color: var(--accent-2);
+  border-color: transparent;
+}
+
+.btn-danger {
+  background: var(--err);
+  border-color: var(--err);
+  color: #fff;
+}
+.btn-danger:hover {
+  filter: brightness(0.93);
+  border-color: var(--err);
+}
+.btn-danger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.row-hover:hover {
+  background: var(--surface-2);
+}
+
+/* text-input — 8px rounding, hairline rule, 44px box to match the
+   pill buttons' effective height. */
+input:not([type='checkbox']):not([type='radio']),
+textarea,
+select {
   font: inherit;
   color: var(--text);
-  background: var(--surface-2);
+  background: var(--surface);
   border: 1px solid var(--border-2);
-  border-radius: 9px;
+  border-radius: var(--r-lg);
   outline: none;
 }
-input:focus, textarea:focus { border-color: var(--accent); }
-
-h1 { letter-spacing: -.01em; }
-a { color: var(--accent-2); }
+/* text-input-focused — the 2px Facebook-blue activation rule. */
+input:not([type='checkbox']):not([type='radio']):focus,
+textarea:focus,
+select:focus {
+  border: 2px solid var(--mq-fb-blue);
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--mq-stone);
+}
+/* Checkboxes and radios keep the cobalt selection signal. */
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--accent);
+}

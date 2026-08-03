@@ -51,8 +51,8 @@ export function AuthGate() {
             style={{
               width: 34,
               height: 34,
-              borderRadius: 9,
-              background: "linear-gradient(135deg,var(--accent),var(--accent-2))",
+              borderRadius: "var(--r-lg)",
+              background: "var(--accent)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
@@ -64,13 +64,13 @@ export function AuthGate() {
             </svg>
           </div>
           <div style={{ lineHeight: 1.1 }}>
-            <div style={{ fontWeight: 700, fontSize: 17 }}>Metriquee</div>
-            <div style={{ fontSize: 11, color: "var(--text-3)", letterSpacing: ".06em", textTransform: "uppercase" }}>Self-hosted</div>
+            <div style={{ fontWeight: "var(--fw-bold)", fontSize: "var(--fs-body)" }}>Metriquee</div>
+            <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", letterSpacing: ".06em", textTransform: "uppercase" }}>Self-hosted</div>
           </div>
         </div>
 
-        {/* mode tabs */}
-        <div style={{ display: "flex", gap: 2, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 9, padding: 2, marginBottom: 18 }}>
+        {/* mode tabs — pill-tab group */}
+        <div style={{ display: "flex", gap: 2, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: "var(--r-full)", padding: 3, marginBottom: 18 }}>
           {(["login", "register"] as Mode[]).map((m) => {
             const on = mode === m;
             return (
@@ -80,15 +80,15 @@ export function AuthGate() {
                 onClick={() => switchMode(m)}
                 style={{
                   flex: 1,
-                  padding: "8px 0",
+                  padding: "9px 0",
                   border: "none",
-                  borderRadius: 7,
+                  borderRadius: "var(--r-full)",
                   cursor: "pointer",
                   font: "inherit",
-                  fontSize: 12.5,
-                  fontWeight: 600,
-                  background: on ? "var(--surface)" : "transparent",
-                  color: on ? "var(--text)" : "var(--text-3)",
+                  fontSize: "var(--fs-caption)",
+                  fontWeight: "var(--fw-bold)",
+                  background: on ? "var(--mq-ink-deep)" : "transparent",
+                  color: on ? "var(--mq-canvas)" : "var(--text-3)",
                 }}
               >
                 {m === "login" ? "Sign in" : "Create account"}
@@ -104,7 +104,7 @@ export function AuthGate() {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="you@example.com"
-          style={{ width: "100%", padding: "10px 12px", fontSize: 13, marginBottom: 14 }}
+          style={{ width: "100%", padding: "11px 12px", fontSize: "var(--fs-sm)", marginBottom: 14 }}
         />
 
         <label style={labelStyle}>Password</label>
@@ -113,7 +113,7 @@ export function AuthGate() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder={isRegister ? "At least 8 characters" : "Your password"}
-          style={{ width: "100%", padding: "10px 12px", fontSize: 13, marginBottom: isRegister ? 14 : 16 }}
+          style={{ width: "100%", padding: "11px 12px", fontSize: "var(--fs-sm)", marginBottom: isRegister ? 14 : 16 }}
         />
 
         {isRegister && (
@@ -124,7 +124,7 @@ export function AuthGate() {
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
               placeholder="Re-enter password"
-              style={{ width: "100%", padding: "10px 12px", fontSize: 13, marginBottom: 16 }}
+              style={{ width: "100%", padding: "11px 12px", fontSize: "var(--fs-sm)", marginBottom: 16 }}
             />
           </>
         )}
@@ -145,7 +145,7 @@ export function AuthGate() {
           {active.isPending ? (isRegister ? "Creating…" : "Signing in…") : isRegister ? "Create account" : "Sign in"}
         </button>
 
-        <div style={{ fontSize: 11, color: "var(--text-3)", marginTop: 14, lineHeight: 1.5 }}>
+        <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", marginTop: 14, lineHeight: 1.5 }}>
           {isRegister
             ? "Anyone with access to this instance can create an operator account."
             : "Stored in this browser only. Sign out to end the session."}
@@ -157,8 +157,8 @@ export function AuthGate() {
 
 const labelStyle: React.CSSProperties = {
   display: "block",
-  fontSize: 11,
-  fontWeight: 600,
+  fontSize: "var(--fs-caption)",
+  fontWeight: "var(--fw-bold)",
   letterSpacing: ".04em",
   textTransform: "uppercase",
   color: "var(--text-3)",

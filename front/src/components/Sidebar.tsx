@@ -34,6 +34,8 @@ export function Sidebar({ appId }: { appId: string | undefined }) {
     { key: "settings", label: "Settings", icon: "settings", to: "/settings", match: (p) => p === "/settings" },
   ];
 
+  // button-pill-tab / -active: the dark ink fill replaces the border on the
+  // active item. No left accent rail — that is not a Meta navigation idiom.
   const renderGroup = (items: NavItem[]) =>
     items.map((item) => {
       const active = item.match(pathname);
@@ -46,21 +48,20 @@ export function Sidebar({ appId }: { appId: string | undefined }) {
             alignItems: "center",
             gap: 11,
             width: "100%",
-            padding: "8px 10px",
-            marginBottom: 1,
+            padding: "9px 14px",
+            marginBottom: 2,
             border: "none",
-            borderRadius: 8,
+            borderRadius: "var(--r-full)",
             cursor: "pointer",
-            background: active ? "var(--accent-soft)" : "transparent",
-            color: active ? "var(--accent-2)" : "var(--text-2)",
+            background: active ? "var(--mq-ink-deep)" : "transparent",
+            color: active ? "var(--mq-canvas)" : "var(--text-2)",
             font: "inherit",
-            fontSize: 13,
-            fontWeight: active ? 600 : 500,
+            fontSize: "var(--fs-sm)",
+            letterSpacing: "var(--ls-sm)",
+            fontWeight: active ? "var(--fw-bold)" : "var(--fw-regular)",
             textAlign: "left",
-            position: "relative",
           }}
         >
-          <span style={{ position: "absolute", left: -10, top: "50%", transform: "translateY(-50%)", width: 3, height: 16, borderRadius: "0 3px 3px 0", background: "var(--accent)", opacity: active ? 1 : 0 }} />
           <Icon name={item.icon} size={17} strokeWidth={1.7} />
           <span style={{ flex: 1 }}>{item.label}</span>
         </button>
@@ -69,29 +70,30 @@ export function Sidebar({ appId }: { appId: string | undefined }) {
 
   return (
     <aside style={{ background: "var(--surface)", borderRight: "1px solid var(--border)", display: "flex", flexDirection: "column", minHeight: 0 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "16px 16px 14px" }}>
-        <div style={{ width: 28, height: 28, borderRadius: 8, background: "linear-gradient(135deg,var(--accent),var(--accent-2))", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "18px 16px 14px" }}>
+        {/* Flat cobalt mark — the system has no gradients. */}
+        <div style={{ width: 30, height: 30, borderRadius: "var(--r-lg)", background: "var(--accent)", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
             <path d="M3 13h3l2 5 4-13 2 8h2" />
             <circle cx="20" cy="13" r="1.4" fill="#fff" stroke="none" />
           </svg>
         </div>
-        <div style={{ lineHeight: 1.05 }}>
-          <div style={{ fontWeight: 700, fontSize: 15, letterSpacing: "-.01em" }}>Metriquee</div>
-          <div style={{ fontSize: 10, color: "var(--text-3)", letterSpacing: ".06em", textTransform: "uppercase" }}>Self-hosted</div>
+        <div style={{ lineHeight: 1.15 }}>
+          <div style={{ fontWeight: "var(--fw-bold)", fontSize: "var(--fs-subtitle)", fontFeatureSettings: "var(--ff-heading)" }}>Metriquee</div>
+          <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", letterSpacing: ".06em", textTransform: "uppercase" }}>Self-hosted</div>
         </div>
       </div>
 
       <div style={{ padding: "4px 10px 0" }}>
-        <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-3)", padding: "10px 8px 6px" }}>Observe</div>
+        <div style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", letterSpacing: ".08em", textTransform: "uppercase", color: "var(--mq-stone)", padding: "12px 14px 8px" }}>Observe</div>
         {renderGroup(observe)}
-        <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-3)", padding: "16px 8px 6px" }}>Manage</div>
+        <div style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", letterSpacing: ".08em", textTransform: "uppercase", color: "var(--mq-stone)", padding: "18px 14px 8px" }}>Manage</div>
         {renderGroup(manage)}
       </div>
 
       <div style={{ marginTop: "auto", padding: 12, borderTop: "1px solid var(--border)" }}>
         {email && (
-          <div className="mono" style={{ fontSize: 11, color: "var(--text-3)", padding: "0 4px 10px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={email}>
+          <div className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", padding: "0 6px 10px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={email}>
             {email}
           </div>
         )}
