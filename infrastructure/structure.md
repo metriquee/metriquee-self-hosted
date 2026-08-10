@@ -10,7 +10,9 @@ together at runtime. For behavior see [`README.md`](README.md) and [`apis.md`](a
 ```
 Infrastructure/
 ├─ Metriquee.sln
-├─ docker-compose.yml            # full stack: pipeline + storage + proxies
+├─ docker-compose.yml            # full stack: pipeline + storage + proxies (prebuilt GHCR images)
+├─ docker-compose.dev.yml        # dev/admin overlay (Kibana, mongo-express, NPM, nginx)
+├─ docker-compose.build.yml      # build overlay: local source builds instead of published images
 ├─ global.json                   # pins .NET SDK 9
 ├─ nginx/default.conf            # reverse proxy → ingest-api
 ├─ README.md · apis.md · structure.md

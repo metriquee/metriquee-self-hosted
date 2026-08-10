@@ -3,6 +3,10 @@
 ###############################################################################
 * text=auto
 
+# Shell scripts must stay LF even when checked out on Windows — a CRLF
+# install.sh fails with "bad interpreter: /bin/bash^M" under WSL/Linux.
+*.sh text eol=lf
+
 ###############################################################################
 # Set default behavior for command prompt diff.
 #

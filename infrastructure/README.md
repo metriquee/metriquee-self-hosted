@@ -52,10 +52,15 @@ indexing happen asynchronously in the worker. The query API is read-only.
 
 ## Quick start
 
+The three .NET services and the dashboard run from prebuilt multi-arch images on GHCR
+(`ghcr.io/metriquee/{ingest-api,worker-service,query-api,dashboard}`), pinned by `METRIQUEE_VERSION`
+in `.env`. A deployment host needs Docker and nothing else.
+
 ### Guided installer (recommended)
 
-The installer checks for Docker, fetches the project if you don't already have it, asks a few
-questions (production vs development, credentials, ports), writes a `.env`, and starts the stack.
+The installer checks for Docker, resolves the newest release, downloads the compose files for that
+tag, asks a few questions (production vs development, credentials, ports), writes a `.env`, pulls the
+images, and starts the stack.
 
 **Linux / macOS**
 ```bash
@@ -67,15 +72,30 @@ curl -fsSL https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/mai
 irm https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/main/infrastructure/install.ps1 | iex
 ```
 
-> The build-from-source path lays the dashboard and backend out as sibling `front/` and
-> `infrastructure/` folders — the `dashboard` compose service builds from `../front`. `git` is
-> required for the standalone download.
+Set `METRIQUEE_VERSION` to pin a release, `METRIQUEE_DIR` to choose the install directory, or
+`METRIQUEE_BUILD=1` to build from source instead of pulling.
 
 ### Manual
 
 ```bash
-cp .env.example .env          # then edit credentials/ports for a real deployment
-docker compose up -d --build  # production (core services only)
+cp .env.example .env   # set METRIQUEE_VERSION, change the passwords
+docker compose up -d   # production (core services only)
+```
+
+### Upgrade / rollback
+
+```bash
+# edit METRIQUEE_VERSION in .env, then:
+docker compose pull && docker compose up -d
+```
+
+### Build from source
+
+Only when you're changing the code — this replaces the published images with local builds tagged
+`metriquee-local/*:dev`:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ```
 
 Open the dashboard at **http://localhost:3000**, create an operator account, and click **Register
@@ -90,6 +110,7 @@ The stack is split into two compose files so production users only run the core 
 |---|---|
 | `docker-compose.yml` | **Production** — Elasticsearch, RabbitMQ, MongoDB, MinIO, ingest/worker/query APIs, dashboard. |
 | `docker-compose.dev.yml` | **Dev/admin tools** overlay — nginx reverse proxy, Kibana, mongo-express, Nginx Proxy Manager (data-inspection / ops UIs not needed in production). |
+| `docker-compose.build.yml` | **Build overlay** — swaps the published images for local source builds. |
 
 In production there is no bundled proxy: apps ingest directly to the ingest API (`INGEST_API_PORT`, default
 `5000`), or you put your own ingress/TLS in front of it and set `INGEST_BASE_URL` accordingly. The dev
@@ -97,10 +118,10 @@ overlay adds an nginx convenience proxy on `INGEST_PORT` (default `8080`).
 
 ```bash
 # Production
-docker compose up -d --build
+docker compose up -d
 
 # Development (core + admin tools)
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
 ```
 
 All credentials and host ports are overridable via `.env` (see [`.env.example`](.env.example)). The

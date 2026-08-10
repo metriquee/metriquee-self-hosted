@@ -76,10 +76,15 @@ assign, comment — with the stack trace and recent occurrences on the group pag
 
 ## Quick start (≈5 minutes)
 
+Metriquee runs from **prebuilt multi-arch images** (`linux/amd64` + `linux/arm64`) published to GHCR.
+Nothing is compiled on your server — no .NET SDK, no Node, no source checkout, no `git`. Docker with
+Compose is the only requirement.
+
 ### Install script (simplest)
 
-The guided installer checks for Docker, fetches the project, asks a few questions (production vs
-development, credentials, ports), writes a `.env`, and starts the whole stack.
+The guided installer checks for Docker, downloads the compose files for the newest release, asks a
+few questions (production vs development, credentials, ports), writes a `.env`, pulls the images, and
+starts the stack.
 
 **Linux / macOS**
 
@@ -93,15 +98,46 @@ curl -fsSL https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/mai
 irm https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/main/infrastructure/install.ps1 | iex
 ```
 
+Set `METRIQUEE_VERSION=1.2.3` in the environment first to install a specific release instead of the
+newest one.
+
 ### Manual (Docker Compose)
 
-Already have the repo and prefer to drive Compose yourself? You need **Docker** with Compose:
+Grab the two files you actually need and go — no clone required:
 
 ```bash
-cd infrastructure
-cp .env.example .env            # dev defaults work out of the box; change passwords for real use
-docker compose up -d --build    # builds + starts the full stack
+mkdir metriquee && cd metriquee
+curl -fsSLO https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/main/infrastructure/docker-compose.yml
+curl -fsSL -o .env https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/main/infrastructure/.env.example
 ```
+
+Then edit `.env` — at minimum set `METRIQUEE_VERSION` to the release you want and change the
+passwords — and start it:
+
+```bash
+docker compose up -d
+```
+
+### Upgrading
+
+Change `METRIQUEE_VERSION` in `.env`, then:
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+Rolling back is the same edit in reverse. Data lives in named volumes and survives both.
+
+### Building from source
+
+Only needed if you're modifying Metriquee itself. Clone the repo and add the build overlay, which
+swaps the published images for local builds:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+```
+
+Run it from `infrastructure/` — the `dashboard` service builds from the sibling `../front`.
 
 ### Then, either way
 
@@ -150,6 +186,37 @@ indexes. The Query API is read-only. Full detail with diagrams:
 The instrumentation **agent** your apps embed lives in a separate repo,
 [`Packages/metriquee-netcore`](../Packages/metriquee-netcore) (checked out alongside this one).
 
+## Published images
+
+Every tagged release builds these four images for `linux/amd64` and `linux/arm64`, so the same
+compose file works on an x86 VPS, a Graviton instance, and an Apple Silicon laptop:
+
+| Service | Image |
+|---|---|
+| Ingest API | `ghcr.io/metriquee/ingest-api` |
+| Worker | `ghcr.io/metriquee/worker-service` |
+| Query API | `ghcr.io/metriquee/query-api` |
+| Dashboard | `ghcr.io/metriquee/dashboard` |
+
+Tags are `1.2.3` (exact), `1.2` and `1` (floating), `latest`, and `sha-<commit>`. Each release carries
+signed build provenance you can verify before deploying:
+
+```bash
+gh attestation verify oci://ghcr.io/metriquee/query-api:1.2.3 --owner metriquee
+```
+
+Nothing host-specific is baked into any image: the dashboard bundle calls its own origin and its nginx
+resolves the Query API at container start, so one image works from `localhost`, a LAN IP, or behind
+your own TLS without a rebuild.
+
+**Which build am I running?** The dashboard shows it in the sidebar footer and on **Settings → Build**;
+the Query API answers `GET /api/version`. The version is stamped into the image itself, so it stays
+honest even if `.env` says otherwise — a build from source reports "Unreleased build" rather than
+claiming a release.
+
+The stack also sets `restart: unless-stopped` on every long-running service, so it survives a host
+reboot on its own.
+
 ## Documentation
 
 New here? Read [`instructions/`](instructions/README.md) in order. Quick links:
@@ -186,8 +253,11 @@ dev defaults — change them in `.env` for any real deployment.**
   same-origin (its nginx proxies `/api/` to the `query-api` container), so this is never a CORS
   problem. Check that the dashboard container can actually reach the API:
   `docker compose exec dashboard wget -qO- http://query-api:8080/healthz`.
-- **`docker compose` build can't find the dashboard** → run compose from `infrastructure/`; the
-  `dashboard` service builds from `../front`.
+- **`docker pull` says `denied` / `manifest unknown`** → check `METRIQUEE_VERSION` in `.env` matches a
+  published release, and that you're online. The images are public; no `docker login` is needed.
+- **Building from source can't find the dashboard** → run compose from `infrastructure/` with the
+  build overlay (`-f docker-compose.yml -f docker-compose.build.yml`); the `dashboard` service builds
+  from `../front`, so the full checkout has to be present.
 - **Nothing ingests** → check the app's connection string and that the ingest API is reachable
   (`INGEST_API_PORT`, default `5000`). Keys are created via **Register app**. If the connection
   string says `localhost` but the app runs on another machine, you registered it from a dashboard

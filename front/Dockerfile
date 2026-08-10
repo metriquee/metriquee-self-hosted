@@ -5,8 +5,11 @@
 # image works from localhost and from any LAN address without rebuilding.
 FROM node:22-alpine AS build
 WORKDIR /app
-COPY package.json package-lock.json* ./
-RUN npm ci || npm install
+COPY package.json package-lock.json ./
+# `npm ci` only — never fall back to `npm install`. The fallback silently
+# re-resolves the dependency tree, so two builds of the same commit could ship
+# different bundles.
+RUN npm ci
 COPY . .
 RUN npm run build
 
@@ -22,6 +25,14 @@ FROM nginx:alpine
 ENV QUERY_API_UPSTREAM=http://query-api:8080 \
     NGINX_RESOLVER=127.0.0.11 \
     NGINX_ENVSUBST_FILTER="^(QUERY_API_UPSTREAM|NGINX_RESOLVER)\$"
+
+# The build this image is. The SPA shows the *Query API's* version (one source of
+# truth for the running stack), so these are here for `docker exec` / inspection
+# only — the ENVSUBST_FILTER above keeps them out of the nginx config.
+ARG APP_VERSION=0.0.0-dev
+ARG GIT_SHA=unknown
+ENV METRIQUEE_VERSION=${APP_VERSION} \
+    METRIQUEE_REVISION=${GIT_SHA}
 
 COPY nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html

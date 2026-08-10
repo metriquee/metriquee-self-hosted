@@ -56,6 +56,7 @@ app reports as resource tags — see `GET .../dimensions`).
 | PUT / DELETE | `/api/alerts/rules/{id}` | Update / delete a rule. `conditionType` ∈ new-exception-issue, exception-regression, health-degraded, error-rate, latency-p95, no-data, cpu, memory. |
 | GET | `/api/apps/{appId}/alerts/history` | Fired / recovered alerts for an app, most-recent-first (`from`/`to`, `cursor`, `limit`). Each: `{ id, ruleName, conditionType, severity, summary, observed?, environment?, isRecovery, firedAt, deliveries[] }`; a delivery is `{ channelId, channelName, type, success, error? }`. |
 | GET | `/api/admin/retention` / `/api/admin/apps` | Read-only admin. |
+| GET | `/api/version` | Build this container is running (`version`, `revision`). Baked in at image build time; `0.0.0-dev` for source builds. Authenticated on purpose — an exact version is a targeting aid on a public instance. |
 | GET | `/healthz` / `/readyz` | Liveness / Mongo-readiness (unauthenticated). |
 
 Errors are RFC7807 `problem+json`: `400` (bad params), `401` (auth), `404` (unknown app/event/group),
@@ -95,9 +96,12 @@ and prefer env vars / secrets for any real deployment.
 ## Run
 
 ```bash
-docker compose up -d --build                 # whole stack
+docker compose up -d                         # whole stack, from the published images
 dotnet run --project Metriquee.QueryApi      # query API only (needs Mongo reachable)
 dotnet test Metriquee.QueryApi.Tests         # integration tests skip if Docker is absent
+
+# run this checkout's query API in the stack instead of the published image:
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build query-api
 ```
 
 In compose the query API is on **http://localhost:5001**. Sign in for a token, then call it:

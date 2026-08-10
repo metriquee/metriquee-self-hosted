@@ -17,6 +17,14 @@ ARG BUILD_CONFIGURATION=Release
 RUN dotnet publish "./Metriquee.WorkerService.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
 
 FROM base AS final
+
+# The build this image is, for `docker exec worker-service env | grep METRIQUEE`.
+# Defaults keep a local build honest about being unreleased.
+ARG APP_VERSION=0.0.0-dev
+ARG GIT_SHA=unknown
+ENV METRIQUEE_VERSION=${APP_VERSION} \
+    METRIQUEE_REVISION=${GIT_SHA}
+
 WORKDIR /app
 COPY --from=publish /app/publish .
 ENTRYPOINT ["dotnet", "Metriquee.WorkerService.dll"]

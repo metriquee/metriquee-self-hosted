@@ -398,6 +398,13 @@ export interface RetentionResponse {
   maxQueryRangeDays: number;
 }
 
+// Which build the Query API container is running. `version` is "0.0.0-dev" for
+// anything not built from a release tag.
+export interface VersionResponse {
+  version: string;
+  revision: string;
+}
+
 // ---- Pagination envelope ----
 export interface Paged<T> {
   items: T[];

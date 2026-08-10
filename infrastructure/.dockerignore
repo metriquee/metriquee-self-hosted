@@ -23,3 +23,23 @@
 **/values.dev.yaml
 LICENSE
 README.md
+
+# --- deployment-only files: never part of a service image ---------------------
+# The Dockerfiles COPY the whole context after restore, so anything left here is
+# paid for on every CI build and lands in the build cache key.
+install.sh
+install.ps1
+structure.md
+docs/
+nginx/
+.claude/
+.github/
+
+# Runtime state written by the dev overlay (Nginx Proxy Manager) — can be large
+# and is never an input to a build.
+data/
+letsencrypt/
+
+# Test project: not referenced by any service Dockerfile's build.
+Metriquee.QueryApi.Tests/
+**/TestResults/

@@ -1,0 +1,28 @@
+# Keep the build context small — node_modules alone is ~200MB and is rebuilt
+# inside the image by `npm ci` anyway.
+#
+# NOTE: `capture/`, `vite.config.ts`, and `vite.capture.config.ts` are NOT
+# excluded — `npm run build` runs `tsc --noEmit` over them (see tsconfig.json
+# "include"), so dropping them breaks the build.
+node_modules
+dist
+.git
+.gitignore
+.dockerignore
+Dockerfile
+README.md
+
+# Static HTML design mockups — not part of the app build.
+_mockup
+
+# Editors / OS
+.idea
+.vs
+.vscode
+.DS_Store
+Thumbs.db
+*.swp
+
+# Local env overrides should never leak into an image.
+.env
+.env.*

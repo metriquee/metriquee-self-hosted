@@ -10,7 +10,8 @@ npm install
 npm run dev                 # http://localhost:5173, proxying /api to :5001
 ```
 
-Make sure the backend is running (`docker compose up -d --build` in `../infrastructure`). On first
+Make sure the backend is running (`docker compose up -d` in `../infrastructure` — it pulls the
+release images, so there is nothing to compile just to get an API to develop against). On first
 load you **create an operator account** (email + password) or **sign in**; the session token is kept
 in `localStorage` and sent as `Authorization: Bearer`.
 
@@ -51,9 +52,16 @@ it into the instrumented app's `Metriquee:Sender:ConnectionString` (see the
 
 ## Docker
 
-`docker compose up -d --build dashboard` (from `../infrastructure`) serves the SPA on
-**http://localhost:3000**, and from `http://<host-ip>:3000` for any other device on the network.
+`docker compose up -d dashboard` (from `../infrastructure`) serves the SPA on
+**http://localhost:3000**, and from `http://<host-ip>:3000` for any other device on the network. That
+runs the published `ghcr.io/metriquee/dashboard` image; to run *this* checkout instead, add the build
+overlay:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build dashboard
+```
 
 The image bundles nginx, which serves the static build *and* proxies `/api/` to `query-api:8080`
 (the container-internal port — `5001` is only the host-side publish). Nothing about the API host is
-baked into the JS, so the same image works at any address without rebuilding.
+baked into the JS, so the same image works at any address without rebuilding — which is exactly what
+makes shipping one prebuilt dashboard image viable.

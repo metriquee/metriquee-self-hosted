@@ -43,6 +43,7 @@ import type {
   UpdateChannelRequest,
   UpdateIssueRequest,
   UpdateRuleRequest,
+  VersionResponse,
 } from "./types";
 
 // Subscribe to session-token presence (login / 401 logout) for the route gate.
@@ -416,6 +417,18 @@ export function useRetention() {
   return useQuery({
     queryKey: ["retention"],
     queryFn: ({ signal }) => api.get<RetentionResponse>("/api/admin/retention", undefined, signal),
+  });
+}
+
+// The running build. Fixed for the life of a container, so it never refetches —
+// a `docker compose up -d` that swaps the image reloads the page anyway.
+export function useVersion() {
+  return useQuery({
+    queryKey: ["version"],
+    queryFn: ({ signal }) => api.get<VersionResponse>("/api/version", undefined, signal),
+    staleTime: Infinity,
+    gcTime: Infinity,
+    retry: false,
   });
 }
 

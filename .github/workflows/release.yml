@@ -1,0 +1,336 @@
+name: Release
+
+# =============================================================================
+# Builds the four Metriquee service images and publishes them to GHCR, then
+# cuts a GitHub Release with an install bundle attached.
+#
+# Triggers
+#   - push of a `v*` tag  -> builds, pushes, and creates the GitHub Release
+#   - manual dispatch     -> builds and pushes only (useful for release candidates)
+#
+# Images (one per service, org-scoped, multi-arch amd64 + arm64):
+#   ghcr.io/<owner>/ingest-api
+#   ghcr.io/<owner>/worker-service
+#   ghcr.io/<owner>/query-api
+#   ghcr.io/<owner>/dashboard
+#
+# Tags: 1.4.2 / 1.4 / 1 / latest / sha-<short>. Pre-releases (1.4.2-rc.1) get
+# only the full version and the sha tag — no floating tags, no `latest`.
+#
+# Why the build is split per platform: arm64 .NET builds under QEMU emulation
+# take 20-40 minutes and time out often. GitHub's native ARM runners
+# (ubuntu-24.04-arm, free on public repos) build each platform on its own metal;
+# the `merge` job then stitches the two digests into one multi-arch manifest.
+#
+# FIRST RUN: each package is created private. Open
+# https://github.com/orgs/<owner>/packages, and for each of the four images set
+# "Package settings -> Change visibility -> Public", otherwise `docker pull`
+# fails with `denied` for everyone. This is a one-time step per package.
+# =============================================================================
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to build, without the leading v (e.g. 1.4.2-rc.1)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  # Owner-scoped namespace so forks publish to their own account without edits.
+  REGISTRY: ghcr.io
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Resolve the version once so every downstream job agrees on it.
+  # ---------------------------------------------------------------------------
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+      namespace: ${{ steps.v.outputs.namespace }}
+    steps:
+      - id: v
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            version="${{ inputs.version }}"
+          else
+            version="${GITHUB_REF_NAME#v}"
+          fi
+          version="${version#v}"
+
+          # Reject anything that is not semver — a typo in a tag would otherwise
+          # publish garbage tags that can never be deleted cleanly.
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::'$version' is not a semver version (expected 1.2.3 or 1.2.3-rc.1)"
+            exit 1
+          fi
+
+          case "$version" in *-*) prerelease=true ;; *) prerelease=false ;; esac
+
+          # GHCR only accepts lowercase namespaces.
+          namespace="${{ env.REGISTRY }}/$(printf '%s' '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
+
+          {
+            echo "version=$version"
+            echo "prerelease=$prerelease"
+            echo "namespace=$namespace"
+          } >> "$GITHUB_OUTPUT"
+          echo "Building $version (prerelease=$prerelease) into $namespace"
+
+  # ---------------------------------------------------------------------------
+  # One build per (service, platform), pushed by digest only — no tags yet.
+  # ---------------------------------------------------------------------------
+  build:
+    needs: prepare
+    runs-on: ${{ matrix.platform == 'linux/arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux/amd64, linux/arm64]
+        service:
+          - name: ingest-api
+            context: infrastructure
+            dockerfile: infrastructure/Metriquee.IngestApi/Dockerfile
+          - name: worker-service
+            context: infrastructure
+            dockerfile: infrastructure/Metriquee.WorkerService/Dockerfile
+          - name: query-api
+            context: infrastructure
+            dockerfile: infrastructure/Metriquee.QueryApi/Dockerfile
+          - name: dashboard
+            context: front
+            dockerfile: front/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push by digest
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.service.context }}
+          file: ${{ matrix.service.dockerfile }}
+          platforms: ${{ matrix.platform }}
+          # Stamps the build into the image itself. The query-api Dockerfile turns
+          # these into env vars behind GET /api/version; the others ignore them
+          # (an unused ARG is not an error) and carry the version as a label.
+          build-args: |
+            APP_VERSION=${{ needs.prepare.outputs.version }}
+            GIT_SHA=${{ github.sha }}
+          # Layer cache is scoped per service+platform so the four services do
+          # not evict each other.
+          cache-from: type=gha,scope=${{ matrix.service.name }}-${{ matrix.platform }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service.name }}-${{ matrix.platform }}
+          # These land on the final manifest via the merge step below. The
+          # `source` label is what makes GHCR link the package to this repo.
+          labels: |
+            org.opencontainers.image.title=metriquee-${{ matrix.service.name }}
+            org.opencontainers.image.description=Metriquee self-hosted telemetry platform — ${{ matrix.service.name }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.prepare.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=NOASSERTION
+          # Attestations are added once, to the merged multi-arch manifest, by
+          # the `merge` job. Generating them per platform here would produce
+          # extra manifests that break push-by-digest.
+          provenance: false
+          sbom: false
+          outputs: type=image,name=${{ needs.prepare.outputs.namespace }}/${{ matrix.service.name }},push-by-digest=true,name-canonical=true,push=true
+
+      - name: Export digest
+        shell: bash
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          mkdir -p /tmp/digests
+          # Filename is the bare hex digest; the merge step re-attaches the
+          # `sha256:` prefix when building the reference list.
+          touch "/tmp/digests/${DIGEST#sha256:}"
+
+      - name: Upload digest
+        uses: actions/upload-artifact@v4
+        with:
+          # One artifact per service+platform; the merge job globs them back per service.
+          name: digest-${{ matrix.service.name }}-${{ strategy.job-index }}
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  # ---------------------------------------------------------------------------
+  # Stitch the per-platform digests into one tagged multi-arch manifest.
+  # ---------------------------------------------------------------------------
+  merge:
+    needs: [prepare, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write       # sigstore signing for the provenance attestation
+      attestations: write
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [ingest-api, worker-service, query-api, dashboard]
+    steps:
+      - name: Download digests
+        uses: actions/download-artifact@v4
+        with:
+          path: /tmp/digests
+          pattern: digest-${{ matrix.service }}-*
+          merge-multiple: true
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ needs.prepare.outputs.namespace }}/${{ matrix.service }}
+          # `latest` is handled explicitly below so pre-releases never claim it.
+          flavor: latest=false
+          tags: |
+            type=semver,pattern={{version}},value=${{ needs.prepare.outputs.version }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ needs.prepare.outputs.version }}
+            type=semver,pattern={{major}},value=${{ needs.prepare.outputs.version }}
+            type=raw,value=latest,enable=${{ needs.prepare.outputs.prerelease == 'false' }}
+            type=sha
+
+      - name: Create multi-arch manifest
+        working-directory: /tmp/digests
+        shell: bash
+        run: |
+          docker buildx imagetools create \
+            $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< '${{ steps.meta.outputs.json }}') \
+            $(printf '${{ needs.prepare.outputs.namespace }}/${{ matrix.service }}@sha256:%s ' *)
+
+      - name: Read merged digest
+        id: digest
+        shell: bash
+        run: |
+          digest=$(docker buildx imagetools inspect \
+            '${{ needs.prepare.outputs.namespace }}/${{ matrix.service }}:${{ needs.prepare.outputs.version }}' \
+            --format '{{json .Manifest}}' | jq -r .digest)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Published ${{ matrix.service }} $digest"
+
+      # Signed, GitHub-verifiable build provenance:
+      #   gh attestation verify oci://ghcr.io/<owner>/<service>:<version> --owner <owner>
+      - name: Attest provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ needs.prepare.outputs.namespace }}/${{ matrix.service }}
+          subject-digest: ${{ steps.digest.outputs.digest }}
+          push-to-registry: true
+
+  # ---------------------------------------------------------------------------
+  # Install bundle + GitHub Release (tag pushes only).
+  # ---------------------------------------------------------------------------
+  release:
+    needs: [prepare, merge]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build install bundle
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          out="metriquee-${VERSION}"
+          mkdir -p "$out/nginx"
+          cp infrastructure/docker-compose.yml \
+             infrastructure/docker-compose.dev.yml \
+             infrastructure/.env.example \
+             infrastructure/install.sh \
+             infrastructure/install.ps1 \
+             "$out/"
+          cp -r infrastructure/nginx/. "$out/nginx/"
+
+          # Pin the bundle to the version it shipped with, so an offline install
+          # from this tarball can never silently drift to `latest`.
+          sed -i "s|^# *METRIQUEE_VERSION=.*|METRIQUEE_VERSION=${VERSION}|" "$out/.env.example"
+          grep -q '^METRIQUEE_VERSION=' "$out/.env.example" \
+            || echo "METRIQUEE_VERSION=${VERSION}" >> "$out/.env.example"
+
+          tar -czf "${out}.tar.gz" "$out"
+          sha256sum "${out}.tar.gz" > "${out}.tar.gz.sha256"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          NAMESPACE: ${{ needs.prepare.outputs.namespace }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          notes=$(cat <<EOF
+          ## Install
+
+          \`\`\`bash
+          curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/${GITHUB_REF_NAME}/infrastructure/install.sh | bash
+          \`\`\`
+
+          ## Upgrade an existing install
+
+          Set \`METRIQUEE_VERSION=${VERSION}\` in \`.env\`, then:
+
+          \`\`\`bash
+          docker compose pull && docker compose up -d
+          \`\`\`
+
+          ## Images
+
+          | Service | Image |
+          |---|---|
+          | Ingest API | \`${NAMESPACE}/ingest-api:${VERSION}\` |
+          | Worker | \`${NAMESPACE}/worker-service:${VERSION}\` |
+          | Query API | \`${NAMESPACE}/query-api:${VERSION}\` |
+          | Dashboard | \`${NAMESPACE}/dashboard:${VERSION}\` |
+
+          All images are \`linux/amd64\` + \`linux/arm64\` with signed build provenance:
+
+          \`\`\`bash
+          gh attestation verify oci://${NAMESPACE}/query-api:${VERSION} --owner ${{ github.repository_owner }}
+          \`\`\`
+
+          \`metriquee-${VERSION}.tar.gz\` contains the compose files, \`.env.example\`, and installers for
+          air-gapped or manual installs.
+          EOF
+          )
+
+          gh release create "${GITHUB_REF_NAME}" \
+            --title "Metriquee ${VERSION}" \
+            --notes "$notes" \
+            ${{ needs.prepare.outputs.prerelease == 'true' && '--prerelease' || '' }} \
+            --generate-notes \
+            "metriquee-${VERSION}.tar.gz" \
+            "metriquee-${VERSION}.tar.gz.sha256"

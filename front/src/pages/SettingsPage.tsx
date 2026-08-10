@@ -1,9 +1,10 @@
 import { QUERY_API_BASE } from "../lib/auth";
-import { useRetention } from "../lib/hooks";
+import { useRetention, useVersion } from "../lib/hooks";
 import { Card, ProblemBanner, Skeleton } from "../components/ui";
 
 export function SettingsPage() {
   const { data, isLoading, error, refetch } = useRetention();
+  const version = useVersion();
 
   return (
     <div style={{ padding: "18px 22px 40px", maxWidth: 840 }}>
@@ -27,12 +28,39 @@ export function SettingsPage() {
         )}
       </Card>
 
-      <Card style={{ padding: "6px 18px" }}>
+      <Card style={{ padding: "6px 18px", marginBottom: 14 }}>
         <div style={{ padding: "14px 0", fontSize: "var(--fs-sm)", fontWeight: "var(--fw-bold)", borderBottom: "1px solid var(--border)" }}>Connection</div>
         <Row label="Query API" value={QUERY_API_BASE} mono />
         <div style={{ padding: "13px 0", fontSize: "var(--fs-caption)", color: "var(--text-3)", lineHeight: 1.5 }}>
           Capture/privacy toggles, masked-field patterns, and team management are not exposed by the Query API and are intentionally omitted from this read-only dashboard.
         </div>
+      </Card>
+
+      {/* Quote this in a bug report — it identifies the exact build, which a
+          version-less install could never do. */}
+      <Card style={{ padding: "6px 18px" }}>
+        <div style={{ padding: "14px 0", fontSize: "var(--fs-sm)", fontWeight: "var(--fw-bold)", borderBottom: "1px solid var(--border)" }}>Build</div>
+        {version.isLoading ? (
+          <div style={{ padding: "14px 0" }}><Skeleton height={24} /></div>
+        ) : version.error ? (
+          <div style={{ padding: "14px 0" }}><ProblemBanner error={version.error} onRetry={() => version.refetch()} /></div>
+        ) : (
+          <>
+            <Row
+              label="Version"
+              value={version.data!.version === "0.0.0-dev" ? "Unreleased build" : version.data!.version}
+              valueColor={version.data!.version === "0.0.0-dev" ? "var(--text-2)" : undefined}
+              mono={version.data!.version !== "0.0.0-dev"}
+            />
+            {version.data!.revision !== "unknown" && (
+              <Row label="Commit" value={version.data!.revision.slice(0, 12)} mono />
+            )}
+            <div style={{ padding: "13px 0", fontSize: "var(--fs-caption)", color: "var(--text-3)", lineHeight: 1.5 }}>
+              Reported by the Query API container. Upgrade by changing <span className="mono">METRIQUEE_VERSION</span> in{" "}
+              <span className="mono">.env</span>, then <span className="mono">docker compose pull &amp;&amp; docker compose up -d</span>.
+            </div>
+          </>
+        )}
       </Card>
     </div>
   );

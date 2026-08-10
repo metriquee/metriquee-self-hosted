@@ -1,0 +1,47 @@
+name: metriquee-platform
+# =============================================================================
+# Metriquee — BUILD-FROM-SOURCE overlay
+#
+# The default stack runs prebuilt images from GHCR. This overlay replaces the
+# four Metriquee services with local builds — use it when you are modifying the
+# code, not for a normal install.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+#
+# Requires the full source checkout: `infrastructure/` (this directory) with a
+# sibling `front/`, since the dashboard builds from `../front`.
+#
+# Each service is retagged to a `metriquee-local/*:dev` image on purpose. If the
+# local builds reused the published tags they would overwrite the pulled release
+# in the local image store, and a later `docker compose up` would silently run
+# your work-in-progress build believing it was the release.
+#
+# Override just one service by listing only that service here — e.g. copy this
+# file, keep the `dashboard` block, and drop the rest to run a patched dashboard
+# against the released backend images.
+# =============================================================================
+
+services:
+  ingest-api:
+    image: metriquee-local/ingest-api:dev
+    build:
+      context: .
+      dockerfile: Metriquee.IngestApi/Dockerfile
+
+  worker-service:
+    image: metriquee-local/worker-service:dev
+    build:
+      context: .
+      dockerfile: Metriquee.WorkerService/Dockerfile
+
+  query-api:
+    image: metriquee-local/query-api:dev
+    build:
+      context: .
+      dockerfile: Metriquee.QueryApi/Dockerfile
+
+  dashboard:
+    image: metriquee-local/dashboard:dev
+    build:
+      context: ../front
+      dockerfile: Dockerfile

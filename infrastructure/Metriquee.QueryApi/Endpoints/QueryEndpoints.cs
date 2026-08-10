@@ -303,6 +303,17 @@ public static class QueryEndpoints
 
     private static void MapAdmin(RouteGroupBuilder api)
     {
+        // The build this stack is running, for the dashboard footer and bug reports.
+        //
+        // Deliberately inside the authenticated /api group rather than next to /healthz: an exact
+        // version number is a targeting aid for anyone probing a publicly reachable instance, and
+        // every consumer of it (the dashboard footer, Settings) is already signed in.
+        api.MapGet("/version", (BuildInfo build) => Results.Ok(new
+        {
+            version = build.Version,
+            revision = build.Revision
+        }));
+
         // Retention is documented but managed outside this pass (on-demand aggregation, no rollups yet).
         api.MapGet("/admin/retention", (IOptions<QueryLimitsSettings> limits) => Results.Ok(new
         {

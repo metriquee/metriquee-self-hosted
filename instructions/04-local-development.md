@@ -2,22 +2,37 @@
 
 Two moving parts: the **backend stack** (in `infrastructure/`) and the **dashboard** (in `front/`).
 
-## Fastest path — everything in Docker
+## Fastest path — everything in Docker, published images
+
+Use this when you're working on the dashboard or on an agent and just need a backend running:
 
 ```bash
 cd infrastructure
 cp .env.example .env                 # optional; dev defaults work without it
-docker compose up -d --build         # core stack + dashboard
+docker compose up -d                 # pulls the release images, no compiling
 ```
 
-This builds and runs Elasticsearch, RabbitMQ, MongoDB, MinIO, the ingest/worker/query APIs, and the
-dashboard (built from `../front`). Open **http://localhost:3000**.
+Runs Elasticsearch, RabbitMQ, MongoDB, MinIO, the ingest/worker/query APIs, and the dashboard. Open
+**http://localhost:3000**.
 
 Add the dev/admin overlay (nginx proxy, Kibana, mongo-express, Nginx Proxy Manager) when you need it:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
 ```
+
+## Running your own changes in Docker
+
+Add the build overlay to compile the four services from this checkout instead of pulling them. Local
+builds are tagged `metriquee-local/*:dev` so they never shadow a pulled release:
+
+```bash
+cd infrastructure
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+```
+
+Rebuild just what you touched by naming the service — e.g. `... up -d --build query-api`. Mix and
+match freely: without the overlay a service runs the release image, with it your local build.
 
 ## Dashboard with hot reload
 

@@ -1,4 +1,5 @@
 using Metriquee.QueryApi.Configuration;
+using Microsoft.Extensions.Options;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
@@ -10,14 +11,18 @@ public static class MongoModule
 {
     public static IServiceCollection AddMongo(this IServiceCollection services, IConfiguration configuration)
     {
-        var section = configuration.GetSection(MongoSettings.SectionName);
-        var settings = section.Get<MongoSettings>()!;
-        services.Configure<MongoSettings>(section);
+        services.Configure<MongoSettings>(configuration.GetSection(MongoSettings.SectionName));
 
         RegisterSerializers();
 
-        services.AddSingleton<IMongoClient>(new MongoClient(settings.ConnectionString));
-        services.AddSingleton(sp => sp.GetRequiredService<IMongoClient>().GetDatabase(settings.Database));
+        // Bind through IOptions inside the factories rather than reading the section here: registration
+        // runs before builder.Build(), so any configuration source added afterwards (notably a test host's
+        // ConfigureAppConfiguration) would otherwise be ignored and the client would keep the
+        // appsettings.json connection string.
+        services.AddSingleton<IMongoClient>(sp =>
+            new MongoClient(sp.GetRequiredService<IOptions<MongoSettings>>().Value.ConnectionString));
+        services.AddSingleton(sp => sp.GetRequiredService<IMongoClient>()
+            .GetDatabase(sp.GetRequiredService<IOptions<MongoSettings>>().Value.Database));
         services.AddSingleton<MongoCollections>();
         services.AddHostedService<MongoIndexInitializer>();
 

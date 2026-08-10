@@ -21,6 +21,15 @@ ARG BUILD_CONFIGURATION=Release
 RUN dotnet publish "./Metriquee.QueryApi.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
 
 FROM base AS final
+
+# The build this image *is*, surfaced at GET /api/version and shown in the dashboard.
+# The release workflow passes both; a plain `docker compose build` leaves the defaults,
+# so a local build honestly reports itself as unreleased instead of claiming a version.
+ARG APP_VERSION=0.0.0-dev
+ARG GIT_SHA=unknown
+ENV METRIQUEE_VERSION=${APP_VERSION} \
+    METRIQUEE_REVISION=${GIT_SHA}
+
 WORKDIR /app
 COPY --from=publish /app/publish .
 ENTRYPOINT ["dotnet", "Metriquee.QueryApi.dll"]

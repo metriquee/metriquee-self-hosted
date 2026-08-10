@@ -8,13 +8,23 @@
 # Or download and run:
 #   ./install.sh
 #
-# It checks for Docker + Docker Compose, fetches the project if needed, asks a
-# few questions (production vs development, credentials, ports), writes a .env,
-# and brings the stack up.
+# Metriquee runs from prebuilt multi-arch images on GHCR, so this script never
+# compiles anything: it checks Docker, downloads the compose files for a pinned
+# release, asks a few questions (production vs development, credentials, ports),
+# writes a .env, pulls the images, and starts the stack. No git, no .NET SDK,
+# no Node — a few hundred MB of images instead of a multi-GB toolchain.
+#
+# Environment overrides:
+#   METRIQUEE_VERSION   release to install (e.g. 1.4.2). Default: newest release.
+#   METRIQUEE_DIR       install directory. Default: ./metriquee
+#   METRIQUEE_BUILD=1   build the images from source instead of pulling them.
+#                       Requires a full source checkout; run from infrastructure/.
 # =============================================================================
 set -euo pipefail
 
-REPO="https://github.com/metriquee/metriquee-self-hosted.git"
+REPO_SLUG="metriquee/metriquee-self-hosted"
+RAW_BASE="https://raw.githubusercontent.com/${REPO_SLUG}"
+API_BASE="https://api.github.com/repos/${REPO_SLUG}"
 
 # --- pretty output ----------------------------------------------------------
 if [ -t 1 ]; then
@@ -77,31 +87,54 @@ fi
 if ! docker info >/dev/null 2>&1; then
   die "The Docker daemon is not running (or you lack permission). Start Docker and re-run."
 fi
+command -v curl >/dev/null 2>&1 || die "curl is required to download the compose files."
 ok "Docker and Compose are ready ($DC)."
 
-# --- 2. locate or fetch the project ----------------------------------------
+# --- 2. pick the release ----------------------------------------------------
+# A pinned version is the whole point: it makes the install reproducible, makes
+# support answerable ("which version?"), and makes rollback a one-line edit.
+resolve_latest() {
+  curl -fsSL "${API_BASE}/releases/latest" 2>/dev/null \
+    | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"v\{0,1\}\([^"]*\)".*/\1/p' \
+    | head -n1
+}
+
+VERSION="${METRIQUEE_VERSION:-}"
+if [ -z "$VERSION" ]; then
+  info "Looking up the newest release..."
+  VERSION="$(resolve_latest || true)"
+  if [ -z "$VERSION" ]; then
+    warn "Could not reach the GitHub API — falling back to the 'latest' image tag."
+    warn "Set METRIQUEE_VERSION=x.y.z to pin a specific release instead."
+    VERSION="latest"
+  fi
+fi
+if [ "$VERSION" = "latest" ]; then
+  REF="main"
+else
+  REF="v${VERSION#v}"
+  VERSION="${VERSION#v}"
+fi
+ok "Installing Metriquee ${VERSION}"
+
+# --- 3. locate or download the compose files --------------------------------
 if [ -f "docker-compose.yml" ] && grep -q "metriquee-platform" docker-compose.yml 2>/dev/null; then
   PROJECT_DIR="$(pwd)"
-  ok "Found Metriquee compose files in $(pwd)."
+  ok "Found Metriquee compose files in $(pwd) — using them as-is."
 else
-  info "Project files not found here — fetching from GitHub."
-  command -v git >/dev/null 2>&1 || die "git is required to fetch the project. Install git and re-run, or run this script from a checkout."
   TARGET="${METRIQUEE_DIR:-metriquee}"
-  [ -d "$TARGET/.git" ] || git clone --depth 1 "$REPO" "$TARGET"
-  PROJECT_DIR="$TARGET/infrastructure"
-  ok "Cloned into $TARGET/."
+  info "Downloading compose files into ${TARGET}/ ..."
+  mkdir -p "$TARGET/nginx"
+  for f in docker-compose.yml docker-compose.dev.yml docker-compose.build.yml .env.example nginx/default.conf; do
+    curl -fsSL "${RAW_BASE}/${REF}/infrastructure/${f}" -o "${TARGET}/${f}" \
+      || die "Failed to download ${f} from ${REF}. Check the version and your network."
+  done
+  PROJECT_DIR="$TARGET"
+  ok "Downloaded into ${TARGET}/."
 fi
 cd "$PROJECT_DIR"
 
-# Can we build from source, or must we rely on prebuilt images?
-if [ -f "Metriquee.IngestApi/Dockerfile" ] && [ -f "../front/Dockerfile" ]; then
-  BUILD_FLAG="--build"
-else
-  BUILD_FLAG=""
-  warn "Source not fully present — will start without building (requires prebuilt images)."
-fi
-
-# --- 3. mode ----------------------------------------------------------------
+# --- 4. mode ----------------------------------------------------------------
 echo
 choose MODE_CHOICE "Which stack do you want to run?" 1 \
   "Production  (core services only)" \
@@ -113,9 +146,22 @@ else
   COMPOSE_FILES=(-f docker-compose.yml)
   MODE="production"
 fi
+
+# Opt-in source build. Only possible from a full checkout, because the dashboard
+# image builds from a sibling ../front directory.
+BUILD_FROM_SOURCE=0
+if [ "${METRIQUEE_BUILD:-0}" = "1" ]; then
+  if [ -f "docker-compose.build.yml" ] && [ -f "Metriquee.IngestApi/Dockerfile" ] && [ -f "../front/Dockerfile" ]; then
+    COMPOSE_FILES+=(-f docker-compose.build.yml)
+    BUILD_FROM_SOURCE=1
+    warn "METRIQUEE_BUILD=1 — building images from source instead of pulling."
+  else
+    die "METRIQUEE_BUILD=1 needs a full source checkout (run from infrastructure/ with a sibling front/)."
+  fi
+fi
 ok "Mode: $MODE"
 
-# --- 4. credentials ---------------------------------------------------------
+# --- 5. credentials ---------------------------------------------------------
 echo
 choose CRED_CHOICE "How should credentials be set?" 2 \
   "Keep built-in dev defaults (NOT for production)" \
@@ -153,7 +199,7 @@ case "$CRED_CHOICE" in
     ;;
 esac
 
-# --- 5. host + ports --------------------------------------------------------
+# --- 6. host + ports --------------------------------------------------------
 echo
 ask PUBLIC_HOST "Public hostname/IP the browser will use to reach this server" "localhost"
 
@@ -175,7 +221,7 @@ fi
 # on, so both are right from whatever address you open. INGEST_BASE_URL stays
 # available as a manual override when ingest sits behind your own proxy/TLS.
 
-# --- 6. write .env ----------------------------------------------------------
+# --- 7. write .env ----------------------------------------------------------
 if [ -f .env ]; then
   ask _OVR ".env already exists — overwrite? (y/N)" "N"
   case "${_OVR:0:1}" in y|Y) : ;; *) warn "Keeping existing .env."; SKIP_ENV=1 ;; esac
@@ -183,6 +229,11 @@ fi
 if [ "${SKIP_ENV:-0}" != 1 ]; then
   cat > .env <<EOF
 # Generated by install.sh on $(date)
+
+# Release to run. Upgrade by changing this line, then:
+#   $DC pull && $DC up -d
+METRIQUEE_VERSION=${VERSION}
+
 MONGO_USER=${MONGO_USER}
 MONGO_PASSWORD=${MONGO_PASSWORD}
 RABBITMQ_USER=${RABBITMQ_USER}
@@ -216,18 +267,34 @@ NPM_HTTP_PORT=${NPM_HTTP_PORT}
 NPM_HTTPS_PORT=${NPM_HTTPS_PORT}
 EOF
   ok "Wrote $(pwd)/.env"
+else
+  # An existing .env may predate version pinning, or pin an older release than
+  # the one being installed. Either way the stack would come up on the wrong
+  # images without a word, so say so rather than fixing it behind their back.
+  EXISTING_VERSION="$(sed -n 's/^METRIQUEE_VERSION=//p' .env | head -n1)"
+  if [ -z "$EXISTING_VERSION" ]; then
+    warn "Existing .env has no METRIQUEE_VERSION — the stack will run the 'latest' images."
+    warn "Add 'METRIQUEE_VERSION=${VERSION}' to .env to pin this release."
+  elif [ "$EXISTING_VERSION" != "$VERSION" ]; then
+    warn "Existing .env pins METRIQUEE_VERSION=${EXISTING_VERSION}; that is what will run, not ${VERSION}."
+  fi
 fi
 
-# --- 7. launch --------------------------------------------------------------
+# --- 8. launch --------------------------------------------------------------
 echo
-info "Starting the $MODE stack..."
-echo "    $DC ${COMPOSE_FILES[*]} up -d ${BUILD_FLAG}"
-# shellcheck disable=SC2086
-$DC "${COMPOSE_FILES[@]}" up -d $BUILD_FLAG
+if [ "$BUILD_FROM_SOURCE" = 1 ]; then
+  info "Building the $MODE stack from source (this takes a few minutes)..."
+  $DC "${COMPOSE_FILES[@]}" up -d --build
+else
+  info "Pulling images..."
+  $DC "${COMPOSE_FILES[@]}" pull
+  info "Starting the $MODE stack..."
+  $DC "${COMPOSE_FILES[@]}" up -d
+fi
 
-# --- 8. summary -------------------------------------------------------------
+# --- 9. summary -------------------------------------------------------------
 echo
-ok "Metriquee is starting. Endpoints:"
+ok "Metriquee ${VERSION} is starting. Endpoints:"
 printf '   %-22s %s\n' "Dashboard"        "http://${PUBLIC_HOST}:${DASHBOARD_PORT}"
 printf '   %-22s %s\n' "Ingest API"       "http://${PUBLIC_HOST}:${INGEST_API_PORT}"
 printf '   %-22s %s\n' "Query API"        "http://${PUBLIC_HOST}:${QUERY_API_PORT}"
@@ -241,4 +308,6 @@ if [ "$MODE" = "development" ]; then
 fi
 echo
 info "Open the dashboard, create an operator account, then 'Register app' to get a connection string."
-info "Stop with:  $DC ${COMPOSE_FILES[*]} down"
+info "Installed in: $(pwd)"
+info "Upgrade:  edit METRIQUEE_VERSION in .env, then  $DC ${COMPOSE_FILES[*]} pull && $DC ${COMPOSE_FILES[*]} up -d"
+info "Stop:     $DC ${COMPOSE_FILES[*]} down"

@@ -22,13 +22,15 @@ SelfHosted/
 │  ├─ Metriquee.WorkerService/# async persistence + indexing + alert evaluation/delivery
 │  ├─ Metriquee.QueryApi/     # operator read API (Mongo aggregates, MinIO bodies, ES search)
 │  ├─ Metriquee.QueryApi.Tests/
-│  ├─ docker-compose.yml      # production stack (incl. the dashboard, built from ../front)
+│  ├─ docker-compose.yml      # production stack (prebuilt GHCR images, pinned by METRIQUEE_VERSION)
 │  ├─ docker-compose.dev.yml  # dev/admin overlay (nginx, Kibana, mongo-express, NPM)
-│  ├─ install.sh · install.ps1 # guided installer
+│  ├─ docker-compose.build.yml# build overlay: local source builds instead of the published images
+│  ├─ install.sh · install.ps1 # guided installer (downloads compose files + pulls images)
 │  ├─ nginx/ · docs/query-api-design.md
 │  └─ README.md · structure.md
 │
 ├─ instructions/             # this documentation set
+├─ .github/workflows/        # release.yml — builds + publishes the four images to GHCR on v* tags
 ├─ README.md                 # umbrella readme
 └─ .gitignore
 ```

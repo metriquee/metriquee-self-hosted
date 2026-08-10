@@ -2,8 +2,17 @@ name: metriquee-platform
 # =============================================================================
 # Metriquee — PRODUCTION stack (core services only)
 #
-#   Production:   docker compose up -d --build
-#   Development:  docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+#   Production:   docker compose up -d
+#   Development:  docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+#
+# The four Metriquee services run from prebuilt multi-arch images on GHCR — no
+# .NET SDK, no Node, no source checkout needed on the host. Pin the release with
+# METRIQUEE_VERSION in .env; upgrade with `docker compose pull && up -d`.
+#
+# Building from source instead (only needed if you modify the code) is a
+# separate overlay that replaces the images with local builds:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 #
 # Development-only tools (nginx reverse proxy, Kibana, mongo-express, Nginx Proxy
 # Manager) live in docker-compose.dev.yml and are NOT started by the plain
@@ -13,6 +22,14 @@ name: metriquee-platform
 # All credentials/ports are overridable from a `.env` file in this directory
 # (see .env.example). The `${VAR:-default}` fallbacks keep the dev defaults
 # working when no .env is present.
+#
+# Every long-running service carries `restart: unless-stopped`, so the stack
+# survives a crash or a host reboot without anyone logging in. It is
+# `unless-stopped` rather than `always` on purpose: a container you deliberately
+# stopped stays stopped across a daemon restart. The two one-shot `*-init`
+# containers are deliberately left without a policy — other services depend on
+# them with `service_completed_successfully`, which a restarting container would
+# never satisfy.
 # =============================================================================
 
 networks:
@@ -31,6 +48,7 @@ services:
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:9.4.2
     container_name: elasticsearch
+    restart: unless-stopped
     networks: [metriquee-net]
     ports:
       - "${ELASTIC_HTTP_PORT:-9200}:9200"
@@ -81,6 +99,7 @@ services:
   rabbitmq:
     image: rabbitmq:4.3.2-management
     container_name: rabbitmq
+    restart: unless-stopped
     networks: [metriquee-net]
     ports:
       - "${RABBITMQ_AMQP_PORT:-5672}:5672"     # AMQP
@@ -102,6 +121,7 @@ services:
   mongo:
     image: mongo:8.3.4
     container_name: mongo
+    restart: unless-stopped
     networks: [metriquee-net]
     ports:
       - "${MONGO_PORT:-27017}:27017"
@@ -123,6 +143,7 @@ services:
   minio:
     image: minio/minio:RELEASE.2025-09-07T16-13-09Z
     container_name: minio
+    restart: unless-stopped
     networks: [metriquee-net]
     ports:
       - "${MINIO_API_PORT:-9000}:9000"      # S3 API
@@ -159,13 +180,11 @@ services:
   # ASP.NET Core Ingest API
   # -------------------------
   ingest-api:
-    # Option A: build from your local source
-    build:
-      context: .
-      dockerfile: Metriquee.IngestApi/Dockerfile
-    # Option B: if you already publish an image, replace with:
-    # image: yourrepo/metriquee-ingest-api:latest
+    # Prebuilt image. METRIQUEE_IMAGE_NAMESPACE lets a fork or an internal
+    # mirror serve the images without editing this file.
+    image: ${METRIQUEE_IMAGE_NAMESPACE:-ghcr.io/metriquee}/ingest-api:${METRIQUEE_VERSION:-latest}
     container_name: ingest-api
+    restart: unless-stopped
     networks: [metriquee-net]
     depends_on:
       rabbitmq:
@@ -191,11 +210,9 @@ services:
   # threshold evaluator, and the alerts-queue delivery consumer (Telegram/webhook). Reuses RabbitMQ + Mongo.
   # -------------------------
   worker-service:
-    build:
-      context: .
-      dockerfile: Metriquee.WorkerService/Dockerfile
-    # image: yourrepo/metriquee-worker-service:latest
+    image: ${METRIQUEE_IMAGE_NAMESPACE:-ghcr.io/metriquee}/worker-service:${METRIQUEE_VERSION:-latest}
     container_name: worker-service
+    restart: unless-stopped
     networks: [metriquee-net]
     depends_on:
       rabbitmq:
@@ -226,11 +243,9 @@ services:
   # Operator auth: register/sign in via POST /api/auth/{register,login} -> Authorization: Bearer <session-token>
   # -------------------------
   query-api:
-    build:
-      context: .
-      dockerfile: Metriquee.QueryApi/Dockerfile
-    # image: yourrepo/metriquee-query-api:latest
+    image: ${METRIQUEE_IMAGE_NAMESPACE:-ghcr.io/metriquee}/query-api:${METRIQUEE_VERSION:-latest}
     container_name: query-api
+    restart: unless-stopped
     networks: [metriquee-net]
     depends_on:
       mongo:
@@ -272,10 +287,9 @@ services:
   # URL: http://localhost:3000 · create an operator account / sign in with email + password
   # -------------------------
   dashboard:
-    build:
-      context: ../front
-      dockerfile: Dockerfile
+    image: ${METRIQUEE_IMAGE_NAMESPACE:-ghcr.io/metriquee}/dashboard:${METRIQUEE_VERSION:-latest}
     container_name: metriquee-dashboard
+    restart: unless-stopped
     networks: [metriquee-net]
     depends_on:
       query-api:

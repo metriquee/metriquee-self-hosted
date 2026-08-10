@@ -7,13 +7,23 @@
 # Or download and run:
 #   ./install.ps1
 #
-# Checks Docker + Docker Compose, fetches the project if needed, asks a few
-# questions (production vs development, credentials, ports), writes a .env,
-# and brings the stack up.
+# Metriquee runs from prebuilt multi-arch images on GHCR, so this script never
+# compiles anything: it checks Docker, downloads the compose files for a pinned
+# release, asks a few questions (production vs development, credentials, ports),
+# writes a .env, pulls the images, and starts the stack. No git, no .NET SDK,
+# no Node.
+#
+# Environment overrides:
+#   $env:METRIQUEE_VERSION   release to install (e.g. 1.4.2). Default: newest release.
+#   $env:METRIQUEE_DIR       install directory. Default: ./metriquee
+#   $env:METRIQUEE_BUILD=1   build the images from source instead of pulling them.
+#                            Requires a full source checkout; run from infrastructure/.
 # =============================================================================
 $ErrorActionPreference = 'Stop'
 
-$Repo = 'https://github.com/metriquee/metriquee-self-hosted.git'
+$RepoSlug = 'metriquee/metriquee-self-hosted'
+$RawBase  = "https://raw.githubusercontent.com/$RepoSlug"
+$ApiBase  = "https://api.github.com/repos/$RepoSlug"
 
 function Info($m) { Write-Host "==> $m" -ForegroundColor Cyan }
 function Ok($m)   { Write-Host "OK  $m" -ForegroundColor Green }
@@ -59,34 +69,51 @@ function Invoke-Compose([string[]]$ComposeArgs) {
   if ($usePlugin) { & docker compose @ComposeArgs } else { & docker-compose @ComposeArgs }
 }
 
-# --- 2. locate or fetch the project ----------------------------------------
+# --- 2. pick the release ----------------------------------------------------
+# A pinned version is the whole point: it makes the install reproducible, makes
+# support answerable ("which version?"), and makes rollback a one-line edit.
+$version = $env:METRIQUEE_VERSION
+if ([string]::IsNullOrWhiteSpace($version)) {
+  Info 'Looking up the newest release...'
+  try {
+    $rel = Invoke-RestMethod -Uri "$ApiBase/releases/latest" -Headers @{ 'User-Agent' = 'metriquee-installer' }
+    $version = $rel.tag_name
+  }
+  catch {
+    Warn 'Could not reach the GitHub API - falling back to the ''latest'' image tag.'
+    Warn 'Set $env:METRIQUEE_VERSION="x.y.z" to pin a specific release instead.'
+    $version = 'latest'
+  }
+}
+$version = $version -replace '^v', ''
+if ($version -eq 'latest') { $ref = 'main' } else { $ref = "v$version" }
+Ok "Installing Metriquee $version"
+
+# --- 3. locate or download the compose files --------------------------------
 $projectDir = $null
 if ((Test-Path 'docker-compose.yml') -and (Select-String -Path 'docker-compose.yml' -Pattern 'metriquee-platform' -Quiet)) {
   $projectDir = (Get-Location).Path
-  Ok "Found Metriquee compose files in $projectDir."
+  Ok "Found Metriquee compose files in $projectDir - using them as-is."
 }
 else {
-  Info 'Project files not found here - fetching from GitHub.'
-  if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
-    Die 'git is required to fetch the project. Install git and re-run, or run this script from a checkout.'
-  }
   $target = if ($env:METRIQUEE_DIR) { $env:METRIQUEE_DIR } else { 'metriquee' }
-  if (-not (Test-Path "$target/.git")) { & git clone --depth 1 $Repo $target }
-  $projectDir = (Resolve-Path "$target/infrastructure").Path
-  Ok "Cloned into $target/."
+  Info "Downloading compose files into $target/ ..."
+  New-Item -ItemType Directory -Force -Path (Join-Path $target 'nginx') | Out-Null
+  foreach ($f in @('docker-compose.yml', 'docker-compose.dev.yml', 'docker-compose.build.yml', '.env.example', 'nginx/default.conf')) {
+    $dest = Join-Path $target ($f -replace '/', '\')
+    try {
+      Invoke-WebRequest -Uri "$RawBase/$ref/infrastructure/$f" -OutFile $dest -UseBasicParsing
+    }
+    catch {
+      Die "Failed to download $f from $ref. Check the version and your network."
+    }
+  }
+  $projectDir = (Resolve-Path $target).Path
+  Ok "Downloaded into $target/."
 }
 Set-Location $projectDir
 
-# Can we build from source?
-if ((Test-Path 'Metriquee.IngestApi/Dockerfile') -and (Test-Path '../front/Dockerfile')) {
-  $build = $true
-}
-else {
-  $build = $false
-  Warn 'Source not fully present - will start without building (requires prebuilt images).'
-}
-
-# --- 3. mode ----------------------------------------------------------------
+# --- 4. mode ----------------------------------------------------------------
 Write-Host ''
 $modeChoice = Read-Choice 'Which stack do you want to run?' 1 @(
   'Production  (core services only)',
@@ -97,9 +124,23 @@ if ($modeChoice -eq 2) {
 else {
   $composeFiles = @('-f', 'docker-compose.yml'); $mode = 'production'
 }
+
+# Opt-in source build. Only possible from a full checkout, because the dashboard
+# image builds from a sibling ../front directory.
+$buildFromSource = $false
+if ($env:METRIQUEE_BUILD -eq '1') {
+  if ((Test-Path 'docker-compose.build.yml') -and (Test-Path 'Metriquee.IngestApi/Dockerfile') -and (Test-Path '../front/Dockerfile')) {
+    $composeFiles += @('-f', 'docker-compose.build.yml')
+    $buildFromSource = $true
+    Warn 'METRIQUEE_BUILD=1 - building images from source instead of pulling.'
+  }
+  else {
+    Die 'METRIQUEE_BUILD=1 needs a full source checkout (run from infrastructure/ with a sibling front/).'
+  }
+}
 Ok "Mode: $mode"
 
-# --- 4. credentials ---------------------------------------------------------
+# --- 5. credentials ---------------------------------------------------------
 Write-Host ''
 $credChoice = Read-Choice 'How should credentials be set?' 2 @(
   'Keep built-in dev defaults (NOT for production)',
@@ -136,7 +177,7 @@ switch ($credChoice) {
   default { Warn 'Using built-in dev default credentials.' }
 }
 
-# --- 5. host + ports --------------------------------------------------------
+# --- 6. host + ports --------------------------------------------------------
 Write-Host ''
 $publicHost = Read-Default 'Public hostname/IP the browser will use to reach this server' 'localhost'
 
@@ -160,7 +201,7 @@ if ($custom -match '^[Yy]') {
 # on, so both are right from whatever address you open. INGEST_BASE_URL stays
 # available as a manual override when ingest sits behind your own proxy/TLS.
 
-# --- 6. write .env ----------------------------------------------------------
+# --- 7. write .env ----------------------------------------------------------
 $writeEnv = $true
 if (Test-Path '.env') {
   $ovr = Read-Default '.env already exists - overwrite? (y/N)' 'N'
@@ -169,6 +210,11 @@ if (Test-Path '.env') {
 if ($writeEnv) {
   $lines = @(
     "# Generated by install.ps1 on $(Get-Date)"
+    ""
+    "# Release to run. Upgrade by changing this line, then:"
+    "#   docker compose pull; docker compose up -d"
+    "METRIQUEE_VERSION=$version"
+    ""
     "MONGO_USER=$($cfg.MONGO_USER)"
     "MONGO_PASSWORD=$($cfg.MONGO_PASSWORD)"
     "RABBITMQ_USER=$($cfg.RABBITMQ_USER)"
@@ -205,18 +251,40 @@ if ($writeEnv) {
   [System.IO.File]::WriteAllText((Join-Path (Get-Location) '.env'), ($lines -join "`n") + "`n", $utf8)
   Ok "Wrote $((Join-Path (Get-Location) '.env'))"
 }
+else {
+  # An existing .env may predate version pinning, or pin an older release than
+  # the one being installed. Either way the stack would come up on the wrong
+  # images without a word, so say so rather than fixing it behind their back.
+  $existing = (Select-String -Path '.env' -Pattern '^METRIQUEE_VERSION=(.*)$' | Select-Object -First 1)
+  if ($null -eq $existing) {
+    Warn "Existing .env has no METRIQUEE_VERSION - the stack will run the 'latest' images."
+    Warn "Add 'METRIQUEE_VERSION=$version' to .env to pin this release."
+  }
+  elseif ($existing.Matches[0].Groups[1].Value.Trim() -ne $version) {
+    $pinned = $existing.Matches[0].Groups[1].Value.Trim()
+    Warn "Existing .env pins METRIQUEE_VERSION=$pinned; that is what will run, not $version."
+  }
+}
 
-# --- 7. launch --------------------------------------------------------------
+# --- 8. launch --------------------------------------------------------------
 Write-Host ''
-Info "Starting the $mode stack..."
-$upArgs = $composeFiles + @('up', '-d')
-if ($build) { $upArgs += '--build' }
-Invoke-Compose $upArgs
-if ($LASTEXITCODE -ne 0) { Die 'docker compose failed to start the stack (see output above).' }
+if ($buildFromSource) {
+  Info "Building the $mode stack from source (this takes a few minutes)..."
+  Invoke-Compose ($composeFiles + @('up', '-d', '--build'))
+  if ($LASTEXITCODE -ne 0) { Die 'docker compose failed to build/start the stack (see output above).' }
+}
+else {
+  Info 'Pulling images...'
+  Invoke-Compose ($composeFiles + @('pull'))
+  if ($LASTEXITCODE -ne 0) { Die 'docker compose failed to pull the images (see output above).' }
+  Info "Starting the $mode stack..."
+  Invoke-Compose ($composeFiles + @('up', '-d'))
+  if ($LASTEXITCODE -ne 0) { Die 'docker compose failed to start the stack (see output above).' }
+}
 
-# --- 8. summary -------------------------------------------------------------
+# --- 9. summary -------------------------------------------------------------
 Write-Host ''
-Ok 'Metriquee is starting. Endpoints:'
+Ok "Metriquee $version is starting. Endpoints:"
 Write-Host ("   {0,-22} {1}" -f 'Dashboard',        "http://${publicHost}:$($ports.DASHBOARD_PORT)")
 Write-Host ("   {0,-22} {1}" -f 'Ingest API',       "http://${publicHost}:$($ports.INGEST_API_PORT)")
 Write-Host ("   {0,-22} {1}" -f 'Query API',        "http://${publicHost}:$($ports.QUERY_API_PORT)")
@@ -230,5 +298,7 @@ if ($mode -eq 'development') {
 }
 Write-Host ''
 Info "Open the dashboard, create an operator account, then 'Register app' to get a connection string."
-$downArgs = ($composeFiles -join ' ')
-Info "Stop with:  docker compose $downArgs down"
+Info "Installed in: $((Get-Location).Path)"
+$composeArgsText = ($composeFiles -join ' ')
+Info "Upgrade:  edit METRIQUEE_VERSION in .env, then  docker compose $composeArgsText pull; docker compose $composeArgsText up -d"
+Info "Stop:     docker compose $composeArgsText down"

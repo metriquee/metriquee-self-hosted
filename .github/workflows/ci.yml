@@ -1,0 +1,96 @@
+name: CI
+
+# =============================================================================
+# Build every service image on pull requests and pushes to main — without
+# pushing anything.
+#
+# Release builds only run on `v*` tags, so without this a broken Dockerfile, a
+# stale package-lock, or a type error in the dashboard would not surface until
+# someone cut a release. This job fails the PR instead.
+#
+# It builds amd64 only. Cross-arch breakage is rare (the .NET and nginx base
+# images are multi-arch and no native dependencies are compiled), and the tag
+# build covers arm64 before anything is published.
+# =============================================================================
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A new push to the same PR/branch supersedes an in-flight run.
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build ${{ matrix.service.name }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - name: ingest-api
+            context: infrastructure
+            dockerfile: infrastructure/Metriquee.IngestApi/Dockerfile
+          - name: worker-service
+            context: infrastructure
+            dockerfile: infrastructure/Metriquee.WorkerService/Dockerfile
+          - name: query-api
+            context: infrastructure
+            dockerfile: infrastructure/Metriquee.QueryApi/Dockerfile
+          - name: dashboard
+            context: front
+            dockerfile: front/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.service.context }}
+          file: ${{ matrix.service.dockerfile }}
+          platforms: linux/amd64
+          push: false
+          # Share the release workflow's amd64 cache: a PR build warms it, and a
+          # tag build minutes later reuses the layers.
+          cache-from: type=gha,scope=${{ matrix.service.name }}-linux/amd64
+          cache-to: type=gha,mode=max,scope=${{ matrix.service.name }}-linux/amd64
+
+  # ---------------------------------------------------------------------------
+  # Compose files are part of the shipped product — a typo here breaks installs
+  # just as hard as a broken Dockerfile, and it is a two-second check.
+  # ---------------------------------------------------------------------------
+  compose:
+    name: validate compose files
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate every overlay combination
+        working-directory: infrastructure
+        run: |
+          set -euo pipefail
+          cp .env.example .env
+          docker compose -f docker-compose.yml config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.dev.yml config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.build.yml config --quiet
+          echo "All compose combinations resolve."
+
+      - name: Check the installers parse
+        run: |
+          set -euo pipefail
+          bash -n infrastructure/install.sh
+          pwsh -NoProfile -Command '
+            $errs = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              "infrastructure/install.ps1", [ref]$null, [ref]$errs) | Out-Null
+            if ($errs) { $errs | ForEach-Object { $_.ToString() }; exit 1 }
+            "install.ps1 parses."'

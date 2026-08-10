@@ -52,16 +52,19 @@ public static class MinioModule
 {
     public static IServiceCollection AddMinio(this IServiceCollection services, IConfiguration configuration)
     {
-        var section = configuration.GetSection(MinIoSettings.SectionName);
-        var settings = section.Get<MinIoSettings>()!;
-        services.Configure<MinIoSettings>(section);
+        services.Configure<MinIoSettings>(configuration.GetSection(MinIoSettings.SectionName));
 
-        services.AddSingleton<IMinioClient>(_ =>
-            new MinioClient()
+        // Bind through IOptions inside the factory rather than reading the section here: registration runs
+        // before builder.Build(), so configuration sources added afterwards would otherwise be ignored.
+        services.AddSingleton<IMinioClient>(sp =>
+        {
+            var settings = sp.GetRequiredService<IOptions<MinIoSettings>>().Value;
+            return new MinioClient()
                 .WithEndpoint(settings.Endpoint)
                 .WithCredentials(settings.AccessKey, settings.SecretKey)
                 .WithSSL(settings.Secure)
-                .Build());
+                .Build();
+        });
 
         services.AddSingleton<BodyStore>();
         return services;

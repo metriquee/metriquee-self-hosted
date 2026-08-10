@@ -26,6 +26,8 @@ builder.Services.AddSingleton<AppRegistry>();
 builder.Services.Configure<OperatorAuthSettings>(builder.Configuration.GetSection(OperatorAuthSettings.SectionName));
 builder.Services.Configure<QueryLimitsSettings>(builder.Configuration.GetSection(QueryLimitsSettings.SectionName));
 builder.Services.Configure<IngestSettings>(builder.Configuration.GetSection(IngestSettings.SectionName));
+// Which build this container is running — surfaced at GET /api/version so a bug report can say so.
+builder.Services.AddSingleton<BuildInfo>();
 // The ingest URL in a connection string follows the request when Ingest__BaseUrl is unset,
 // so the resolver needs the current HttpContext.
 builder.Services.AddHttpContextAccessor();

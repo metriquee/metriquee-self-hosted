@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import { getEmail } from "../lib/auth";
-import { useLogout } from "../lib/hooks";
+import { useLogout, useVersion } from "../lib/hooks";
 import { Icon, type IconName } from "./Icon";
 
 interface NavItem {
@@ -16,6 +16,7 @@ export function Sidebar({ appId }: { appId: string | undefined }) {
   const { pathname } = useLocation();
   const logout = useLogout();
   const email = getEmail();
+  const version = useVersion();
   const base = appId ? `/apps/${appId}` : "/apps";
 
   const observe: NavItem[] = [
@@ -106,6 +107,19 @@ export function Sidebar({ appId }: { appId: string | undefined }) {
           <Icon name="logout" size={15} strokeWidth={1.8} />
           {logout.isPending ? "Signing out…" : "Sign out"}
         </button>
+
+        {/* The running build, so a bug report can name it without anyone shelling
+            into a container. Hidden entirely while loading or on error — a version
+            line is not worth a spinner or an error state in the chrome. */}
+        {version.data && (
+          <div
+            className="mono"
+            style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", padding: "10px 6px 0", textAlign: "center" }}
+            title={version.data.revision === "unknown" ? undefined : `commit ${version.data.revision}`}
+          >
+            v{version.data.version}
+          </div>
+        )}
       </div>
     </aside>
   );

@@ -2,6 +2,7 @@ using Metriquee.Shared.Configuration;
 using Metriquee.Shared.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
 
 namespace Metriquee.Shared.Extensions;
@@ -15,13 +16,13 @@ public static class RabbitMqExtensions
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        var section = configuration.GetSection(RabbitMqSettings.SectionName);
-        services.Configure<RabbitMqSettings>(section);
+        services.Configure<RabbitMqSettings>(configuration.GetSection(RabbitMqSettings.SectionName));
 
-        var settings = section.Get<RabbitMqSettings>()!;
-
-        services.AddSingleton<IConnection>(_ =>
-            CreateConnectionAsync(settings).GetAwaiter().GetResult());
+        // Bind through IOptions inside the factory rather than reading the section here: registration runs
+        // before the host is built, so configuration sources added afterwards would otherwise be ignored.
+        services.AddSingleton<IConnection>(sp =>
+            CreateConnectionAsync(sp.GetRequiredService<IOptions<RabbitMqSettings>>().Value)
+                .GetAwaiter().GetResult());
 
         services.AddSingleton<IRabbitMqPublisher, RabbitMqPublisher>();
 

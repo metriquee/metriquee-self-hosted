@@ -9,17 +9,19 @@ public static class MinIoExtensions
 {
     public static IServiceCollection AddMinIo(this IServiceCollection services, IConfiguration configuration)
     {
-        var section = configuration.GetSection(MinIoSettings.SectionName);
-        var settings = section.Get<MinIoSettings>()!;
+        services.Configure<MinIoSettings>(configuration.GetSection(MinIoSettings.SectionName));
 
-        services.Configure<MinIoSettings>(section);
-
-        services.AddSingleton<IMinioClient>(_ =>
-            new MinioClient()
+        // Bind through IOptions inside the factory rather than reading the section here: registration runs
+        // before the host is built, so configuration sources added afterwards would otherwise be ignored.
+        services.AddSingleton<IMinioClient>(sp =>
+        {
+            var settings = sp.GetRequiredService<IOptions<MinIoSettings>>().Value;
+            return new MinioClient()
                 .WithEndpoint(settings.Endpoint)
                 .WithCredentials(settings.AccessKey, settings.SecretKey)
                 .WithSSL(settings.Secure)
-                .Build());
+                .Build();
+        });
 
         // Ensure the target bucket exists at startup so the worker doesn't depend on an
         // external init step (e.g. the minio-init compose container) having run.

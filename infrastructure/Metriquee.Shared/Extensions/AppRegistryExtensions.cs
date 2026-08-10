@@ -12,15 +12,21 @@ public static class AppRegistryExtensions
     /// </summary>
     public static IServiceCollection AddAppRegistry(this IServiceCollection services, IConfiguration configuration)
     {
-        var mongo = configuration.GetSection("Mongo");
-        var connectionString = mongo["ConnectionString"]
-                               ?? throw new InvalidOperationException(
-                                   "Missing 'Mongo:ConnectionString' required by the app registry.");
-
-        services.AddSingleton(new AppRegistryOptions
+        // Read the section inside the factory, not here: registration runs before the host is built, so
+        // configuration sources added afterwards (a test host's ConfigureAppConfiguration, for one) would
+        // otherwise be ignored and the registry would keep the appsettings.json connection string.
+        services.AddSingleton(_ =>
         {
-            ConnectionString = connectionString,
-            Database = mongo["Database"] ?? "logging"
+            var mongo = configuration.GetSection("Mongo");
+            var connectionString = mongo["ConnectionString"]
+                                   ?? throw new InvalidOperationException(
+                                       "Missing 'Mongo:ConnectionString' required by the app registry.");
+
+            return new AppRegistryOptions
+            {
+                ConnectionString = connectionString,
+                Database = mongo["Database"] ?? "logging"
+            };
         });
         services.AddSingleton<RegisteredAppStore>();
         services.AddHostedService<RegisteredAppRefreshService>();
