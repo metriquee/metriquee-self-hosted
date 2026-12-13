@@ -25,6 +25,9 @@ public sealed record BatchLogReceived
 
 public sealed record HttpEventDto
 {
+    /// <summary>Stable id the SDK gives the event; a resend of the same event carries the same id. Null for older SDKs.</summary>
+    public Guid? Id { get; init; }
+
     public required DateTimeOffset Timestamp { get; init; }
     public required string Path { get; init; }
     public required string Method { get; init; }
@@ -40,6 +43,9 @@ public sealed record HttpEventDto
 
 public sealed record ExceptionEventDto
 {
+    /// <summary>Stable id the SDK gives the event; a resend of the same event carries the same id. Null for older SDKs.</summary>
+    public Guid? Id { get; init; }
+
     public required DateTimeOffset Timestamp { get; init; }
     public required string Type { get; init; }
     public required string Message { get; init; }
@@ -60,6 +66,9 @@ public sealed record InnerExceptionInfoDto
 
 public sealed record MetricsEventDto
 {
+    /// <summary>Stable id the SDK gives the event; a resend of the same event carries the same id. Null for older SDKs.</summary>
+    public Guid? Id { get; init; }
+
     public required DateTimeOffset Timestamp { get; init; }
     public double? CpuProcessPercent { get; init; }
     public long? WorkingSetBytes { get; init; }
@@ -76,6 +85,9 @@ public sealed record MetricsEventDto
 
 public sealed record HealthEventDto
 {
+    /// <summary>Stable id the SDK gives the event; a resend of the same event carries the same id. Null for older SDKs.</summary>
+    public Guid? Id { get; init; }
+
     public required DateTimeOffset Timestamp { get; init; }
     public required string Category { get; init; }
     public required string Status { get; init; }
