@@ -44,6 +44,9 @@ internal sealed class MongoIndexInitializer(MongoCollections collections, ILogge
             await CreateAsync(db, MongoCollections.HealthEvents, cancellationToken,
                 Asc("AppId", Desc("Timestamp")));
 
+            await CreateAsync(db, MongoCollections.SdkDrops, cancellationToken,
+                Asc("AppId", Desc("Timestamp")));
+
             // Expired login sessions delete themselves; sign-in checks ExpiresAt too, since the TTL
             // monitor runs only once a minute. Sessions are also listed per operator.
             await db.GetCollection<BsonDocument>(Auth.OperatorSessionStore.CollectionName).Indexes.CreateManyAsync(

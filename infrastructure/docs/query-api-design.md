@@ -113,6 +113,7 @@ Database `logging` (from worker config). Collections written by the worker:
 | `exception_events` | `ApiKey, Timestamp, Type, Message, StackTrace, InnerException, TraceId, Path, Method` |
 | `metrics_events` | `ApiKey, Timestamp, CpuProcessPercent, WorkingSetBytes, ManagedHeapBytes, Gen0/1/2Collections, ThreadPool*, RequestsPerSecond` |
 | `health_events` | `ApiKey, Timestamp, Category, Status, Entries{status,description,exceptionMessage,data,duration}` |
+| `sdk_drops` | `AppId, Timestamp, Dropped, Environment, Release, Host`: one per batch that reported events the SDK dropped (queue full) |
 
 Bodies live in the Mongo `http_bodies` collection (`_id` = the http event id, `AppId`, `Timestamp`, `Request`, `Response`); list queries never touch it. ES index
 `log-events` holds the flattened `LogSearchDocument` for full-text/grouping.
@@ -128,6 +129,7 @@ exception_events:  { ApiKey:1, Timestamp:-1 }
                    { ApiKey:1, Type:1, Message:1 }                // grouping
 metrics_events:    { ApiKey:1, Timestamp:-1 }
 health_events:     { ApiKey:1, Timestamp:-1 }
+sdk_drops:         { AppId:1, Timestamp:-1 }
 ```
 
 **Aggregation strategy.** Overview / endpoints / metrics-series / exception-groups are computed
@@ -177,7 +179,9 @@ Common query params: `from`, `to` (UTC), `limit`, `cursor`. All responses are JS
             "statusClasses": { "2xx": 1100, "3xx": 20, "4xx": 90, "5xx": 24 } },
   "health": { "status": "Healthy", "asOf": "…" },
   "resources": { "cpuPercentAvg": 3.1, "cpuPercentMax": 41.0,
-                 "workingSetBytesAvg": 1.0e8, "workingSetBytesMax": 1.4e8 }
+                 "workingSetBytesAvg": 1.0e8, "workingSetBytesMax": 1.4e8 },
+  // Events the SDK dropped in the range (its queue was full); null when none.
+  "dropped": { "count": 312, "lastAt": "…" }
 }
 ```
 Errors: `400` bad range, `401`, `404` unknown app, `503` storage.

@@ -52,6 +52,15 @@ export function OverviewPage() {
         </span>
       </div>
 
+      {o.dropped && o.dropped.count > 0 && (
+        <div role="status" style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", marginBottom: 14, borderRadius: "var(--r-lg)", background: "var(--warn-soft)", color: "var(--warn)", fontSize: "var(--fs-caption)" }}>
+          <Icon name="exceptions" size={15} stroke="var(--warn)" strokeWidth={2} />
+          <span>
+            <b>{fmtNum(o.dropped.count)} event{o.dropped.count === 1 ? "" : "s"} dropped</b> by the SDK in this range: its queue filled up while Metriquee was unreachable. Last report {relTime(o.dropped.lastAt)}.
+          </span>
+        </div>
+      )}
+
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 12, marginBottom: 14 }}>
         <KpiTile label="Requests" value={fmtNum(o.http.count)} unit="total" spark={sparkY(metrics.data?.series.rps)} sparkColor={pal.accent} />
         <KpiTile label="Throughput" value={o.http.rps.toFixed(2)} unit="req/s" spark={sparkY(metrics.data?.series.rps)} sparkColor={pal.info} />

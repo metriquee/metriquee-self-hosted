@@ -133,6 +133,8 @@ export interface OverviewResponse {
   http: HttpOverview;
   health: HealthSummary | null;
   resources: ResourceSummary | null;
+  // Events the app's SDK dropped in the range because its queue was full; null when none.
+  dropped?: { count: number; lastAt: string } | null;
 }
 
 // ---- HTTP ----

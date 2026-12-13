@@ -56,6 +56,8 @@ public static class LogsEndpoints
                         Environment = payload.Environment,
                         Release = payload.Release,
                         Host = payload.Host,
+                        BatchId = payload.BatchId,
+                        DroppedEvents = payload.DroppedEvents is > 0 ? payload.DroppedEvents : null,
                         HttpEvents = payload.HttpEvents,
                         ExceptionEvents = payload.ExceptionEvents,
                         MetricsEvents = payload.MetricsEvents,

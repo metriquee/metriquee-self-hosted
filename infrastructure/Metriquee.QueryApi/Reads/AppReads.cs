@@ -1,3 +1,4 @@
+using Metriquee.QueryApi.Common;
 using Metriquee.QueryApi.Apps;
 using Metriquee.QueryApi.Models;
 using Metriquee.QueryApi.Storage;
@@ -38,6 +39,31 @@ public sealed class AppReads(MongoCollections collections, HealthReads health, A
         var releases = await collections.Http.Distinct(x => x.Release, scope, cancellationToken: ct).ToListAsync(ct);
 
         return new DimensionsResponse(Clean(envs), Clean(releases));
+    }
+
+    /// <summary>Events the app's SDK reported as dropped in the range; null when none were.</summary>
+    public async Task<DroppedEvents?> DroppedAsync(string appId, TimeRange range, CancellationToken ct,
+        string? env = null, string? release = null)
+    {
+        var pipeline = new[]
+        {
+            new BsonDocument("$match", Agg.Match(appId, range, Agg.Dimensions(env, release))),
+            new BsonDocument("$group", new BsonDocument
+            {
+                { "_id", BsonNull.Value },
+                { "count", new BsonDocument("$sum", "$Dropped") },
+                { "lastAt", new BsonDocument("$max", "$Timestamp") }
+            })
+        };
+
+        var doc = await collections.Database.GetCollection<BsonDocument>(MongoCollections.SdkDrops)
+            .Aggregate<BsonDocument>(pipeline, cancellationToken: ct).FirstOrDefaultAsync(ct);
+        if (doc is null) return null;
+
+        var count = doc.GetValue("count", 0).ToInt64();
+        return count > 0
+            ? new DroppedEvents(count, new DateTimeOffset(doc["lastAt"].ToUniversalTime(), TimeSpan.Zero))
+            : null;
     }
 
     private static IReadOnlyList<string> Clean(IEnumerable<string?> values)

@@ -115,7 +115,7 @@ public static class QueryEndpoints
 
         api.MapGet("/apps/{appId}/overview", async Task<IResult> (
             string appId, string? from, string? to, string? env, string? release,
-            AppRegistry registry, HttpReads http, MetricsReads metrics, HealthReads health,
+            AppRegistry registry, HttpReads http, MetricsReads metrics, HealthReads health, AppReads apps,
             IOptions<QueryLimitsSettings> limits, CancellationToken ct) =>
         {
             if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
@@ -124,9 +124,10 @@ public static class QueryEndpoints
             var httpStats = await http.OverviewAsync(resolved.AppId, range, ct, env, release);
             var resources = await metrics.ResourcesAsync(resolved.AppId, range, ct, env, release);
             var healthSummary = await health.CurrentSummaryAsync(resolved.AppId, ct);
+            var dropped = await apps.DroppedAsync(resolved.AppId, range, ct, env, release);
 
             return Results.Ok(new OverviewResponse(resolved.AppId, range.From, range.To, httpStats, healthSummary,
-                resources));
+                resources, dropped));
         });
 
         // Distinct environment / release values this app has reported — powers the filter dropdowns.

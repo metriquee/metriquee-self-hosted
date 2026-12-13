@@ -27,6 +27,7 @@ public sealed class BatchLogReceivedConsumer(
     private const string ExceptionIssuesCollection = "exception_issues";
     private const string MetricsEventsCollection = "metrics_events";
     private const string HealthEventsCollection = "health_events";
+    private const string SdkDropsCollection = "sdk_drops";
 
     // Hard cap on a stored body, matching the SDK's MaxBodyBytes ceiling. Enforced here as well so a
     // misconfigured or foreign client cannot store more.
@@ -64,6 +65,9 @@ public sealed class BatchLogReceivedConsumer(
 
         if (batch.HealthEvents.Count > 0)
             healthSignals = await ProcessHealthEvents(appId, tags, messageKey, batch.HealthEvents, searchDocs, ct);
+
+        if (batch.DroppedEvents is > 0)
+            await RecordDroppedEvents(batch, messageKey, ct);
 
         if (searchDocs.Count > 0)
             await IndexSearchDocuments(searchDocs, ct);
@@ -422,6 +426,26 @@ public sealed class BatchLogReceivedConsumer(
             .Select(e => new HealthSignal(e.Category, e.Status))
             .Distinct()
             .ToList();
+    }
+
+    // The SDK reports events it had to drop (queue full) with its next batch; shown on the app's overview.
+    private async Task RecordDroppedEvents(BatchLogReceived batch, string messageKey, CancellationToken ct)
+    {
+        logger.LogWarning("App {AppId} reports {Dropped} dropped event(s) (SDK queue was full)", batch.AppId,
+            batch.DroppedEvents);
+
+        await InsertNewAsync(SdkDropsCollection, [
+            new SdkDropDocument
+            {
+                Id = EventId(batch.AppId, messageKey, "dropped", 0, batch.BatchId),
+                AppId = batch.AppId,
+                Environment = batch.Environment,
+                Release = batch.Release,
+                Host = batch.Host,
+                Timestamp = batch.FlushedAt,
+                Dropped = batch.DroppedEvents!.Value
+            }
+        ], d => d.Id, ct);
     }
 
     // Inserts the documents whose _id is not stored yet and leaves existing ones untouched ("insert if

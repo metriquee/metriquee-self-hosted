@@ -113,7 +113,11 @@ public sealed record OverviewResponse(
     DateTimeOffset To,
     HttpOverview Http,
     HealthSummary? Health,
-    ResourceSummary? Resources);
+    ResourceSummary? Resources,
+    // Events the app's SDK dropped in the range (queue full while the platform was unreachable).
+    DroppedEvents? Dropped = null);
+
+public sealed record DroppedEvents(long Count, DateTimeOffset LastAt);
 
 public sealed record HttpOverview(
     long Count,
