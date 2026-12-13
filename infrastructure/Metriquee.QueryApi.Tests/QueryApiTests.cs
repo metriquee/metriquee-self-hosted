@@ -226,6 +226,48 @@ public class QueryApiTests(MongoFixture mongo)
             e => Assert.Equal((appId, AppRegistryChanges.AppDeleted), (e.AppId, e.Change)));
     }
 
+    [SkippableFact]
+    public async Task Keys_are_shown_once_and_can_be_rotated_without_stopping_the_app()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var client = await AuthedAsync(ctx);
+        var store = ctx.Factory.Services.GetRequiredService<RegisteredAppStore>();
+
+        var created = await (await client.PostAsJsonAsync("/api/apps", new { name = "orders", env = "prod" }))
+            .Content.ReadFromJsonAsync<RegisterAppResponse>(Json);
+        var firstKey = new Uri(created!.ConnectionString).UserInfo;
+        Assert.StartsWith("mq_live_", firstKey);
+        Assert.True(store.TryResolveKey(firstKey, out var resolved));
+        Assert.Equal(created.AppId, resolved.AppId);
+
+        // The list never carries a key, only its prefix.
+        var listJson = await client.GetStringAsync($"/api/apps/{created.AppId}/keys");
+        Assert.DoesNotContain(firstKey, listJson);
+        Assert.Contains(firstKey[..IngestKeys.PrefixLength], listJson);
+
+        // Rotate: a second key works alongside the first, then the first is revoked.
+        var second = await (await client.PostAsync($"/api/apps/{created.AppId}/keys", null))
+            .Content.ReadFromJsonAsync<CreatedKeyResponse>(Json);
+        var secondKey = new Uri(second!.ConnectionString).UserInfo;
+        Assert.True(store.TryResolveKey(secondKey, out _));
+        Assert.True(store.TryResolveKey(firstKey, out _));
+
+        var revoke = await client.DeleteAsync($"/api/apps/{created.AppId}/keys/{created.Key.KeyId}");
+        Assert.Equal(HttpStatusCode.OK, revoke.StatusCode);
+        Assert.False(store.TryResolveKey(firstKey, out _));
+        Assert.True(store.TryResolveKey(secondKey, out _));
+
+        var keys = await client.GetFromJsonAsync<List<IngestKeyView>>($"/api/apps/{created.AppId}/keys", Json);
+        Assert.Equal(2, keys!.Count);
+        Assert.False(keys.Single(k => k.KeyId == created.Key.KeyId).Active);
+
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await client.DeleteAsync($"/api/apps/{created.AppId}/keys/unknown")).StatusCode);
+        Assert.Contains(ctx.Factory.Published.Messages, m =>
+            m.Message is AppRegistryChanged { Change: AppRegistryChanges.KeyRevoked });
+    }
+
     // ---- helpers ----
 
     private TestContext NewContext(bool allowRegistration = false)

@@ -427,10 +427,25 @@ export interface UpdateAppRequest {
   name: string;
 }
 
+// One ingest key. The key itself is never returned again after creation — only its prefix.
+export interface IngestKey {
+  keyId: string;
+  prefix: string; // e.g. "mq_live_3f9a"
+  createdAt: string;
+  revokedAt: string | null;
+  lastUsedAt: string | null;
+  active: boolean;
+}
+
 export interface RegisterAppResponse {
   appId: string;
   name: string;
   env: string;
-  apiKey: string; // raw key, returned exactly once
-  connectionString: string; // endpoint + key combined — paste into the package config (returned once)
+  key: IngestKey;
+  connectionString: string; // endpoint + full key — paste into the package config (returned once)
+}
+
+export interface CreatedKeyResponse {
+  key: IngestKey;
+  connectionString: string; // endpoint + full key (returned once)
 }

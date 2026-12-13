@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useRegisterApp } from "../lib/hooks";
 import type { RegisterAppResponse } from "../lib/types";
+import { ConnectionStringOnce } from "./ConnectionStringOnce";
 import { Icon } from "./Icon";
 import { ProblemBanner } from "./ui";
 
@@ -9,20 +10,12 @@ const ENVS = ["prod", "staging", "dev"];
 export function RegisterAppModal({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState("");
   const [env, setEnv] = useState("prod");
-  const [copied, setCopied] = useState(false);
   const register = useRegisterApp();
   const created: RegisterAppResponse | undefined = register.data;
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (name.trim()) register.mutate({ name: name.trim(), env });
-  };
-
-  const copyKey = () => {
-    if (!created) return;
-    navigator.clipboard?.writeText(created.connectionString).catch(() => {});
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1300);
   };
 
   return (
@@ -39,18 +32,11 @@ export function RegisterAppModal({ onClose }: { onClose: () => void }) {
         {created ? (
           <div style={{ padding: 18 }}>
             <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-2)", marginBottom: 14 }}>
-              <b style={{ color: "var(--text)" }}>{created.name}</b> is registered. Copy its connection string now — it is shown only once.
+              <b style={{ color: "var(--text)" }}>{created.name}</b> is registered (appId <span className="mono">{created.appId}</span>).
             </div>
-            <label style={labelStyle}>Connection string (appId {created.appId})</label>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: "var(--r-lg)" }}>
-              <span className="mono" style={{ flex: 1, fontSize: "var(--fs-caption)", color: "var(--accent-2)", wordBreak: "break-all" }}>{created.connectionString}</span>
-              <button onClick={copyKey} className="btn-ghost" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: "var(--fs-caption)", color: copied ? "var(--ok)" : "var(--accent-2)", flex: "none" }}>
-                <Icon name={copied ? "check" : "copy"} size={13} strokeWidth={2} />
-                {copied ? "Copied" : "Copy"}
-              </button>
-            </div>
+            <ConnectionStringOnce value={created.connectionString} label="Connection string" />
             <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", marginTop: 8, lineHeight: 1.5 }}>
-              Add it to your app's <span className="mono" style={{ color: "var(--text-2)" }}>Metriquee:Sender:ConnectionString</span> config and enable the sender sink. The ingest API accepts the key within ~30s; telemetry appears shortly after.
+              Put it in your app's <span className="mono" style={{ color: "var(--text-2)" }}>Metriquee:Sender:ConnectionString</span> config. The key works at once; telemetry appears within seconds. Manage keys later from the app's <b>Keys</b> button.
             </div>
             <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 18 }}>
               <button onClick={onClose} className="btn btn-primary" style={{ padding: "8px 16px" }}>Done</button>

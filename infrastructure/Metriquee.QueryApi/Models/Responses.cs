@@ -14,6 +14,30 @@ public sealed record AppSummary(
 // Registration request body for POST /api/apps.
 public sealed record RegisterAppRequest(string Name, string? Env);
 
+// One ingest key as the dashboard sees it: never the key itself, only its display prefix.
+public sealed record IngestKeyView(
+    string KeyId,
+    string Prefix,
+    DateTime CreatedAt,
+    DateTime? RevokedAt,
+    DateTime? LastUsedAt,
+    bool Active)
+{
+    public static IngestKeyView From(Metriquee.Shared.Apps.IngestKeyDocument k) =>
+        new(k.KeyId, k.Prefix, k.CreatedAt, k.RevokedAt, k.LastUsedAt, k.IsActive);
+}
+
+// POST /api/apps — the connection string holds the full key and is returned only here.
+public sealed record RegisterAppResponse(
+    string AppId,
+    string Name,
+    string Env,
+    IngestKeyView Key,
+    string ConnectionString);
+
+// POST /api/apps/{appId}/keys — the connection string holds the full key and is returned only here.
+public sealed record CreatedKeyResponse(IngestKeyView Key, string ConnectionString);
+
 // Rename request body for PUT /api/apps/{appId}. The connection string / appId stay immutable.
 public sealed record UpdateAppRequest(string Name);
 

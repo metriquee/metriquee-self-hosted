@@ -21,7 +21,7 @@ export function DeleteAppDialog({ app, onClose }: { app: AppSummary; onClose: ()
 
         <div style={{ padding: 18 }}>
           <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-2)", lineHeight: 1.55, marginBottom: 16 }}>
-            Delete <b style={{ color: "var(--text)" }}>{app.name}</b>? Its connection string stops working
+            Delete <b style={{ color: "var(--text)" }}>{app.name}</b>? All of its keys stop working
             immediately and the app disappears from this list. Telemetry already collected is left to age
             out on its own. This can't be undone.
           </div>

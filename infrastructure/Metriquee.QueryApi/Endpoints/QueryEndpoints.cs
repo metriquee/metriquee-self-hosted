@@ -36,10 +36,9 @@ public static class QueryEndpoints
         api.MapGet("/apps", async Task<IResult> (AppReads reads, CancellationToken ct) =>
             Results.Ok(await reads.AllAsync(ct)));
 
-        // Register a new app: generates an ingest key (returned once), persists it, and makes it
-        // immediately valid for ingestion (the app-registry event makes the ingest API reload its key
-        // cache at once) and drillable here. The response includes a ready-to-paste connection string
-        // (endpoint + key combined).
+        // Register a new app with its first ingest key. The full key (as a ready-to-paste connection
+        // string) is in this response only; the registry keeps just its hash. The app-registry event makes
+        // the ingest API accept the key at once.
         api.MapPost("/apps", async Task<IResult> (
             RegisterAppRequest? request, RegisteredAppStore store, AppRegistryEvents events,
             IngestBaseUrlResolver ingest, CancellationToken ct) =>
@@ -51,17 +50,46 @@ public static class QueryEndpoints
             var (doc, rawKey) = await store.RegisterAsync(request.Name.Trim(), env, ct);
             await events.PublishAsync(doc.AppId, AppRegistryChanges.AppCreated, ct);
 
-            return Results.Created($"/api/apps/{doc.AppId}", new
-            {
-                appId = doc.AppId,
-                name = doc.Name,
-                env = doc.Env,
-                apiKey = rawKey,
-                connectionString = ConnectionStrings.Build(ingest.Resolve(), rawKey)
-            });
+            return Results.Created($"/api/apps/{doc.AppId}", new RegisterAppResponse(
+                doc.AppId, doc.Name, doc.Env, IngestKeyView.From(doc.Keys[0]),
+                ConnectionStrings.Build(ingest.Resolve(), rawKey)));
         });
 
-        // Rename an app. The connection string / appId / ingest key are immutable — only the name changes.
+        // The app's ingest keys, newest first. Only the display prefix of each key is ever returned.
+        api.MapGet("/apps/{appId}/keys", (string appId, RegisteredAppStore store) =>
+        {
+            var app = store.ByAppId(appId);
+            return app is null
+                ? ApiResults.NotFound($"No registered app '{appId}'.")
+                : Results.Ok(app.Keys.OrderByDescending(k => k.CreatedAt).Select(IngestKeyView.From).ToList());
+        });
+
+        // Add a key to the app (the first step of a manual rotation: new key -> update the app -> revoke
+        // the old key). As at registration, the full key is in this response only.
+        api.MapPost("/apps/{appId}/keys", async Task<IResult> (
+            string appId, RegisteredAppStore store, AppRegistryEvents events, IngestBaseUrlResolver ingest,
+            CancellationToken ct) =>
+        {
+            var created = await store.CreateKeyAsync(appId, ct);
+            if (created is not { } c) return ApiResults.NotFound($"No registered app '{appId}'.");
+
+            await events.PublishAsync(appId, AppRegistryChanges.KeyCreated, ct);
+            return Results.Created($"/api/apps/{appId}/keys/{c.Key.KeyId}", new CreatedKeyResponse(
+                IngestKeyView.From(c.Key), ConnectionStrings.Build(ingest.Resolve(), c.RawKey)));
+        });
+
+        // Revoke one key. It stops working at once; the app's other keys keep working.
+        api.MapDelete("/apps/{appId}/keys/{keyId}", async Task<IResult> (
+            string appId, string keyId, RegisteredAppStore store, AppRegistryEvents events, CancellationToken ct) =>
+        {
+            var key = await store.RevokeKeyAsync(appId, keyId, ct);
+            if (key is null) return ApiResults.NotFound($"No key '{keyId}' on app '{appId}'.");
+
+            await events.PublishAsync(appId, AppRegistryChanges.KeyRevoked, ct);
+            return Results.Ok(IngestKeyView.From(key));
+        });
+
+        // Rename an app. The appId and keys do not change — only the name does.
         api.MapPut("/apps/{appId}", async Task<IResult> (
             string appId, UpdateAppRequest? request, RegisteredAppStore store, CancellationToken ct) =>
         {
@@ -75,7 +103,7 @@ public static class QueryEndpoints
         });
 
         // Delete an app: removes it from the registry; the app-registry event makes the ingest API drop
-        // its key at once. Stored telemetry is left to age out by retention.
+        // all of its keys at once. Stored telemetry is left to age out by retention.
         api.MapDelete("/apps/{appId}", async Task<IResult> (
             string appId, RegisteredAppStore store, AppRegistryEvents events, CancellationToken ct) =>
         {

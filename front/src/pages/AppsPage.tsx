@@ -5,6 +5,7 @@ import { healthMeta, relTime } from "../lib/format";
 import { RegisterAppModal } from "../components/RegisterAppModal";
 import { EditAppModal } from "../components/EditAppModal";
 import { DeleteAppDialog } from "../components/DeleteAppDialog";
+import { AppKeysModal } from "../components/AppKeysModal";
 import { Icon } from "../components/Icon";
 import { Card, EmptyState, ProblemBanner, Skeleton } from "../components/ui";
 import type { AppSummary } from "../lib/types";
@@ -15,6 +16,7 @@ export function AppsPage() {
   const [registerOpen, setRegisterOpen] = useState(false);
   const [editApp, setEditApp] = useState<AppSummary | null>(null);
   const [deleteApp, setDeleteApp] = useState<AppSummary | null>(null);
+  const [keysApp, setKeysApp] = useState<AppSummary | null>(null);
 
   return (
     <div style={{ padding: "18px 22px 40px" }}>
@@ -35,7 +37,7 @@ export function AppsPage() {
       ) : error ? (
         <ProblemBanner error={error} onRetry={() => refetch()} />
       ) : !data || data.length === 0 ? (
-        <Card><EmptyState title="No applications yet" hint="Register an app to get an API key, then point your agent at this ingest API." action={<button onClick={() => setRegisterOpen(true)} className="btn btn-primary" style={{ padding: "8px 14px" }}>Register app</button>} /></Card>
+        <Card><EmptyState title="No applications yet" hint="Register an app to get its connection string, then put it in the app's Metriquee config." action={<button onClick={() => setRegisterOpen(true)} className="btn btn-primary" style={{ padding: "8px 14px" }}>Register app</button>} /></Card>
       ) : (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 12 }}>
           {data.map((a) => {
@@ -57,6 +59,9 @@ export function AppsPage() {
                   <span>last seen {relTime(a.lastSeenAt)}</span>
                   <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
                     <>
+                        <button onClick={() => setKeysApp(a)} className="btn-ghost" title="Ingest keys" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
+                          <Icon name="apps" size={13} strokeWidth={2} /> Keys
+                        </button>
                         <button onClick={() => setEditApp(a)} className="btn-ghost" title="Rename" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
                           <Icon name="edit" size={13} strokeWidth={2} /> Edit
                         </button>
@@ -82,6 +87,7 @@ export function AppsPage() {
       {registerOpen && <RegisterAppModal onClose={() => setRegisterOpen(false)} />}
       {editApp && <EditAppModal app={editApp} onClose={() => setEditApp(null)} />}
       {deleteApp && <DeleteAppDialog app={deleteApp} onClose={() => setDeleteApp(null)} />}
+      {keysApp && <AppKeysModal app={keysApp} onClose={() => setKeysApp(null)} />}
     </div>
   );
 }

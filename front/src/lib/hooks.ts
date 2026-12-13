@@ -21,6 +21,7 @@ import type {
   AuthRequest,
   AuthResponse,
   AuthStatus,
+  CreatedKeyResponse,
   CreateChannelRequest,
   CreateRuleRequest,
   DimensionsResponse,
@@ -30,6 +31,7 @@ import type {
   HealthResponse,
   HttpDetail,
   HttpListItem,
+  IngestKey,
   IssueView,
   MetricsResponse,
   MetricSeriesName,
@@ -458,6 +460,29 @@ export function useRenameApp() {
     mutationFn: ({ appId, name }: { appId: string; name: string }) =>
       api.put<{ appId: string; name: string; env: string }>(`/api/apps/${appId}`, { name }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["apps"] }),
+  });
+}
+
+export function useAppKeys(appId: string) {
+  return useQuery({
+    queryKey: ["appKeys", appId],
+    queryFn: ({ signal }) => api.get<IngestKey[]>(`/api/apps/${appId}/keys`, undefined, signal),
+  });
+}
+
+export function useCreateKey(appId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<CreatedKeyResponse>(`/api/apps/${appId}/keys`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["appKeys", appId] }),
+  });
+}
+
+export function useRevokeKey(appId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (keyId: string) => api.del<IngestKey>(`/api/apps/${appId}/keys/${keyId}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["appKeys", appId] }),
   });
 }
 
