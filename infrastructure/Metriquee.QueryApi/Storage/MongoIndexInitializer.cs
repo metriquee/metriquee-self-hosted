@@ -23,6 +23,11 @@ internal sealed class MongoIndexInitializer(MongoCollections collections, ILogge
                 Asc("ApiKey", Asc("Path"), Asc("Method"), Desc("Timestamp")),
                 Asc("ApiKey", Asc("Environment"), Desc("Timestamp")));
 
+            // Bodies are read by _id (+ AppId); this index serves app-scoped cleanup and the retention
+            // TTL that 2.1 adds alongside http_events.
+            await CreateAsync(db, MongoCollections.HttpBodies, cancellationToken,
+                Asc("AppId", Desc("Timestamp")));
+
             await CreateAsync(db, MongoCollections.ExceptionEvents, cancellationToken,
                 Asc("ApiKey", Desc("Timestamp")),
                 Asc("ApiKey", Asc("TraceId")),

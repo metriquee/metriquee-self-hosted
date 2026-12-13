@@ -119,10 +119,6 @@ export function RequestDrawer({ appId, eventId, onClose }: { appId: string; even
                 {Object.keys(data.headers).length === 0 && <div style={{ padding: "10px 12px", fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>No headers captured.</div>}
               </div>
 
-              {data.bodyUnavailable && (
-                <div style={{ fontSize: "var(--fs-caption)", color: "var(--warn)", marginBottom: 14 }}>⚠ Body store unavailable — request/response bodies could not be fetched.</div>
-              )}
-
               {reqBody && <BodyBlock title="Request body" type={reqBody.type} text={reqBody.text} />}
               {resBody && <BodyBlock title="Response body" type={resBody.type} text={resBody.text} />}
             </>

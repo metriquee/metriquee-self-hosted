@@ -19,15 +19,17 @@ Infrastructure/
 ├─ docs/query-api-design.md      # query API design doc
 │
 ├─ Metriquee.Shared/                         # cross-service library
-│  ├─ Apps/                                   # shared app registry (ingest api + query api)
+│  ├─ Apps/                                   # shared app registry (ingest api, worker, query api)
 │  │  ├─ AppId.cs                             # appId = SHA-256(apiKey)[..16]
 │  │  ├─ RegisteredAppDocument.cs             # Mongo app_registry write model
 │  │  ├─ RegisteredAppStore.cs                # register/validate keys (cached)
-│  │  └─ RegisteredAppRefreshService.cs       # periodic cache refresh (IHostedService)
+│  │  ├─ RegisteredAppRefreshService.cs       # load at startup + 5-min fallback reload (IHostedService)
+│  │  └─ AppRegistryChangeListener.cs         # reloads the cache on app-registry events (ingest, worker)
 │  ├─ Configuration/RabbitMqSettings.cs      # section + exchange/queue names + retry knobs
 │  ├─ Contracts/BatchLogReceived.cs          # BatchLogReceived + Http/Exception/Metrics/Health DTOs
+│  ├─ Contracts/AppRegistryChanged.cs        # app/key change event (query API → app-registry exchange)
 │  ├─ Extensions/RabbitMqExtensions.cs       # connection (retrying) + publisher DI
-│  ├─ Extensions/AppRegistryExtensions.cs    # AddAppRegistry DI (store + refresh service)
+│  ├─ Extensions/AppRegistryExtensions.cs    # AddAppRegistry / AddAppRegistryChangeListener DI
 │  └─ Services/RabbitMqPublisher.cs          # gated single-channel publisher (IRabbitMqPublisher)
 │
 ├─ Metriquee.IngestApi/                      # ingestion API (thin/fast)
@@ -38,17 +40,18 @@ Infrastructure/
 │
 ├─ Metriquee.WorkerService/                  # async persistence
 │  ├─ Consumers/BatchLogConsumerService.cs   # BackgroundService: consume + retry/poison policy
-│  ├─ Consumers/BatchLogReceivedConsumer.cs  # map + persist to Mongo/MinIO/ES
+│  ├─ Consumers/BatchLogReceivedConsumer.cs  # map + persist to Mongo (incl. http_bodies) / ES
 │  ├─ Documents/*Document.cs                  # Mongo write models + LogSearchDocument (ES)
-│  ├─ Configuration/*Settings.cs              # Mongo / MinIO / ElasticSearch
-│  ├─ Extensions/*Extensions.cs              # DI + serializer + MinIO bucket initializer
+│  ├─ Configuration/*Settings.cs              # Mongo / ElasticSearch
+│  ├─ Extensions/*Extensions.cs              # DI + serializer
 │  └─ Program.cs · appsettings.json · Dockerfile
 │
 ├─ Metriquee.QueryApi/                        # operator read API (dashboard)
 │  ├─ Apps/AppRegistry.cs                     # appId ↔ apiKey/name (from the shared app_registry)
+│  ├─ Apps/AppRegistryEvents.cs               # publishes AppRegistryChanged on app create/delete
 │  ├─ Auth/OperatorAuthFilter.cs              # constant-time bearer token
 │  ├─ Common/                                 # Cursor, TimeRange, StatusFilter, Paged, Pager, ApiResults
-│  ├─ Configuration/                          # Mongo/MinIO/Operator/QueryLimits settings
+│  ├─ Configuration/                          # Mongo/Operator/QueryLimits settings
 │  ├─ Endpoints/                              # QueryEndpoints, SelfHealthEndpoints, EndpointHelpers
 │  ├─ Models/Responses.cs                     # response DTOs
 │  ├─ Reads/                                  # Agg + App/Http/Exception/Metrics/Health reads
@@ -99,10 +102,8 @@ graph TD
     ingest -->|publish| rabbitmq[("rabbitmq")]
     rabbitmq --> worker["worker-service"]
     worker --> mongo[("mongo")]
-    worker --> minio[("minio")]
     worker --> elasticsearch[("elasticsearch")]
     query --> mongo
-    query --> minio
 
     kibana["kibana"] --> elasticsearch
 
@@ -116,18 +117,15 @@ graph TD
 graph TD
     esinit["elasticsearch-init"] -.->|service_healthy| elasticsearch
     kibana -.->|healthy + init done| elasticsearch
-    minioinit["minio-init"] -.->|service_healthy| minio
     ingest["ingest-api"] -.->|service_healthy| rabbitmq
     nginx -.->|service_healthy| ingest
     query["query-api"] -.->|healthy| mongo
-    query -.->|completed| minioinit
     worker["worker-service"] -.->|healthy| rabbitmq
     worker -.->|healthy| mongo
-    worker -.->|completed| minioinit
     worker -.->|healthy| elasticsearch
 ```
 
-Health gates ensure ordering: backing stores become healthy, init jobs (ES users, MinIO bucket) run
+Health gates ensure ordering: backing stores become healthy, init jobs (ES users) run
 to completion, then the app services start.
 
 ---
@@ -144,7 +142,7 @@ flowchart TD
     READS --> COLL["MongoCollections<br/>typed read models"]
     READS --> BODY["BodyStore"]
     COLL --> MONGO[("MongoDB")]
-    BODY --> MINIO[("MinIO")]
+    BODY -->|"http_bodies"| MONGO
     IDX["MongoIndexInitializer<br/>(IHostedService, startup)"] --> MONGO
     ERR["503 middleware<br/>(MongoException → retryable)"] -.-> EP
 ```
@@ -162,13 +160,11 @@ flowchart TD
     Q[("RabbitMQ queue<br/>batch-log-received")] --> CONS["BatchLogConsumerService<br/>(BackgroundService, prefetch 1)"]
     CONS -->|"deserialize + retry/poison policy"| PROC["BatchLogReceivedConsumer.ProcessAsync"]
     PROC --> PH["ProcessHttpEvents"]
-    PH --> MINIO[("MinIO bodies")]
-    PH --> MONGO[("Mongo http_events")]
+    PH --> MONGO[("Mongo http_events + http_bodies")]
     PROC --> PX["ProcessExceptionEvents"] --> MONGO
     PROC --> PM["ProcessMetricsEvents"] --> MONGO
     PROC --> PHe["ProcessHealthEvents"] --> MONGO
     PROC --> ES[("Elasticsearch log-events")]
-    INIT["MinIoBucketInitializer<br/>(startup)"] --> MINIO
 ```
 
 The consumer holds its own channel, declares the durable exchange/queue/binding, and acks manually so
@@ -184,4 +180,4 @@ redelivery. `ProcessHealthEvents` normalizes `JsonElement` health `data` to CLR 
   as a native BSON UTC date on both write and read sides.
 - **RabbitMQ**: durable fanout exchange `batch-log-received`, durable queue of the same name,
   persistent messages stamped with a `MessageId`.
-- **Config**: env-overridable; committed `appsettings.json` hold dev defaults only.
+- **Config**: env-overridable; committed `appsettings.json` hold no credentials (they come from `.env`).

@@ -10,7 +10,6 @@ Content-Type: application/json
 X-Api-Key: {{ApiKey}}
 
 {
-  "apiKey": "{{ApiKey}}",
   "flushedAt": "2026-06-14T12:00:00Z",
   "httpEvents": [],
   "exceptionEvents": [],
@@ -43,7 +42,6 @@ Content-Type: application/json
 X-Api-Key: {{ApiKey}}
 
 {
-  "apiKey": "{{ApiKey}}",
   "flushedAt": "2026-06-14T12:00:00Z"
 }
 

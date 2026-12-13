@@ -111,8 +111,8 @@ curl -fsSLO https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/ma
 curl -fsSL -o .env https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/main/infrastructure/.env.example
 ```
 
-Then edit `.env` — at minimum set `METRIQUEE_VERSION` to the release you want and change the
-passwords — and start it:
+Then edit `.env` — at minimum set `METRIQUEE_VERSION` to the release you want and fill in every
+`*_PASSWORD` (there are no default passwords; `openssl rand -hex 16` gives a good value) — and start it:
 
 ```bash
 docker compose up -d
@@ -164,15 +164,14 @@ Telemetry flows one way — thin/fast ingestion up front, all the heavy work don
 flowchart LR
     Agent["Your apps<br/>(Metriquee agent)"] -->|"X-Api-Key"| Ingest["Ingest API"]
     Ingest -->|"RabbitMQ"| Worker["Worker"]
-    Worker --> Mongo[("MongoDB")]
-    Worker --> MinIO[("MinIO bodies")]
+    Worker --> Mongo[("MongoDB<br/>events + http_bodies")]
     Worker --> ES[("Elasticsearch")]
     Dashboard["Dashboard"] -->|"Bearer session"| Query["Query API"]
-    Query --> Mongo & MinIO & ES
+    Query --> Mongo & ES
 ```
 
-The ingest API just validates the key and enqueues (`202`); the worker persists, offloads bodies, and
-indexes. The Query API is read-only. Full detail with diagrams:
+The ingest API just validates the key and enqueues (`202`); the worker persists (request/response
+bodies go to the Mongo `http_bodies` collection; there is no object storage) and indexes. The Query API is read-only. Full detail with diagrams:
 [instructions/02-architecture.md](instructions/02-architecture.md).
 
 ## What's in this repo
@@ -233,12 +232,12 @@ Component detail: [`front/README.md`](front/README.md) · [`infrastructure/READM
 | http://localhost:3000 | Dashboard |
 | http://localhost:5000 | Ingest API |
 | http://localhost:5001 | Query API |
-| http://localhost:15672 | RabbitMQ management |
-| http://localhost:9001 | MinIO console |
 
-Dev-only tools (Kibana, mongo-express, Nginx Proxy Manager) come with the dev overlay — see
-[instructions/05-deployment.md](instructions/05-deployment.md). **Credentials in the compose files are
-dev defaults — change them in `.env` for any real deployment.**
+MongoDB, Elasticsearch and RabbitMQ publish no host ports in production. Their ports and the
+dev-only tools (RabbitMQ management, Kibana, mongo-express, Nginx Proxy Manager) come with the dev overlay — see
+[instructions/05-deployment.md](instructions/05-deployment.md). **There are no default passwords:** the
+installer generates them, and for local development `infrastructure/dev-env.sh` (or `dev-env.ps1`)
+writes a `.env` with random ones.
 
 ## Security in one glance
 

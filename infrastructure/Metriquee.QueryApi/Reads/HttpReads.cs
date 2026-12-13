@@ -48,15 +48,13 @@ public sealed class HttpReads(MongoCollections collections, BodyStore bodies)
             .FirstOrDefaultAsync(ct);
         if (doc is null) return null;
 
-        var request = await bodies.FetchAsync(doc.RequestBodyKey, ct);
-        var response = await bodies.FetchAsync(doc.ResponseBodyKey, ct);
+        var body = await bodies.FetchAsync(Metriquee.Shared.Apps.AppId.Compute(apiKey), doc.Id, ct);
 
         return new HttpDetail(
             doc.Id.ToString(), doc.Timestamp, doc.Path, doc.Method, doc.StatusCode, doc.DurationMs, doc.TraceId,
             doc.Headers ?? new Dictionary<string, string?[]>(),
             doc.RequestSizeBytes, doc.ResponseSizeBytes,
-            request.Content, response.Content,
-            request.Unavailable || response.Unavailable,
+            body?.Request, body?.Response,
             doc.Environment, doc.Release, doc.Host);
     }
 

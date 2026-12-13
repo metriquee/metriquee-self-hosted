@@ -2,14 +2,12 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Elastic.Clients.Elasticsearch;
+using Metriquee.Shared.Apps;
 using Metriquee.Shared.Contracts;
 using Metriquee.Shared.Exceptions;
 using Metriquee.WorkerService.Alerting;
 using Metriquee.WorkerService.Configuration;
 using Metriquee.WorkerService.Documents;
-using Microsoft.Extensions.Options;
-using Minio;
-using Minio.DataModel.Args;
 using MongoDB.Bson;
 using MongoDB.Driver;
 
@@ -17,28 +15,33 @@ namespace Metriquee.WorkerService.Consumers;
 
 public sealed class BatchLogReceivedConsumer(
     IMongoDatabase database,
-    IMinioClient minioClient,
     ElasticsearchClient elasticClient,
     AlertDetector alertDetector,
-    IOptions<MinIoSettings> minioSettings,
     ILogger<BatchLogReceivedConsumer> logger)
 {
     private const string HttpEventsCollection = "http_events";
+    private const string HttpBodiesCollection = "http_bodies";
     private const string ExceptionEventsCollection = "exception_events";
     private const string ExceptionIssuesCollection = "exception_issues";
     private const string MetricsEventsCollection = "metrics_events";
     private const string HealthEventsCollection = "health_events";
     private const string SearchIndex = "log-events";
 
+    // Hard cap on a stored body, matching the SDK's MaxBodyBytes ceiling. Enforced here as well so a
+    // misconfigured or foreign client cannot store more.
+    private const int MaxStoredBodyBytes = 128 * 1024;
+
     // A batch is redelivered as the unit of retry, so the same (messageKey, kind, index) tuple
     // identifies the same logical event across every redelivery. Deriving each document _id from
-    // that tuple makes Mongo upserts, MinIO puts, and ES index-by-id all idempotent: a retry after
+    // that tuple makes Mongo upserts and ES index-by-id idempotent: a retry after
     // a partial failure overwrites the rows it already wrote instead of inserting duplicates.
     public async Task ProcessAsync(BatchLogReceived batch, string messageKey, CancellationToken ct)
     {
+        // Logs carry the non-secret appId, never the ingest key itself.
+        var appId = AppId.Compute(batch.ApiKey);
         logger.LogInformation(
-            "Processing batch from {ApiKey}: {Http} http, {Exception} exception, {Metrics} metrics, {Health} health",
-            batch.ApiKey,
+            "Processing batch from app {AppId}: {Http} http, {Exception} exception, {Metrics} metrics, {Health} health",
+            appId,
             batch.HttpEvents.Count,
             batch.ExceptionEvents.Count,
             batch.MetricsEvents.Count,
@@ -73,36 +76,40 @@ public sealed class BatchLogReceivedConsumer(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Alert detection failed for batch from {ApiKey}; telemetry already persisted",
-                batch.ApiKey);
+            logger.LogWarning(ex, "Alert detection failed for batch from app {AppId}; telemetry already persisted",
+                appId);
         }
 
-        logger.LogInformation("Batch from {ApiKey} processed successfully", batch.ApiKey);
+        logger.LogInformation("Batch from app {AppId} processed successfully", appId);
     }
 
     private async Task ProcessHttpEvents(string apiKey, ResourceTags tags, string messageKey,
         List<HttpEventDto> events, List<LogSearchDocument> searchDocs, CancellationToken ct)
     {
         var documents = new List<HttpEventDocument>();
+        var bodies = new List<HttpBodyDocument>();
+        var appId = AppId.Compute(apiKey);
 
         for (var i = 0; i < events.Count; i++)
         {
-            var e = events[i];
+            var e = events[i] with
+            {
+                RequestBody = TruncateToUtf8Bytes(events[i].RequestBody, MaxStoredBodyBytes),
+                ResponseBody = TruncateToUtf8Bytes(events[i].ResponseBody, MaxStoredBodyBytes)
+            };
             var docId = DeterministicId(messageKey, "http", i);
-            string? requestBodyKey = null;
-            string? responseBodyKey = null;
 
-            if (e.RequestBody is not null)
-            {
-                requestBodyKey = $"{apiKey}/{docId}/request.json";
-                await UploadToMinIo(requestBodyKey, e.RequestBody, ct);
-            }
-
-            if (e.ResponseBody is not null)
-            {
-                responseBodyKey = $"{apiKey}/{docId}/response.json";
-                await UploadToMinIo(responseBodyKey, e.ResponseBody, ct);
-            }
+            // Bodies live in their own collection under the event's _id, so list queries on
+            // http_events never load them; the detail view reads them by id.
+            if (e.RequestBody is not null || e.ResponseBody is not null)
+                bodies.Add(new HttpBodyDocument
+                {
+                    Id = docId,
+                    AppId = appId,
+                    Timestamp = e.Timestamp,
+                    Request = e.RequestBody,
+                    Response = e.ResponseBody
+                });
 
             documents.Add(new HttpEventDocument
             {
@@ -119,9 +126,7 @@ public sealed class BatchLogReceivedConsumer(
                 Headers = new Dictionary<string, string?[]>(e.Headers),
                 RequestSizeBytes = e.RequestSizeBytes,
                 ResponseSizeBytes = e.ResponseSizeBytes,
-                TraceId = e.TraceId,
-                RequestBodyKey = requestBodyKey,
-                ResponseBodyKey = responseBodyKey
+                TraceId = e.TraceId
             });
 
             var headersNormalized =
@@ -144,6 +149,7 @@ public sealed class BatchLogReceivedConsumer(
             });
         }
 
+        await UpsertManyAsync(HttpBodiesCollection, bodies, d => d.Id, ct);
         await UpsertManyAsync(HttpEventsCollection, documents, d => d.Id, ct);
     }
 
@@ -395,20 +401,6 @@ public sealed class BatchLogReceivedConsumer(
             .ToList();
     }
 
-    private async Task UploadToMinIo(string objectKey, string content, CancellationToken ct)
-    {
-        var bucket = minioSettings.Value.Bucket;
-        var bytes = Encoding.UTF8.GetBytes(content);
-        using var stream = new MemoryStream(bytes);
-
-        await minioClient.PutObjectAsync(new PutObjectArgs()
-            .WithBucket(bucket)
-            .WithObject(objectKey)
-            .WithStreamData(stream)
-            .WithObjectSize(bytes.Length)
-            .WithContentType("application/json"), ct);
-    }
-
     // Idempotent write: replace-by-_id with upsert so a redelivered batch overwrites rather than
     // duplicates. Unordered so one bad document doesn't block the rest of the batch.
     private Task UpsertManyAsync<T>(string collectionName, IReadOnlyList<T> documents,
@@ -422,6 +414,19 @@ public sealed class BatchLogReceivedConsumer(
 
         return database.GetCollection<T>(collectionName)
             .BulkWriteAsync(models, new BulkWriteOptions { IsOrdered = false }, ct);
+    }
+
+    // Cuts a string so its UTF-8 encoding is at most maxBytes, without splitting a multi-byte character.
+    private static string? TruncateToUtf8Bytes(string? value, int maxBytes)
+    {
+        if (string.IsNullOrEmpty(value) || Encoding.UTF8.GetByteCount(value) <= maxBytes) return value;
+
+        var bytes = Encoding.UTF8.GetBytes(value);
+        var count = maxBytes;
+        while (count > 0 && (bytes[count] & 0b1100_0000) == 0b1000_0000)
+            count--;
+
+        return Encoding.UTF8.GetString(bytes, 0, count);
     }
 
     // 12-byte ObjectId derived from a stable per-event key. The primary read sort is Timestamp with

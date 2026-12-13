@@ -3,10 +3,13 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Metriquee.QueryApi.Apps;
+using Metriquee.QueryApi.Auth;
 using Metriquee.QueryApi.Common;
 using Metriquee.QueryApi.Models;
 using Metriquee.QueryApi.Storage;
 using Metriquee.Shared.Apps;
+using Metriquee.Shared.Configuration;
+using Metriquee.Shared.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using MongoDB.Bson;
 using MongoDB.Driver;
@@ -126,12 +129,110 @@ public class QueryApiTests(MongoFixture mongo)
         Assert.Null(page.NextCursor);
     }
 
+    [SkippableFact]
+    public async Task Http_detail_reads_bodies_from_http_bodies()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var now = DateTimeOffset.UtcNow;
+        var withBody = Http("/b", "POST", 200, 5, now, "tb");
+        var withoutBody = Http("/n", "GET", 200, 5, now, "tn");
+        await ctx.Http().InsertManyAsync(new[] { withBody, withoutBody });
+        await ctx.Bodies().InsertOneAsync(new HttpBodyReadModel
+        {
+            Id = withBody.Id, AppId = AppId, Request = "{\"q\":1}", Response = "{\"ok\":true}"
+        });
+
+        var client = await AuthedAsync(ctx);
+        var detail = await client.GetFromJsonAsync<HttpDetail>($"/api/apps/{AppId}/http/{withBody.Id}", Json);
+        Assert.Equal("{\"q\":1}", detail!.RequestBody);
+        Assert.Equal("{\"ok\":true}", detail.ResponseBody);
+
+        var empty = await client.GetFromJsonAsync<HttpDetail>($"/api/apps/{AppId}/http/{withoutBody.Id}", Json);
+        Assert.Null(empty!.RequestBody);
+        Assert.Null(empty.ResponseBody);
+    }
+
+    [SkippableFact]
+    public async Task Only_first_account_can_register_and_becomes_superadmin()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var client = ctx.Factory.CreateClient();
+
+        var before = await client.GetFromJsonAsync<AuthStatusResponse>("/api/auth/status", Json);
+        Assert.True(before!.RegistrationOpen);
+        Assert.True(before.SetupRequired);
+
+        await RegisterOperatorAsync(ctx);
+        Assert.Equal("superadmin", (await ctx.UserAsync("operator@test.local"))!.Role);
+
+        var after = await client.GetFromJsonAsync<AuthStatusResponse>("/api/auth/status", Json);
+        Assert.False(after!.RegistrationOpen);
+        Assert.False(after.SetupRequired);
+
+        var second = await client.PostAsJsonAsync("/api/auth/register",
+            new AuthRequest("second@test.local", "test-password"));
+        Assert.Equal(HttpStatusCode.Forbidden, second.StatusCode);
+        Assert.Null(await ctx.UserAsync("second@test.local"));
+
+        // Sign-in still works for the existing account.
+        var login = await client.PostAsJsonAsync("/api/auth/login",
+            new AuthRequest("operator@test.local", "test-password"));
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task AllowRegistration_keeps_registration_open_for_later_accounts()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext(allowRegistration: true);
+        var client = ctx.Factory.CreateClient();
+
+        await RegisterOperatorAsync(ctx);
+        var status = await client.GetFromJsonAsync<AuthStatusResponse>("/api/auth/status", Json);
+        Assert.True(status!.RegistrationOpen);
+        Assert.False(status.SetupRequired);
+
+        var second = await client.PostAsJsonAsync("/api/auth/register",
+            new AuthRequest("second@test.local", "test-password"));
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        Assert.Equal("viewer", (await ctx.UserAsync("second@test.local"))!.Role);
+    }
+
+    [SkippableFact]
+    public async Task Creating_and_deleting_an_app_announces_the_key_change()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var client = await AuthedAsync(ctx);
+
+        var created = await client.PostAsJsonAsync("/api/apps", new { name = "orders", env = "prod" });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var appId = (await created.Content.ReadFromJsonAsync<JsonElement>(Json)).GetProperty("appId").GetString()!;
+
+        var deleted = await client.DeleteAsync($"/api/apps/{appId}");
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+
+        // Deleting an unknown app changes nothing, so nothing is announced.
+        Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync("/api/apps/unknown")).StatusCode);
+
+        var events = ctx.Factory.Published.Messages
+            .Where(m => m.Exchange == RabbitMqSettings.AppRegistryExchangeName)
+            .Select(m => Assert.IsType<AppRegistryChanged>(m.Message))
+            .ToList();
+        Assert.Collection(events,
+            e => Assert.Equal((appId, AppRegistryChanges.AppCreated), (e.AppId, e.Change)),
+            e => Assert.Equal((appId, AppRegistryChanges.AppDeleted), (e.AppId, e.Change)));
+    }
+
     // ---- helpers ----
 
-    private TestContext NewContext()
+    private TestContext NewContext(bool allowRegistration = false)
     {
         var db = "test_" + Guid.NewGuid().ToString("N");
-        return new TestContext(new QueryApiFactory(mongo.ConnectionString, db), mongo.ConnectionString, db);
+        return new TestContext(new QueryApiFactory(mongo.ConnectionString, db, allowRegistration),
+            mongo.ConnectionString, db);
     }
 
     // Registers the known test app into the shared registry (replacing the old static Apps config),
@@ -196,6 +297,17 @@ public class QueryApiTests(MongoFixture mongo)
         public IMongoCollection<HttpEventReadModel> Http()
         {
             return Db.GetCollection<HttpEventReadModel>(MongoCollections.HttpEvents);
+        }
+
+        public async Task<OperatorUserDocument?> UserAsync(string email)
+        {
+            return await Db.GetCollection<OperatorUserDocument>(OperatorUserStore.CollectionName)
+                .Find(u => u.Email == email).FirstOrDefaultAsync();
+        }
+
+        public IMongoCollection<HttpBodyReadModel> Bodies()
+        {
+            return Db.GetCollection<HttpBodyReadModel>(MongoCollections.HttpBodies);
         }
 
         public IMongoCollection<ExceptionEventReadModel> Exceptions()

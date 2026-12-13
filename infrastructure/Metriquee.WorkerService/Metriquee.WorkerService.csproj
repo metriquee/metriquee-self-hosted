@@ -12,7 +12,6 @@
         <!-- Client major must match the Elasticsearch server major (9.x in docker-compose). Keep in lockstep
              with the query API's client version so both serialize log-events fields identically. -->
         <PackageReference Include="Elastic.Clients.Elasticsearch" Version="9.4.2"/>
-        <PackageReference Include="Minio" Version="7.0.0"/>
         <PackageReference Include="MongoDB.Driver" Version="3.6.0"/>
     </ItemGroup>
 

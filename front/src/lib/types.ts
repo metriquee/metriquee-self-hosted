@@ -16,6 +16,12 @@ export interface AuthResponse {
   expiresAt: string; // ISO-8601 UTC
 }
 
+// GET /api/auth/status — whether "Create account" is offered, and whether no account exists yet.
+export interface AuthStatus {
+  registrationOpen: boolean;
+  setupRequired: boolean;
+}
+
 // ---- Apps ----
 export interface AppSummary {
   appId: string;
@@ -91,7 +97,6 @@ export interface HttpDetail extends HttpListItem {
   responseSizeBytes: number | null;
   requestBody: string | null;
   responseBody: string | null;
-  bodyUnavailable: boolean;
   host?: string | null;
 }
 

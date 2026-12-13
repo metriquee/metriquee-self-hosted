@@ -3,8 +3,8 @@
 > Status: **implemented** in `Metriquee.QueryApi` (see its `README.md`). This doc is the rationale
 > + contract; it was confirmed before coding.
 > Scope: the operator-facing **query API** for the self-hosted dashboard, built on the
-> storage already running in this repo (**MongoDB + MinIO + Elasticsearch**). The ingestion
-> side (`POST /api/logs` → RabbitMQ → Worker → Mongo/MinIO/ES) already exists and is **not
+> storage already running in this repo (**MongoDB + Elasticsearch**; request/response bodies live in the Mongo `http_bodies` collection, there is no object storage). The ingestion
+> side (`POST /api/logs` → RabbitMQ → Worker → Mongo/ES) already exists and is **not
 > rebuilt** here — it is only documented for context and touched in two minimal, justified
 > spots (see §4).
 
@@ -13,15 +13,15 @@
 ## 1. Decisions & deviations from the source prompt
 
 The prompt (`04-claude-code-selfhost-collector-apis.md`) recommends a *fresh* PostgreSQL/Timescale
-ingest service. This repo already ships a working Mongo/MinIO/ES pipeline, so per the chosen approach we
+ingest service. This repo already ships a working Mongo/ES pipeline, so per the chosen approach we
 **reuse that storage** and add the query layer on top. Concrete deviations, with reasons:
 
 | Prompt recommendation | What we do | Why |
 |---|---|---|
-| PostgreSQL/TimescaleDB | Reuse MongoDB (events) + MinIO (bodies) + Elasticsearch (search) | Ingestion already persists here; rewriting the data layer is out of scope. |
+| PostgreSQL/TimescaleDB | Reuse MongoDB (events + `http_bodies`) + Elasticsearch (search) | Ingestion already persists here; rewriting the data layer is out of scope. |
 | Continuous aggregates / rollup tables | **On-demand aggregation** via Mongo aggregation pipeline (`$percentile`, `$dateTrunc`); rollup collection documented as the scale path | Self-host volumes are modest; avoids a second write path. Rollups are a clean later add. |
 | Store API-key **hashes only** | `appId` exposed in URLs is a non-secret SHA-256 hash of the key; the raw key lives in the shared Mongo `app_registry` (created from the dashboard, same registry the ingest API trusts) and, as today, inside event documents | Events already store the raw `ApiKey`. The hash keeps the secret out of dashboard URLs without a schema migration. *(Update: keys were originally read from config; they now live only in the `app_registry`.)* |
-| EF Core / Dapper | MongoDB.Driver + Minio + Elastic clients (already referenced by the worker) | Same drivers, same team skills. |
+| EF Core / Dapper | MongoDB.Driver + Elastic clients (already referenced by the worker) | Same drivers, same team skills. |
 
 **Assumptions**
 - The agent sends UTC (`...Z`) timestamps (per the contract examples).
@@ -44,7 +44,7 @@ Metriquee.QueryApi/
   Infrastructure/
     MongoModule.cs                // client + DateTimeOffset serializer alignment (§4)
     MongoIndexInitializer.cs      // idempotent index creation (IHostedService)
-    MinioModule.cs / ElasticModule.cs
+    BodyStore.cs / ElasticModule.cs
   Endpoints/                      // one file per resource group (apps, http, exceptions, ...)
   Models/                         // response DTOs + cursor + paging envelope
   Reads/                          // Mongo aggregation/query services per resource
@@ -53,7 +53,7 @@ Metriquee.QueryApi/
 ```
 
 Compose: the existing `query-api` stub is now active, built from `Metriquee.QueryApi/Dockerfile`,
-exposed on `5001:8080`, depending on `mongo` + `minio-init`. It is reached **directly on `:5001`**
+exposed on `5001:8080`, depending on `mongo` + `elasticsearch`. It is reached **directly on `:5001`**
 (not via nginx) to avoid the `/api/*` path collision with the ingest API — nginx keeps proxying only
 the ingest API on `/`. (Routing both behind one nginx vhost remains a future option.)
 
@@ -112,7 +112,7 @@ Database `logging` (from worker config). Collections written by the worker:
 | `metrics_events` | `ApiKey, Timestamp, CpuProcessPercent, WorkingSetBytes, ManagedHeapBytes, Gen0/1/2Collections, ThreadPool*, RequestsPerSecond` |
 | `health_events` | `ApiKey, Timestamp, Category, Status, Entries{status,description,exceptionMessage,data,duration}` |
 
-Bodies live in MinIO bucket `log-bodies` at `RequestBodyKey`/`ResponseBodyKey`. ES index
+Bodies live in the Mongo `http_bodies` collection (`_id` = the http event id, `AppId`, `Timestamp`, `Request`, `Response`); list queries never touch it. ES index
 `log-events` holds the flattened `LogSearchDocument` for full-text/grouping.
 
 **Indexes created by the initializer**
@@ -184,13 +184,12 @@ Errors: `400` bad range, `401`, `404` unknown app, `503` storage.
 | Method | Path | Query | Success `200` |
 |---|---|---|---|
 | GET | `/api/apps/{appId}/http` | `from,to,path,method,status,minDuration,limit,cursor` | `{ items:[HttpListItem], nextCursor }` |
-| GET | `/api/apps/{appId}/http/{eventId}` | — | `HttpDetail` (incl. headers + request/response bodies fetched from MinIO) |
+| GET | `/api/apps/{appId}/http/{eventId}` | — | `HttpDetail` (incl. headers + request/response bodies read from `http_bodies`) |
 | GET | `/api/apps/{appId}/endpoints` | `from,to` | `[{ path, method, count, statusClasses, errorRatePct, latencyMs{p50,p95,p99}, throughputRps }]` |
 
 - `HttpListItem`: `{ id, timestamp, path, method, statusCode, durationMs, traceId }`.
 - `HttpDetail`: list item + `headers`, `requestSizeBytes`, `responseSizeBytes`, `requestBody`,
-  `responseBody` (bodies `null` if no MinIO key; `503` surfaced as `bodyUnavailable:true` if MinIO
-  read fails so the row still renders).
+  `responseBody` (bodies `null` when the event has no `http_bodies` document).
 - `status` filter accepts an exact code (`503`) or a class (`5xx`). `eventId` is the Mongo `_id`.
 - Errors: `400`, `401`, `404` (unknown app or eventId), `503`.
 
@@ -281,13 +280,13 @@ Unit tests: cursor encode/decode, `appId` resolution, `status`-class filter pars
 - Ingestion `{accepted,rejected}` summary + per-event skip *at the ingest API* (worker already skips).
 - API-key **hashing at rest** / `appId`-on-events migration (kept consistent with existing #3/#7).
 - ES-backed full-text `search` endpoint (Mongo covers the required query shapes; ES optional).
-- Body encryption at rest in MinIO (documented posture; not implemented).
+- Body encryption at rest (disk-level encryption recommended; not implemented).
 
 ---
 
 ## 9. Build order (once confirmed)
 1. Scaffold `Metriquee.QueryApi` + sln/compose/nginx wiring.
-2. Mongo/MinIO/ES modules + serializer alignment + index initializer + operator auth + `AppRegistry`.
+2. Mongo/ES modules + serializer alignment + index initializer + operator auth + `AppRegistry`.
 3. `GET /api/apps`, `overview`, `http` list/detail, `endpoints`.
 4. `exceptions` groups/detail, `traces`, `metrics`, `health`, self-health.
 5. Tests + README + OpenAPI; `dotnet build` + `docker compose build` verification.

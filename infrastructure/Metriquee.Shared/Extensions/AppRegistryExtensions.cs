@@ -7,8 +7,9 @@ namespace Metriquee.Shared.Extensions;
 public static class AppRegistryExtensions
 {
     /// <summary>
-    ///     Registers the shared, persisted app registry (Mongo-backed cache + periodic refresh). Reads
-    ///     the Mongo connection from the standard "Mongo" config section used across the pipeline.
+    ///     Registers the shared, persisted app registry (Mongo-backed cache, loaded at startup, plus a
+    ///     5-minute fallback reload). Reads the Mongo connection from the standard "Mongo" config section
+    ///     used across the pipeline.
     /// </summary>
     public static IServiceCollection AddAppRegistry(this IServiceCollection services, IConfiguration configuration)
     {
@@ -30,6 +31,17 @@ public static class AppRegistryExtensions
         });
         services.AddSingleton<RegisteredAppStore>();
         services.AddHostedService<RegisteredAppRefreshService>();
+        return services;
+    }
+
+    /// <summary>
+    ///     Reloads the registry cache as soon as the query API announces an app or key change on the
+    ///     <c>app-registry</c> exchange. For processes that validate ingest keys or act per app (ingest API,
+    ///     worker). Requires <see cref="RabbitMqExtensions.AddRabbitMq" />.
+    /// </summary>
+    public static IServiceCollection AddAppRegistryChangeListener(this IServiceCollection services)
+    {
+        services.AddHostedService<AppRegistryChangeListener>();
         return services;
     }
 }

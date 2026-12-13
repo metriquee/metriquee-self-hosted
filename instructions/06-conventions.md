@@ -7,9 +7,14 @@ Conventions worth knowing before you change code. Authoritative detail:
 ## Authentication — two independent credentials
 
 - **Ingestion** → `X-Api-Key` (the app's ingest key), created via **Register app** and stored in the
-  Mongo `app_registry`. No keys in config.
+  Mongo `app_registry`. No keys in config. The ingest API keeps every key in memory: it loads them at
+  startup, and the query API announces each app create/delete on the RabbitMQ `app-registry` exchange,
+  so a new key works and a deleted one stops working at once (a full reload every 5 minutes covers a
+  missed event).
 - **Query / dashboard** → `Authorization: Bearer <session-token>`. Operators register / sign in with
   email + password; accounts live in Mongo (passwords PBKDF2-hashed). No auth secrets in config.
+  Only the first account can self-register (it becomes the superadmin); registration then closes
+  unless `OperatorAuth__AllowRegistration=true`.
 - Apps are addressed by a **non-secret** `appId = SHA-256(apiKey)[..16]`; the raw key never appears in
   query URLs.
 
@@ -25,7 +30,7 @@ Conventions worth knowing before you change code. Authoritative detail:
   its **own** read models on purpose, coupled only by BSON field names + the `DateTimeOffset`
   representation.
 - **Config**: everything is env-overridable (`Section__Key` / `Section__Key__0`); committed
-  `appsettings.json` hold **dev defaults only** — change them for any real deployment.
+  `appsettings.json` hold **no credentials**; passwords come only from `.env` (no defaults anywhere).
 - **Extensibility**: a new alert channel is one `INotificationProvider` class + a DI registration in
   `Metriquee.Shared/Alerting`; a custom health check implements `IMetriqueeChecker`.
 

@@ -1,6 +1,11 @@
+using System.Collections.Concurrent;
+using Metriquee.Shared.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
@@ -54,9 +59,13 @@ public sealed class MongoCollectionFixture : ICollectionFixture<MongoFixture>
 
 /// <summary>Test host pointed at the throwaway Mongo + app registry. Operators authenticate via the
 ///     email/password login flow (see QueryApiTests.RegisterOperatorAsync).</summary>
-public sealed class QueryApiFactory(string connectionString, string database) : WebApplicationFactory<Program>
+public sealed class QueryApiFactory(string connectionString, string database, bool allowRegistration = false)
+    : WebApplicationFactory<Program>
 {
     public const string IngestKey = "test-key";
+
+    /// <summary>Messages the API published (no RabbitMQ in tests).</summary>
+    public RecordingPublisher Published { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -67,15 +76,29 @@ public sealed class QueryApiFactory(string connectionString, string database) : 
             {
                 ["Mongo:ConnectionString"] = connectionString,
                 ["Mongo:Database"] = database,
+                ["OperatorAuth:AllowRegistration"] = allowRegistration ? "true" : "false",
                 // Apps are no longer configured statically — the test registers IngestKey into the
                 // shared app_registry (see QueryApiTests.RegisterTestAppAsync).
-                // MinIO is not exercised by these tests (seeded events carry no body keys).
-                ["MinIO:Endpoint"] = "localhost:9",
-                ["MinIO:AccessKey"] = "x",
-                ["MinIO:SecretKey"] = "y",
-                ["MinIO:Bucket"] = "log-bodies",
-                ["MinIO:Secure"] = "false"
             });
         });
+        builder.ConfigureTestServices(services =>
+            services.Replace(ServiceDescriptor.Singleton<IRabbitMqPublisher>(Published)));
+    }
+}
+
+/// <summary>Stands in for RabbitMQ: records every publish with its exchange.</summary>
+public sealed class RecordingPublisher : IRabbitMqPublisher
+{
+    public ConcurrentQueue<(string Exchange, object Message)> Messages { get; } = new();
+
+    public Task PublishAsync<T>(T message, CancellationToken ct = default)
+    {
+        return PublishToAsync("batch-log-received", message, ct);
+    }
+
+    public Task PublishToAsync<T>(string exchange, T message, CancellationToken ct = default)
+    {
+        Messages.Enqueue((exchange, message!));
+        return Task.CompletedTask;
     }
 }

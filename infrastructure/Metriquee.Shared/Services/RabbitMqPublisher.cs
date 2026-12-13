@@ -8,6 +8,9 @@ public sealed class RabbitMqPublisher(IConnection connection) : IRabbitMqPublish
 {
     private const string ExchangeName = "batch-log-received";
 
+    // Exchanges already declared on the current channel. Cleared whenever the channel is recreated.
+    private readonly HashSet<string> _declared = new(StringComparer.Ordinal);
+
     // RabbitMQ.Client 7.x channels are not safe for concurrent use. The publisher owns a single
     // channel and serializes access to it with this semaphore. (A channel pool is the scale path.)
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -19,7 +22,12 @@ public sealed class RabbitMqPublisher(IConnection connection) : IRabbitMqPublish
         _gate.Dispose();
     }
 
-    public async Task PublishAsync<T>(T message, CancellationToken ct = default)
+    public Task PublishAsync<T>(T message, CancellationToken ct = default)
+    {
+        return PublishToAsync(ExchangeName, message, ct);
+    }
+
+    public async Task PublishToAsync<T>(string exchange, T message, CancellationToken ct = default)
     {
         var json = JsonSerializer.Serialize(message);
         var body = Encoding.UTF8.GetBytes(json);
@@ -34,10 +42,10 @@ public sealed class RabbitMqPublisher(IConnection connection) : IRabbitMqPublish
         await _gate.WaitAsync(ct);
         try
         {
-            var channel = await EnsureChannelAsync(ct);
+            var channel = await EnsureChannelAsync(exchange, ct);
 
             await channel.BasicPublishAsync(
-                ExchangeName,
+                exchange,
                 string.Empty,
                 false,
                 properties,
@@ -51,17 +59,21 @@ public sealed class RabbitMqPublisher(IConnection connection) : IRabbitMqPublish
     }
 
     // Caller must hold _gate.
-    private async Task<IChannel> EnsureChannelAsync(CancellationToken ct)
+    private async Task<IChannel> EnsureChannelAsync(string exchange, CancellationToken ct)
     {
-        if (_channel is { IsOpen: true }) return _channel;
+        if (_channel is not { IsOpen: true })
+        {
+            _channel = await connection.CreateChannelAsync(cancellationToken: ct);
+            _declared.Clear();
+        }
 
-        _channel = await connection.CreateChannelAsync(cancellationToken: ct);
-        await _channel.ExchangeDeclareAsync(
-            ExchangeName,
-            ExchangeType.Fanout,
-            true,
-            false,
-            cancellationToken: ct);
+        if (_declared.Add(exchange))
+            await _channel.ExchangeDeclareAsync(
+                exchange,
+                ExchangeType.Fanout,
+                true,
+                false,
+                cancellationToken: ct);
 
         return _channel;
     }

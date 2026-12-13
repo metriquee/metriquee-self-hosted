@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useLogin, useRegister } from "../lib/hooks";
+import { useEffect, useState } from "react";
+import { useAuthStatus, useLogin, useRegister } from "../lib/hooks";
 import { Icon } from "../components/Icon";
 import { ProblemBanner } from "../components/ui";
 
@@ -14,6 +14,16 @@ export function AuthGate() {
 
   const login = useLogin();
   const register = useRegister();
+  const status = useAuthStatus();
+  const registrationOpen = status.data?.registrationOpen ?? false;
+  const setupRequired = status.data?.setupRequired ?? false;
+
+  // First run: start on "Create account". Once registration is closed, only sign-in is offered.
+  useEffect(() => {
+    if (setupRequired) setMode("register");
+    else if (!registrationOpen) setMode("login");
+  }, [setupRequired, registrationOpen]);
+
   const active = mode === "login" ? login : register;
   const isRegister = mode === "register";
 
@@ -69,7 +79,8 @@ export function AuthGate() {
           </div>
         </div>
 
-        {/* mode tabs — pill-tab group */}
+        {/* mode tabs — pill-tab group; hidden once registration is closed */}
+        {registrationOpen && (
         <div style={{ display: "flex", gap: 2, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: "var(--r-full)", padding: 3, marginBottom: 18 }}>
           {(["login", "register"] as Mode[]).map((m) => {
             const on = mode === m;
@@ -96,6 +107,7 @@ export function AuthGate() {
             );
           })}
         </div>
+        )}
 
         <label style={labelStyle}>Email</label>
         <input
@@ -147,7 +159,9 @@ export function AuthGate() {
 
         <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", marginTop: 14, lineHeight: 1.5 }}>
           {isRegister
-            ? "Anyone with access to this instance can create an operator account."
+            ? setupRequired
+              ? "First-time setup: this account becomes the superadmin. Registration closes after it."
+              : "Anyone with access to this instance can create an operator account."
             : "Stored in this browser only. Sign out to end the session."}
         </div>
       </form>

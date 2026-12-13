@@ -253,7 +253,6 @@ export const httpDetail: HttpDetail = {
   host: "payments-api-7d9f4b6c8-x2mkq",
   requestSizeBytes: 412,
   responseSizeBytes: 274,
-  bodyUnavailable: false,
   headers: {
     "content-type": ["application/json; charset=utf-8"],
     accept: ["application/json"],

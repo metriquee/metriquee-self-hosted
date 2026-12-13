@@ -8,11 +8,11 @@ Use this when you're working on the dashboard or on an agent and just need a bac
 
 ```bash
 cd infrastructure
-cp .env.example .env                 # optional; dev defaults work without it
+./dev-env.sh                         # or .\dev-env.ps1 — writes .env with random passwords
 docker compose up -d                 # pulls the release images, no compiling
 ```
 
-Runs Elasticsearch, RabbitMQ, MongoDB, MinIO, the ingest/worker/query APIs, and the dashboard. Open
+Runs Elasticsearch, RabbitMQ, MongoDB, the ingest/worker/query APIs, and the dashboard. Open
 **http://localhost:3000**.
 
 Add the dev/admin overlay (nginx proxy, Kibana, mongo-express, Nginx Proxy Manager) when you need it:
@@ -71,17 +71,22 @@ dotnet run   --project Metriquee.QueryApi
 | http://localhost:3000 | Dashboard | production |
 | http://localhost:5000 | Ingest API | production |
 | http://localhost:5001 | Query API | production |
-| http://localhost:15672 | RabbitMQ | production |
-| http://localhost:9001 | MinIO console | production |
+| http://localhost:15672 | RabbitMQ management | dev only |
+| localhost:27017 / :9200 / :5672 | MongoDB / Elasticsearch / AMQP | dev only |
 | http://localhost:8080 | nginx (reverse proxy → ingest API) | dev only |
 | http://localhost:5601 | Kibana | dev only |
 | http://localhost:8081 | mongo-express | dev only |
 | http://localhost:81 | Nginx Proxy Manager | dev only |
 
-Credentials shown in the READMEs are dev defaults — override them in `.env`.
+There are no default passwords: `./dev-env.sh` / `.\dev-env.ps1` generates them into `.env` (look
+there for the RabbitMQ, Kibana or mongo-express login). The storage services
+publish host ports only with `docker-compose.dev.yml`; running the backend with `dotnet run` (above)
+needs the dev overlay up so it can reach them on localhost.
 
 ## First run
 
-On first dashboard load you **create an operator account** (email + password) or sign in; the session
+On first dashboard load you **create the first operator account** (email + password), which becomes
+the superadmin; after that registration is closed (re-open with `OperatorAuth__AllowRegistration=true`)
+and everyone signs in; the session
 token is kept in `localStorage` and sent as `Authorization: Bearer`. Then **Register app** to mint an
 ingest key + connection string for your instrumented app.

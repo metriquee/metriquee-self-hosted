@@ -1,8 +1,8 @@
 # Metriquee.QueryApi
 
 The operator-facing **query API** for the self-hosted dashboard. It reads the telemetry that the
-ingest API → RabbitMQ → worker persists into **MongoDB** (events), **MinIO** (request/response
-bodies) and **Elasticsearch** (the `log-events` full-text index), and serves it as aggregated,
+ingest API → RabbitMQ → worker persists into **MongoDB** (events, and request/response bodies
+in `http_bodies`) and **Elasticsearch** (the `log-events` full-text index), and serves it as aggregated,
 paginated JSON.
 
 Full endpoint contract and rationale: [`../docs/query-api-design.md`](../docs/query-api-design.md).
@@ -82,7 +82,7 @@ Errors are RFC7807 `problem+json`: `400` (bad params), `401` (auth), `404` (unkn
 ```jsonc
 {
   "Mongo":   { "ConnectionString": "...", "Database": "logging" },
-  "MinIO":   { "Endpoint": "minio:9000", "AccessKey": "...", "SecretKey": "...", "Bucket": "log-bodies", "Secure": false },
+  "RabbitMQ": { "Host": "rabbitmq", "Username": "...", "Password": "..." }, // app/key change events for the ingest API
   "ElasticSearch": { "Url": "http://elasticsearch:9200", "Username": "...", "Password": "...", "Index": "log-events" }, // same cluster the worker indexes into
   "OperatorAuth": { "SessionTtlHours": 720 },        // login session lifetime
   "Ingest":  { "BaseUrl": "", "Port": 5000 },        // ingest URL put into connection strings; empty = derive it from the request
@@ -90,14 +90,15 @@ Errors are RFC7807 `problem+json`: `400` (bad params), `401` (auth), `404` (unkn
 }
 ```
 
-Apps/keys and operator accounts are **not** in config — they live in Mongo. Change the dev defaults
-and prefer env vars / secrets for any real deployment.
+Apps/keys and operator accounts are **not** in config — they live in Mongo. The committed
+`appsettings.json` has no credentials; the Mongo connection string, the Elasticsearch
+login and the RabbitMQ login come from env vars (compose fills them from `.env`).
 
 ## Run
 
 ```bash
 docker compose up -d                         # whole stack, from the published images
-dotnet run --project Metriquee.QueryApi      # query API only (needs Mongo reachable)
+dotnet run --project Metriquee.QueryApi      # query API only (needs Mongo reachable; RabbitMQ for app create/delete events)
 dotnet test Metriquee.QueryApi.Tests         # integration tests skip if Docker is absent
 
 # run this checkout's query API in the stack instead of the published image:

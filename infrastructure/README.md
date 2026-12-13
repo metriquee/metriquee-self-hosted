@@ -30,12 +30,10 @@ together with `docker compose`.
 flowchart LR
     Agent["Instrumented apps<br/>(Metriquee.NetCore)"] -->|"X-Api-Key"| Ingest["Ingest API :8080"]
     Ingest -->|"RabbitMQ"| Worker["Worker"]
-    Worker --> Mongo[("MongoDB")]
-    Worker --> MinIO[("MinIO bodies")]
+    Worker --> Mongo[("MongoDB<br/>events + http_bodies")]
     Worker --> ES[("Elasticsearch")]
     Dashboard["Dashboard / operators"] -->|"Bearer session"| Query["Query API :5001"]
     Query --> Mongo
-    Query --> MinIO
     Query --> ES
 ```
 
@@ -45,8 +43,8 @@ indexing happen asynchronously in the worker. The query API is read-only.
 | Component | Project | Responsibility |
 |---|---|---|
 | **Ingest API** | `Metriquee.IngestApi` | Authenticates the ingest `X-Api-Key`, accepts batches, publishes to RabbitMQ. |
-| **Worker Service** | `Metriquee.WorkerService` | Consumes batches; persists to Mongo, offloads bodies to MinIO, indexes to Elasticsearch. |
-| **Query API** | `Metriquee.QueryApi` | Operator-authenticated read API for the dashboard (Mongo aggregates, MinIO bodies, Elasticsearch full-text search). |
+| **Worker Service** | `Metriquee.WorkerService` | Consumes batches; persists events to Mongo (bodies in `http_bodies`), indexes to Elasticsearch. |
+| **Query API** | `Metriquee.QueryApi` | Operator-authenticated read API for the dashboard (Mongo aggregates and bodies, Elasticsearch full-text search). |
 
 ---
 
@@ -78,7 +76,7 @@ Set `METRIQUEE_VERSION` to pin a release, `METRIQUEE_DIR` to choose the install 
 ### Manual
 
 ```bash
-cp .env.example .env   # set METRIQUEE_VERSION, change the passwords
+cp .env.example .env   # set METRIQUEE_VERSION and every *_PASSWORD (no defaults)
 docker compose up -d   # production (core services only)
 ```
 
@@ -98,7 +96,7 @@ Only when you're changing the code — this replaces the published images with l
 docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ```
 
-Open the dashboard at **http://localhost:3000**, create an operator account, and click **Register
+Open the dashboard at **http://localhost:3000**, create the first operator account (it becomes the superadmin; registration then closes), and click **Register
 app** to get a connection string — paste it into your app's `Metriquee:Sender:ConnectionString` (see
 the [agent package](../../Packages/metriquee-netcore/README.md)).
 
@@ -108,7 +106,7 @@ The stack is split into two compose files so production users only run the core 
 
 | File | Contents |
 |---|---|
-| `docker-compose.yml` | **Production** — Elasticsearch, RabbitMQ, MongoDB, MinIO, ingest/worker/query APIs, dashboard. |
+| `docker-compose.yml` | **Production** — Elasticsearch, RabbitMQ, MongoDB, ingest/worker/query APIs, dashboard. |
 | `docker-compose.dev.yml` | **Dev/admin tools** overlay — nginx reverse proxy, Kibana, mongo-express, Nginx Proxy Manager (data-inspection / ops UIs not needed in production). |
 | `docker-compose.build.yml` | **Build overlay** — swaps the published images for local source builds. |
 
@@ -124,9 +122,10 @@ docker compose up -d
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
 ```
 
-All credentials and host ports are overridable via `.env` (see [`.env.example`](.env.example)). The
-compose files keep working with built-in dev defaults when no `.env` is present — **change the
-passwords for any real deployment.**
+All credentials and host ports live in `.env` (see [`.env.example`](.env.example)). **There are no
+default passwords:** compose refuses to start while any `*_PASSWORD` is empty. The installers generate
+them; for local development run `./dev-env.sh` (or `.\dev-env.ps1`), which writes a `.env` with random
+passwords.
 
 Local dev without containers:
 
@@ -146,14 +145,16 @@ dotnet run   --project Metriquee.QueryApi
 | http://localhost:3000 | Dashboard | production |
 | http://localhost:5000 | Ingest API | production |
 | http://localhost:5001 | Query API | production |
-| http://localhost:15672 | RabbitMQ (`admin` / `admin`) | production |
-| http://localhost:9001 | MinIO console (`minioadmin` / `minioadmin`) | production |
+| http://localhost:15672 | RabbitMQ (`RABBITMQ_USER` / `RABBITMQ_PASSWORD`) | **dev only** |
+| localhost:27017 / :9200 / :5672 | MongoDB / Elasticsearch / AMQP | **dev only** |
 | http://localhost:8080 | nginx (reverse proxy → ingest API) | **dev only** |
-| http://localhost:5601 | Kibana (`elastic` / `ela_pass`) | **dev only** |
-| http://localhost:8081 | mongo-express (`admin` / `admin`) | **dev only** |
+| http://localhost:5601 | Kibana (`elastic` / `ELASTIC_PASSWORD`) | **dev only** |
+| http://localhost:8081 | mongo-express (`MONGO_EXPRESS_USER` / `MONGO_EXPRESS_PASSWORD`) | **dev only** |
 | http://localhost:81 | Nginx Proxy Manager (`admin@example.com` / `changeme`) | **dev only** |
 
-Credentials shown are the dev defaults; override them in `.env`.
+Logins come from `.env`. In production the storage services
+(MongoDB, Elasticsearch, RabbitMQ) publish no host ports; they are reachable only on the
+internal Docker network.
 
 ---
 
@@ -162,9 +163,14 @@ Credentials shown are the dev defaults; override them in `.env`.
 Two independent credentials by design:
 
 - **Ingestion** → `X-Api-Key` (the app's ingest key), created via **Register app** and stored in the
-  Mongo `app_registry`. No keys in config.
+  Mongo `app_registry`. No keys in config. The ingest API keeps every key in memory: it loads them at
+  startup, and the query API announces each app create/delete on the RabbitMQ `app-registry` exchange,
+  so a new key works and a deleted one stops working at once (a full reload every 5 minutes covers a
+  missed event).
 - **Query / dashboard** → `Authorization: Bearer <session-token>`. Operators register / sign in with
   email + password; accounts live in Mongo (passwords PBKDF2-hashed). No auth secrets in config.
+  Only the first account can self-register (it becomes the superadmin); registration then closes
+  unless `OperatorAuth__AllowRegistration=true`.
 
 Apps are addressed by a non-secret `appId` = `SHA-256(apiKey)[..16]`; the raw key never appears in
 query URLs.
@@ -174,13 +180,13 @@ query URLs.
 ## Configuration
 
 Everything is environment-overridable (`Section__Key` / `Section__Key__0`). The committed
-`appsettings.json` files carry **dev defaults only** — change them for any real deployment.
+`appsettings.json` files carry no credentials — compose passes them in from `.env`.
 
 | Setting | Where | Dev default |
 |---|---|---|
 | `OperatorAuth:SessionTtlHours` | Query API | `720` (30 days) |
-| `RabbitMQ` / `Mongo` / `MinIO` / `ElasticSearch` | Ingest API & Worker | container hostnames |
-| `Mongo` / `MinIO` / `ElasticSearch` | Query API | container hostnames (same cluster the worker writes) |
+| `RabbitMQ` / `Mongo` / `ElasticSearch` | Ingest API & Worker | container hostnames |
+| `Mongo` / `ElasticSearch` | Query API | container hostnames (same cluster the worker writes) |
 
 ---
 

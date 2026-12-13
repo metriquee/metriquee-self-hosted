@@ -23,10 +23,4 @@ public sealed class HttpEventDocument
     public long? RequestSizeBytes { get; set; }
     public long? ResponseSizeBytes { get; set; }
     public required string TraceId { get; set; }
-
-    /// <summary>MinIO object key for request body, null if no body was captured.</summary>
-    public string? RequestBodyKey { get; set; }
-
-    /// <summary>MinIO object key for response body, null if no body was captured.</summary>
-    public string? ResponseBodyKey { get; set; }
 }

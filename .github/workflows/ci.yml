@@ -78,7 +78,13 @@ jobs:
         working-directory: infrastructure
         run: |
           set -euo pipefail
+          # The example has no passwords, and compose must refuse to start without them.
           cp .env.example .env
+          if docker compose -f docker-compose.yml config --quiet 2>/dev/null; then
+            echo "compose accepted an .env without passwords"; exit 1
+          fi
+          # dev-env.sh fills every password with a random value, as a developer would run it.
+          ./dev-env.sh --force
           docker compose -f docker-compose.yml config --quiet
           docker compose -f docker-compose.yml -f docker-compose.dev.yml config --quiet
           docker compose -f docker-compose.yml -f docker-compose.build.yml config --quiet

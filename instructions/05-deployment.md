@@ -85,9 +85,13 @@ No clone needed — the compose file and a `.env` are the whole deployment:
 mkdir metriquee && cd metriquee
 curl -fsSLO https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/main/infrastructure/docker-compose.yml
 curl -fsSL -o .env https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/main/infrastructure/.env.example
-# edit .env: set METRIQUEE_VERSION and change the passwords
+# edit .env: set METRIQUEE_VERSION and every *_PASSWORD
 docker compose up -d
 ```
+
+Set every `*_PASSWORD` in `.env` (they are empty in `.env.example`; there are no default passwords
+and `docker compose` refuses to start while one is missing). `openssl rand -hex 16` gives a good
+URL-safe value.
 
 For the dev overlay also fetch `docker-compose.dev.yml` and `nginx/default.conf` (the `nginx` service
 bind-mounts it).
@@ -104,7 +108,7 @@ docker compose pull && docker compose up -d
 ```
 
 Rollback is the same operation with an older version. Data lives in the named volumes
-(`mongo_data`, `elasticsearch_data`, `minio_data`, `rabbitmq_data`) and is untouched by either.
+(`mongo_data`, `elasticsearch_data`, `rabbitmq_data`) and is untouched by either.
 
 > Downgrading across a release that changed a Mongo/Elasticsearch schema is not automatically safe —
 > check the release notes before rolling back over a migration.
@@ -115,7 +119,7 @@ The stack is split into compose files so production users only run the core plat
 
 | File | Contents |
 |---|---|
-| `docker-compose.yml` | **Production** — Elasticsearch, RabbitMQ, MongoDB, MinIO, ingest/worker/query APIs, dashboard. |
+| `docker-compose.yml` | **Production** — Elasticsearch, RabbitMQ, MongoDB, ingest/worker/query APIs, dashboard. |
 | `docker-compose.dev.yml` | **Dev/admin overlay** — nginx reverse proxy, Kibana, mongo-express, Nginx Proxy Manager. |
 | `docker-compose.build.yml` | **Build overlay** — replaces the four published images with local builds. |
 
@@ -150,10 +154,10 @@ Every long-running service carries `restart: unless-stopped`, so the stack comes
 a host reboot without anyone logging in. It's `unless-stopped` rather than `always` deliberately: a
 container you stopped on purpose stays stopped across a Docker daemon restart.
 
-The one-shot `elasticsearch-init` / `minio-init` / `kibana-init` containers intentionally have no
+The one-shot `elasticsearch-init` / `kibana-init` containers intentionally have no
 restart policy — other services depend on them with `service_completed_successfully`, which a
 perpetually restarting container would never satisfy. On a reboot they simply don't re-run; the ES
-user and MinIO bucket they create already live in the data volumes.
+users they create already live in the data volumes.
 
 ## Continuous integration
 
@@ -164,11 +168,11 @@ not surface until someone cut a release.
 
 ## Configuration & secrets
 
-- All credentials and host ports are overridable via `infrastructure/.env` (see `.env.example`). The
-  compose files keep working with built-in dev defaults when no `.env` is present — **change the
-  passwords for any real deployment.**
+- All credentials and host ports are set in `infrastructure/.env` (see `.env.example`). **There are
+  no default passwords:** the installers generate them, `dev-env.sh` / `dev-env.ps1` do the same for
+  local development, and the compose files refuse to start while any `*_PASSWORD` is empty.
 - App settings are environment-overridable (`Section__Key` / `Section__Key__0`); committed
-  `appsettings.json` files carry **dev defaults only**.
+  `appsettings.json` files carry no credentials — compose passes them in from `.env`.
 - Alerting secrets (Telegram `botToken`, webhook `secret`) live in Mongo and are write-only over the
   API; encryption-at-rest is a deployment concern. Signed webhooks use
   `X-Metriquee-Signature: sha256=<hmac>`.

@@ -5,6 +5,7 @@ using Metriquee.QueryApi.Configuration;
 using Metriquee.QueryApi.Models;
 using Metriquee.QueryApi.Reads;
 using Metriquee.Shared.Apps;
+using Metriquee.Shared.Contracts;
 using Microsoft.Extensions.Options;
 using static Metriquee.QueryApi.Endpoints.EndpointHelpers;
 
@@ -36,10 +37,11 @@ public static class QueryEndpoints
             Results.Ok(await reads.AllAsync(ct)));
 
         // Register a new app: generates an ingest key (returned once), persists it, and makes it
-        // immediately valid for ingestion (the ingest API reads the same registry) and drillable here.
-        // The response includes a ready-to-paste connection string (endpoint + key combined).
+        // immediately valid for ingestion (the app-registry event makes the ingest API reload its key
+        // cache at once) and drillable here. The response includes a ready-to-paste connection string
+        // (endpoint + key combined).
         api.MapPost("/apps", async Task<IResult> (
-            RegisterAppRequest? request, RegisteredAppStore store,
+            RegisterAppRequest? request, RegisteredAppStore store, AppRegistryEvents events,
             IngestBaseUrlResolver ingest, CancellationToken ct) =>
         {
             if (request is null || string.IsNullOrWhiteSpace(request.Name))
@@ -47,6 +49,7 @@ public static class QueryEndpoints
 
             var env = string.IsNullOrWhiteSpace(request.Env) ? "prod" : request.Env.Trim();
             var doc = await store.RegisterAsync(request.Name.Trim(), env, ct);
+            await events.PublishAsync(doc.AppId, AppRegistryChanges.AppCreated, ct);
 
             return Results.Created($"/api/apps/{doc.AppId}", new
             {
@@ -71,12 +74,13 @@ public static class QueryEndpoints
                 : Results.Ok(new { appId = doc.AppId, name = doc.Name, env = doc.Env });
         });
 
-        // Delete an app: removes it from the registry, invalidating its ingest key. Stored telemetry
-        // is left to age out by retention.
+        // Delete an app: removes it from the registry; the app-registry event makes the ingest API drop
+        // its key at once. Stored telemetry is left to age out by retention.
         api.MapDelete("/apps/{appId}", async Task<IResult> (
-            string appId, RegisteredAppStore store, CancellationToken ct) =>
+            string appId, RegisteredAppStore store, AppRegistryEvents events, CancellationToken ct) =>
         {
             var deleted = await store.DeleteAsync(appId, ct);
+            if (deleted) await events.PublishAsync(appId, AppRegistryChanges.AppDeleted, ct);
             return deleted ? Results.NoContent() : ApiResults.NotFound($"No registered app '{appId}'.");
         });
 

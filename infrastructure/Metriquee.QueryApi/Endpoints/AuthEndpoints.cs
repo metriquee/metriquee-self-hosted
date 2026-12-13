@@ -1,12 +1,18 @@
 using System.Net.Mail;
 using Metriquee.QueryApi.Auth;
 using Metriquee.QueryApi.Common;
+using Metriquee.QueryApi.Configuration;
 using Metriquee.QueryApi.Models;
+using Microsoft.Extensions.Options;
 
 namespace Metriquee.QueryApi.Endpoints;
 
 public static class AuthEndpoints
 {
+    // Serializes registrations so two simultaneous requests on an empty instance cannot both become
+    // the first (superadmin) account. Registration is rare, so a process-wide lock is enough.
+    private static readonly SemaphoreSlim RegisterLock = new(1, 1);
+
     /// <summary>
     ///     Email/password login for the dashboard. These routes are intentionally NOT behind
     ///     <see cref="OperatorAuthFilter" /> (register/login establish a session; logout revokes the
@@ -17,16 +23,42 @@ public static class AuthEndpoints
     {
         var auth = app.MapGroup("/api/auth");
 
+        // Tells the sign-in screen whether to offer "Create account": open only while the instance has
+        // no accounts yet (first-run setup) or when AllowRegistration is set.
+        auth.MapGet("/status", async Task<IResult> (
+            OperatorUserStore users, IOptions<OperatorAuthSettings> settings, CancellationToken ct) =>
+        {
+            var hasUsers = await users.AnyAsync(ct);
+            return Results.Ok(new AuthStatusResponse(!hasUsers || settings.Value.AllowRegistration, !hasUsers));
+        });
+
+        // Only the first account can self-register (it becomes the superadmin); after that registration
+        // is closed unless AllowRegistration re-opens it.
         auth.MapPost("/register", async Task<IResult> (
-            AuthRequest? request, OperatorUserStore users, OperatorSessionStore sessions, CancellationToken ct) =>
+            AuthRequest? request, OperatorUserStore users, OperatorSessionStore sessions,
+            IOptions<OperatorAuthSettings> settings, CancellationToken ct) =>
         {
             if (!TryNormalize(request, out var email, out var password, out var error))
                 return error;
 
-            if (await users.ExistsAsync(email, ct))
-                return ApiResults.Conflict("An account with that email already exists.");
+            await RegisterLock.WaitAsync(ct);
+            try
+            {
+                var isFirst = !await users.AnyAsync(ct);
+                if (!isFirst && !settings.Value.AllowRegistration)
+                    return ApiResults.Forbidden("Registration is closed. Ask the administrator for an account.");
 
-            await users.CreateAsync(email, PasswordHasher.Hash(password), ct);
+                if (await users.ExistsAsync(email, ct))
+                    return ApiResults.Conflict("An account with that email already exists.");
+
+                var role = isFirst ? OperatorRoles.SuperAdmin : OperatorRoles.Viewer;
+                await users.CreateAsync(email, PasswordHasher.Hash(password), role, ct);
+            }
+            finally
+            {
+                RegisterLock.Release();
+            }
+
             var (token, expiresAt) = await sessions.CreateAsync(email, ct);
             return Results.Ok(new AuthResponse(token, email, expiresAt));
         });

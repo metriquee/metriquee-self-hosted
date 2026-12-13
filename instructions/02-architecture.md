@@ -7,25 +7,22 @@ all the heavy work done asynchronously.
 flowchart LR
     Agent["Instrumented apps<br/>(Metriquee.NetCore)"] -->|"X-Api-Key"| Ingest["Ingest API :8080"]
     Ingest -->|"RabbitMQ"| Worker["Worker"]
-    Worker --> Mongo[("MongoDB")]
-    Worker --> MinIO[("MinIO bodies")]
+    Worker --> Mongo[("MongoDB<br/>events + http_bodies")]
     Worker --> ES[("Elasticsearch")]
     Dashboard["Dashboard / operators"] -->|"Bearer session"| Query["Query API :5001"]
     Query --> Mongo
-    Query --> MinIO
     Query --> ES
 ```
 
-The ingest API is thin and fast (validate key → enqueue → `202`); persistence, body offload, and
-indexing happen asynchronously in the worker. The Query API is **read-only**.
+The ingest API is thin and fast (validate key → enqueue → `202`); persistence and indexing happen asynchronously in the worker. The Query API is **read-only**.
 
 ## Components
 
 | Component | Project (`infrastructure/`) | Responsibility |
 |---|---|---|
 | **Ingest API** | `Metriquee.IngestApi` | Authenticates the ingest `X-Api-Key`, accepts batches, publishes to RabbitMQ. |
-| **Worker Service** | `Metriquee.WorkerService` | Consumes batches; persists to Mongo, offloads bodies to MinIO, indexes to Elasticsearch. |
-| **Query API** | `Metriquee.QueryApi` | Operator-authenticated read API for the dashboard (Mongo aggregates, MinIO bodies, Elasticsearch full-text search). |
+| **Worker Service** | `Metriquee.WorkerService` | Consumes batches; persists events to Mongo (bodies in `http_bodies`), indexes to Elasticsearch. |
+| **Query API** | `Metriquee.QueryApi` | Operator-authenticated read API for the dashboard (Mongo aggregates and bodies, Elasticsearch full-text search). Announces app/key changes on the `app-registry` exchange so the ingest API's key cache updates at once. |
 | **Shared** | `Metriquee.Shared` | Cross-service library: contracts, RabbitMQ publisher/connection, shared app registry. |
 
 The **write side** (ingest API + worker) shares contracts via `Metriquee.Shared`. The **read side**
@@ -39,8 +36,7 @@ both sides.
 flowchart TD
     Q[("RabbitMQ queue<br/>batch-log-received")] --> CONS["BatchLogConsumerService<br/>(BackgroundService, prefetch 1)"]
     CONS -->|"deserialize + retry/poison policy"| PROC["BatchLogReceivedConsumer.ProcessAsync"]
-    PROC --> PH["ProcessHttpEvents"] --> MINIO[("MinIO bodies")]
-    PH --> MONGO[("Mongo http_events")]
+    PROC --> PH["ProcessHttpEvents"] --> MONGO[("Mongo http_events + http_bodies")]
     PROC --> PX["ProcessExceptionEvents"] --> MONGO
     PROC --> PM["ProcessMetricsEvents"] --> MONGO
     PROC --> PHe["ProcessHealthEvents"] --> MONGO

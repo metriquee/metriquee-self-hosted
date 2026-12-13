@@ -16,12 +16,16 @@ name: metriquee-platform
 #
 # Development-only tools (nginx reverse proxy, Kibana, mongo-express, Nginx Proxy
 # Manager) live in docker-compose.dev.yml and are NOT started by the plain
-# `docker compose up`. In production, apps ingest directly to the ingest API
+# `docker compose up`. The storage services (Elasticsearch, RabbitMQ, MongoDB)
+# publish no host ports here: they are reachable only on the internal
+# Docker network. docker-compose.dev.yml publishes them for local debugging. In production, apps ingest directly to the ingest API
 # (INGEST_API_PORT) or through your own ingress/TLS in front of it.
 #
-# All credentials/ports are overridable from a `.env` file in this directory
-# (see .env.example). The `${VAR:-default}` fallbacks keep the dev defaults
-# working when no .env is present.
+# Ports and usernames are overridable from a `.env` file in this directory
+# (see .env.example). There are NO default passwords: every *_PASSWORD must be
+# set in .env, otherwise `docker compose` refuses to start. install.sh /
+# install.ps1 generate them; for local development run ./dev-env.sh or
+# ./dev-env.ps1, which writes a .env with random passwords.
 #
 # Every long-running service carries `restart: unless-stopped`, so the stack
 # survives a crash or a host reboot without anyone logging in. It is
@@ -38,7 +42,6 @@ networks:
 volumes:
   rabbitmq_data:
   mongo_data:
-  minio_data:
   elasticsearch_data:
 
 services:
@@ -50,18 +53,15 @@ services:
     container_name: elasticsearch
     restart: unless-stopped
     networks: [metriquee-net]
-    ports:
-      - "${ELASTIC_HTTP_PORT:-9200}:9200"
-      - "${ELASTIC_TRANSPORT_PORT:-9300}:9300"
     environment:
       - "discovery.type=single-node"
       - "xpack.security.enabled=true"
-      - "ELASTIC_PASSWORD=${ELASTIC_PASSWORD:-ela_pass}"
+      - "ELASTIC_PASSWORD=${ELASTIC_PASSWORD:?set it in .env}"
       - "ES_JAVA_OPTS=${ES_JAVA_OPTS:--Xms512m -Xmx512m}"
     volumes:
       - elasticsearch_data:/usr/share/elasticsearch/data
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS -u elastic:${ELASTIC_PASSWORD:-ela_pass} http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s > /dev/null || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS -u elastic:${ELASTIC_PASSWORD:?set it in .env} http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s > /dev/null || exit 1"]
       interval: 10s
       timeout: 10s
       retries: 10
@@ -82,31 +82,27 @@ services:
       - -c
       - |
         echo 'Waiting for Elasticsearch to be ready...'
-        until curl -fsS -u elastic:${ELASTIC_PASSWORD:-ela_pass} http://elasticsearch:9200/_cluster/health?wait_for_status=yellow\&timeout=10s > /dev/null 2>&1; do
+        until curl -fsS -u elastic:${ELASTIC_PASSWORD:?set it in .env} http://elasticsearch:9200/_cluster/health?wait_for_status=yellow\&timeout=10s > /dev/null 2>&1; do
           echo 'Elasticsearch not ready yet, retrying in 5s...'
           sleep 5
         done
         echo 'Elasticsearch is ready!'
-        curl -fsS -u elastic:${ELASTIC_PASSWORD:-ela_pass} -X POST http://elasticsearch:9200/_security/user/${ES_APP_USER:-metriquee} \
+        curl -fsS -u elastic:${ELASTIC_PASSWORD:?set it in .env} -X POST http://elasticsearch:9200/_security/user/${ES_APP_USER:-metriquee} \
           -H 'Content-Type: application/json' \
-          -d '{"password":"${ES_APP_PASSWORD:-metriquee}","roles":["superuser"]}' \
+          -d '{"password":"${ES_APP_PASSWORD:?set it in .env}","roles":["superuser"]}' \
         && echo ' => App user ${ES_APP_USER:-metriquee} created'
 
   # -------------------------
   # RabbitMQ (queue)
-  # Management UI: http://localhost:15672
   # -------------------------
   rabbitmq:
     image: rabbitmq:4.3.2-management
     container_name: rabbitmq
     restart: unless-stopped
     networks: [metriquee-net]
-    ports:
-      - "${RABBITMQ_AMQP_PORT:-5672}:5672"     # AMQP
-      - "${RABBITMQ_MGMT_PORT:-15672}:15672"   # Management UI
     environment:
       RABBITMQ_DEFAULT_USER: "${RABBITMQ_USER:-admin}"
-      RABBITMQ_DEFAULT_PASS: "${RABBITMQ_PASSWORD:-admin}"
+      RABBITMQ_DEFAULT_PASS: "${RABBITMQ_PASSWORD:?set it in .env}"
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
@@ -123,11 +119,9 @@ services:
     container_name: mongo
     restart: unless-stopped
     networks: [metriquee-net]
-    ports:
-      - "${MONGO_PORT:-27017}:27017"
     environment:
       MONGO_INITDB_ROOT_USERNAME: "${MONGO_USER:-root}"
-      MONGO_INITDB_ROOT_PASSWORD: "${MONGO_PASSWORD:-rootpassword}"
+      MONGO_INITDB_ROOT_PASSWORD: "${MONGO_PASSWORD:?set it in .env}"
     volumes:
       - mongo_data:/data/db
     healthcheck:
@@ -135,46 +129,6 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
-
-  # -------------------------
-  # MinIO (object storage for bodies)
-  # Console: http://localhost:9001
-  # -------------------------
-  minio:
-    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
-    container_name: minio
-    restart: unless-stopped
-    networks: [metriquee-net]
-    ports:
-      - "${MINIO_API_PORT:-9000}:9000"      # S3 API
-      - "${MINIO_CONSOLE_PORT:-9001}:9001"  # Console
-    environment:
-      MINIO_ROOT_USER: "${MINIO_USER:-minioadmin}"
-      MINIO_ROOT_PASSWORD: "${MINIO_PASSWORD:-minioadmin}"
-    command: server /data --console-address ":9001"
-    volumes:
-      - minio_data:/data
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/minio/health/live > /dev/null || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-
-  # Create bucket + optional policy at startup
-  minio-init:
-    image: minio/mc:RELEASE.2025-08-13T08-35-41Z
-    container_name: minio-init
-    networks: [metriquee-net]
-    depends_on:
-      minio:
-        condition: service_healthy
-    entrypoint: >
-      /bin/sh -c "
-      mc alias set local http://minio:9000 ${MINIO_USER:-minioadmin} ${MINIO_PASSWORD:-minioadmin} &&
-      mc mb -p local/log-bodies || true &&
-      mc anonymous set none local/log-bodies || true &&
-      echo 'MinIO bucket ready: log-bodies'
-      "
 
   # -------------------------
   # ASP.NET Core Ingest API
@@ -196,8 +150,8 @@ services:
     environment:
       ASPNETCORE_URLS: "http://+:8080"
       RabbitMQ__Username: "${RABBITMQ_USER:-admin}"
-      RabbitMQ__Password: "${RABBITMQ_PASSWORD:-admin}"
-      Mongo__ConnectionString: "mongodb://${MONGO_USER:-root}:${MONGO_PASSWORD:-rootpassword}@mongo:27017/?authSource=admin"
+      RabbitMQ__Password: "${RABBITMQ_PASSWORD:?set it in .env}"
+      Mongo__ConnectionString: "mongodb://${MONGO_USER:-root}:${MONGO_PASSWORD:?set it in .env}@mongo:27017/?authSource=admin"
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health/live > /dev/null || exit 1"]
       interval: 10s
@@ -206,7 +160,7 @@ services:
 
   # -------------------------
   # Worker Service
-  # Consumes telemetry batches (Mongo/MinIO/ES) and also runs alerting: inline detection, the scheduled
+  # Consumes telemetry batches (Mongo incl. http_bodies, ES) and also runs alerting: inline detection, the scheduled
   # threshold evaluator, and the alerts-queue delivery consumer (Telegram/webhook). Reuses RabbitMQ + Mongo.
   # -------------------------
   worker-service:
@@ -219,8 +173,6 @@ services:
         condition: service_healthy
       mongo:
         condition: service_healthy
-      minio-init:
-        condition: service_completed_successfully
       elasticsearch:
         condition: service_healthy
       # Needs the metriquee ES user to exist before its index template / bulk indexing can authenticate.
@@ -228,19 +180,20 @@ services:
         condition: service_completed_successfully
     environment:
       RabbitMQ__Username: "${RABBITMQ_USER:-admin}"
-      RabbitMQ__Password: "${RABBITMQ_PASSWORD:-admin}"
-      Mongo__ConnectionString: "mongodb://${MONGO_USER:-root}:${MONGO_PASSWORD:-rootpassword}@mongo:27017/?authSource=admin"
-      MinIO__AccessKey: "${MINIO_USER:-minioadmin}"
-      MinIO__SecretKey: "${MINIO_PASSWORD:-minioadmin}"
+      RabbitMQ__Password: "${RABBITMQ_PASSWORD:?set it in .env}"
+      Mongo__ConnectionString: "mongodb://${MONGO_USER:-root}:${MONGO_PASSWORD:?set it in .env}@mongo:27017/?authSource=admin"
       ElasticSearch__Username: "${ES_APP_USER:-metriquee}"
-      ElasticSearch__Password: "${ES_APP_PASSWORD:-metriquee}"
+      ElasticSearch__Password: "${ES_APP_PASSWORD:?set it in .env}"
       # Alerting knobs (optional): disable the scheduled threshold evaluator or change its cadence.
       # Alerting__EvaluatorEnabled: "true"
       # Alerting__EvaluationIntervalSeconds: "60"
 
   # -------------------------
-  # Query API (reads Mongo + fetches bodies from MinIO; serves the dashboard)
-  # Operator auth: register/sign in via POST /api/auth/{register,login} -> Authorization: Bearer <session-token>
+  # Query API (reads Mongo, incl. bodies from http_bodies, and ES; serves the dashboard)
+  # Announces app/key changes on RabbitMQ so the ingest API reloads its key cache at once.
+  # Operator auth: sign in via POST /api/auth/login -> Authorization: Bearer <session-token>.
+  # POST /api/auth/register only works while no account exists (the first one becomes superadmin);
+  # set OperatorAuth__AllowRegistration: "true" below to keep it open.
   # -------------------------
   query-api:
     image: ${METRIQUEE_IMAGE_NAMESPACE:-ghcr.io/metriquee}/query-api:${METRIQUEE_VERSION:-latest}
@@ -248,10 +201,10 @@ services:
     restart: unless-stopped
     networks: [metriquee-net]
     depends_on:
+      rabbitmq:
+        condition: service_healthy
       mongo:
         condition: service_healthy
-      minio-init:
-        condition: service_completed_successfully
       elasticsearch:
         condition: service_healthy
       # Needs the metriquee ES user to exist before it can authenticate search queries.
@@ -261,11 +214,11 @@ services:
       - "${QUERY_API_PORT:-5001}:8080"
     environment:
       ASPNETCORE_URLS: "http://+:8080"
-      Mongo__ConnectionString: "mongodb://${MONGO_USER:-root}:${MONGO_PASSWORD:-rootpassword}@mongo:27017/?authSource=admin"
-      MinIO__AccessKey: "${MINIO_USER:-minioadmin}"
-      MinIO__SecretKey: "${MINIO_PASSWORD:-minioadmin}"
+      RabbitMQ__Username: "${RABBITMQ_USER:-admin}"
+      RabbitMQ__Password: "${RABBITMQ_PASSWORD:?set it in .env}"
+      Mongo__ConnectionString: "mongodb://${MONGO_USER:-root}:${MONGO_PASSWORD:?set it in .env}@mongo:27017/?authSource=admin"
       ElasticSearch__Username: "${ES_APP_USER:-metriquee}"
-      ElasticSearch__Password: "${ES_APP_PASSWORD:-metriquee}"
+      ElasticSearch__Password: "${ES_APP_PASSWORD:?set it in .env}"
       # Public ingest API URL embedded in the connection string handed to apps on registration.
       # Empty by default: the URL is then derived from the host the operator reached the dashboard
       # on, so registering from http://<lan-ip>:3000 hands out http://<lan-ip>:${INGEST_API_PORT}

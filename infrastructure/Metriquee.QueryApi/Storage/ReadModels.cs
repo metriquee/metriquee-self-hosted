@@ -24,8 +24,6 @@ public sealed class HttpEventReadModel
     public long? RequestSizeBytes { get; set; }
     public long? ResponseSizeBytes { get; set; }
     public string TraceId { get; set; } = "";
-    public string? RequestBodyKey { get; set; }
-    public string? ResponseBodyKey { get; set; }
 }
 
 [BsonIgnoreExtraElements]

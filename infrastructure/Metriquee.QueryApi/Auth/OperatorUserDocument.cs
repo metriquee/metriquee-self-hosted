@@ -11,5 +11,13 @@ public sealed class OperatorUserDocument
 {
     [BsonId] public string Email { get; set; } = string.Empty;
     public string PasswordHash { get; set; } = string.Empty;
+    public string Role { get; set; } = OperatorRoles.Viewer;
     public DateTime CreatedAt { get; set; }
+}
+
+/// <summary>Global operator roles. The first account created on an instance is the superadmin.</summary>
+public static class OperatorRoles
+{
+    public const string SuperAdmin = "superadmin";
+    public const string Viewer = "viewer";
 }
