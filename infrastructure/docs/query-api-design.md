@@ -34,7 +34,7 @@ ingest service. This repo already ships a working Mongo/ES pipeline, so per the 
 
 ## 2. Project shape
 
-New project **`Metriquee.QueryApi`** (ASP.NET Core Minimal API, .NET 9), added to `Metriquee.sln`:
+New project **`Metriquee.QueryApi`** (ASP.NET Core Minimal API, .NET 10), added to `Metriquee.sln`:
 
 ```
 Metriquee.QueryApi/

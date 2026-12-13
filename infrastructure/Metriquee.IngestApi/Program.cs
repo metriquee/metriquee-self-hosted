@@ -1,6 +1,9 @@
 using Metriquee.IngestApi.Endpoints;
 using Metriquee.Shared.Extensions;
+using Metriquee.Shared.Hosting;
 using Microsoft.AspNetCore.HttpOverrides;
+
+if (HealthcheckCommand.TryRun(args, "/health/live") is { } healthcheckExitCode) return healthcheckExitCode;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -37,3 +40,4 @@ app.MapLogsEndpoints();
 app.MapHealthChecks("/health/live");
 
 app.Run();
+return 0;

@@ -20,7 +20,7 @@ Conventions worth knowing before you change code. Authoritative detail:
 
 ## Backend (.NET)
 
-- **.NET 9**, minimal APIs. `Microsoft.NET.Sdk.Web` for ingest/query, `.Worker` for the worker.
+- **.NET 10**, minimal APIs. `Microsoft.NET.Sdk.Web` for ingest/query, `.Worker` for the worker.
 - **BSON field names are PascalCase** (no camelCase convention registered). `DateTimeOffset` is stored
   as a native BSON UTC date, registered identically on the write and read sides.
 - **RabbitMQ**: durable fanout exchange `batch-log-received`, durable queue of the same name,

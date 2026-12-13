@@ -49,7 +49,7 @@ services:
   # Elasticsearch (search & analytics)
   # -------------------------
   elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:9.4.2
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.7
     container_name: elasticsearch
     restart: unless-stopped
     networks: [metriquee-net]
@@ -153,7 +153,8 @@ services:
       RabbitMQ__Password: "${RABBITMQ_PASSWORD:?set it in .env}"
       Mongo__ConnectionString: "mongodb://${MONGO_USER:-root}:${MONGO_PASSWORD:?set it in .env}@mongo:27017/?authSource=admin"
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health/live > /dev/null || exit 1"]
+      # Chiseled image (no shell, no curl): the service checks itself.
+      test: ["CMD", "dotnet", "Metriquee.IngestApi.dll", "--healthcheck"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -230,7 +231,7 @@ services:
       # Optionally tune the login session lifetime (default 30 days):
       # OperatorAuth__SessionTtlHours: "720"
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/healthz > /dev/null || exit 1"]
+      test: ["CMD", "dotnet", "Metriquee.QueryApi.dll", "--healthcheck"]
       interval: 10s
       timeout: 5s
       retries: 10

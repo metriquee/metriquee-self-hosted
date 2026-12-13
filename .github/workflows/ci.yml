@@ -28,6 +28,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # ---------------------------------------------------------------------------
+  # Build the solution and run its tests on .NET 10 (global.json pins the SDK
+  # band). Integration tests start throwaway containers with Testcontainers;
+  # the runner has Docker, so they run here instead of being skipped.
+  # ---------------------------------------------------------------------------
+  test:
+    name: build and test (.NET 10)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: infrastructure/global.json
+
+      - name: Test
+        working-directory: infrastructure
+        run: dotnet test Metriquee.sln -c Release --logger "console;verbosity=normal"
+
   build:
     name: build ${{ matrix.service.name }}
     runs-on: ubuntu-24.04

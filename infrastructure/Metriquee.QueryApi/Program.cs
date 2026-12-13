@@ -5,7 +5,10 @@ using Metriquee.QueryApi.Endpoints;
 using Metriquee.QueryApi.Reads;
 using Metriquee.QueryApi.Storage;
 using Metriquee.Shared.Extensions;
+using Metriquee.Shared.Hosting;
 using MongoDB.Driver;
+
+if (HealthcheckCommand.TryRun(args, "/healthz") is { } healthcheckExitCode) return healthcheckExitCode;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -91,6 +94,7 @@ app.MapAuthEndpoints();
 app.MapQueryEndpoints();
 
 app.Run();
+return 0;
 
 // Exposed for WebApplicationFactory-based integration tests.
 public partial class Program;

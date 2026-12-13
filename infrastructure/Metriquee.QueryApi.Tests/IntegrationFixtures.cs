@@ -15,7 +15,7 @@ using Xunit;
 namespace Metriquee.QueryApi.Tests;
 
 /// <summary>
-///     Spins up one MongoDB 7 container shared by all integration tests in the collection. If Docker
+///     Spins up one MongoDB 8 container shared by all integration tests in the collection. If Docker
 ///     is not available the fixture comes up with <see cref="Available" /> = false and the tests skip
 ///     (rather than fail), so the suite is green on machines without Docker while still running fully
 ///     where Docker is present.
@@ -31,7 +31,7 @@ public sealed class MongoFixture : IAsyncLifetime
     {
         try
         {
-            _container = new MongoDbBuilder().WithImage("mongo:7.0").Build();
+            _container = new MongoDbBuilder("mongo:8.0").Build();
             await _container.StartAsync();
 
             // Match the read/write representation used by the worker and query API so seeded

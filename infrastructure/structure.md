@@ -175,7 +175,7 @@ redelivery. `ProcessHealthEvents` normalizes `JsonElement` health `data` to CLR 
 
 ## Conventions worth knowing
 
-- **.NET 9**, minimal APIs, `Microsoft.NET.Sdk.Web` (ingest/query) / `.Worker` (worker).
+- **.NET 10**, minimal APIs, `Microsoft.NET.Sdk.Web` (ingest/query) / `.Worker` (worker).
 - **BSON field names are PascalCase** (no camelCase convention registered); `DateTimeOffset` is stored
   as a native BSON UTC date on both write and read sides.
 - **RabbitMQ**: durable fanout exchange `batch-log-received`, durable queue of the same name,

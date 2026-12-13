@@ -179,7 +179,7 @@ bodies go to the Mongo `http_bodies` collection; there is no object storage) and
 | Path | What it is |
 |---|---|
 | [`front/`](front/) | React + TypeScript + Vite operator **dashboard** (SPA over the Query API). |
-| [`infrastructure/`](infrastructure/) | .NET 9 **backend** — ingest API, worker, query API, shared library — plus the `docker compose` stack and installer. |
+| [`infrastructure/`](infrastructure/) | .NET 10 **backend** — ingest API, worker, query API, shared library — plus the `docker compose` stack and installer. |
 | [`instructions/`](instructions/) | Human- and AI-readable docs: overview, architecture, structure, local dev, deployment, conventions. |
 
 The instrumentation **agent** your apps embed lives in a separate repo,
@@ -268,5 +268,5 @@ writes a `.env` with random ones.
 ---
 
 <div align="center">
-<sub>Self-hosted · your data stays yours · built on .NET 9 + React.</sub>
+<sub>Self-hosted · your data stays yours · built on .NET 10 + React.</sub>
 </div>
