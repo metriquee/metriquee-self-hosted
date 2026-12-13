@@ -34,7 +34,7 @@ Infrastructure/
 │
 ├─ Metriquee.IngestApi/                      # ingestion API (thin/fast)
 │  ├─ Auth/IngestKeyMiddleware.cs            # X-Api-Key check before the body is read
-│  ├─ Endpoints/LogsEndpoints.cs             # POST /api/logs, /api/logs/console
+│  ├─ Endpoints/LogsEndpoints.cs             # POST /api/logs, /api/logs/console, GET /api/logs/config
 │  ├─ Models/BatchPayload.cs                 # wire payload
 │  └─ Program.cs · appsettings.json · Dockerfile
 │

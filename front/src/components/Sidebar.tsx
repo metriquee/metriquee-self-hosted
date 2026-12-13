@@ -29,6 +29,7 @@ export function Sidebar({ appId }: { appId: string | undefined }) {
     { key: "metrics", label: "Runtime metrics", icon: "metrics", to: `${base}/metrics`, match: (p) => p.includes("/metrics") },
     { key: "health", label: "Health", icon: "health", to: `${base}/health`, match: (p) => p.includes("/health") },
     { key: "alertHistory", label: "Alert history", icon: "history", to: `${base}/alerts/history`, match: (p) => p.includes("/alerts/history") },
+    { key: "appSettings", label: "App settings", icon: "settings", to: `${base}/settings`, match: (p) => /^\/apps\/[^/]+\/settings/.test(p) },
   ];
   const manage: NavItem[] = [
     { key: "apps", label: "Apps & API keys", icon: "apps", to: "/apps", match: (p) => p === "/apps" },

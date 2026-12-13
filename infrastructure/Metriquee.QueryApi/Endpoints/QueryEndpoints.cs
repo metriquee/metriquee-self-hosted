@@ -115,6 +115,41 @@ public static class QueryEndpoints
             return deleted ? Results.NoContent() : ApiResults.NotFound($"No registered app '{appId}'.");
         }).RequireRole(OperatorRoles.Admin);
 
+        // Which ILogger entries the app's SDK sends (category prefix → minimum level). The SDK reads them
+        // from the ingest API every 60 s; the app-registry event makes the ingest API serve the change at once.
+        api.MapGet("/apps/{appId}/log-levels", (string appId, RegisteredAppStore store) =>
+        {
+            var app = store.ByAppId(appId);
+            return app is null
+                ? ApiResults.NotFound($"No registered app '{appId}'.")
+                : Results.Ok(LogLevelRulesInput.View(app));
+        });
+
+        api.MapPut("/apps/{appId}/log-levels", async Task<IResult> (
+            string appId, UpdateLogLevelsRequest? request, RegisteredAppStore store, AppRegistryEvents events,
+            CancellationToken ct) =>
+        {
+            if (!LogLevelRulesInput.TryNormalize(request?.Rules, out var rules, out var error))
+                return ApiResults.BadRequest(error);
+
+            var app = await store.SetLogLevelsAsync(appId, rules, ct);
+            if (app is null) return ApiResults.NotFound($"No registered app '{appId}'.");
+
+            await events.PublishAsync(appId, AppRegistryChanges.SettingsChanged, ct);
+            return Results.Ok(LogLevelRulesInput.View(app));
+        }).RequireRole(OperatorRoles.Admin);
+
+        // Back to the defaults (Information; Warning for Microsoft.* and System.*).
+        api.MapDelete("/apps/{appId}/log-levels", async Task<IResult> (
+            string appId, RegisteredAppStore store, AppRegistryEvents events, CancellationToken ct) =>
+        {
+            var app = await store.SetLogLevelsAsync(appId, null, ct);
+            if (app is null) return ApiResults.NotFound($"No registered app '{appId}'.");
+
+            await events.PublishAsync(appId, AppRegistryChanges.SettingsChanged, ct);
+            return Results.Ok(LogLevelRulesInput.View(app));
+        }).RequireRole(OperatorRoles.Admin);
+
         api.MapGet("/apps/{appId}/overview", async Task<IResult> (
             string appId, string? from, string? to, string? env, string? release,
             AppRegistry registry, HttpReads http, MetricsReads metrics, HealthReads health, AppReads apps,

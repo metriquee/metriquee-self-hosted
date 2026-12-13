@@ -45,6 +45,13 @@ public sealed record CreatedKeyResponse(IngestKeyView Key, string ConnectionStri
 // Rename request body for PUT /api/apps/{appId}. The connection string / appId stay immutable.
 public sealed record UpdateAppRequest([property: StringLength(InputLimits.Name)] string Name);
 
+// GET/PUT /api/apps/{appId}/log-levels: which ILogger entries the app's SDK sends.
+public sealed record LogLevelRuleView(string Category, string Level);
+
+public sealed record LogLevelsResponse(long Version, bool IsDefault, IReadOnlyList<LogLevelRuleView> Rules);
+
+public sealed record UpdateLogLevelsRequest(List<LogLevelRuleView>? Rules);
+
 // Distinct tag values an app has reported, for dashboard filter dropdowns.
 public sealed record DimensionsResponse(
     IReadOnlyList<string> Environments,

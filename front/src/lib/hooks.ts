@@ -33,6 +33,8 @@ import type {
   HttpListItem,
   IngestKey,
   LogEntry,
+  LogLevelRule,
+  LogLevelsConfig,
   IssueView,
   Me,
   MetricsResponse,
@@ -696,6 +698,26 @@ export function useRevokeKey(appId: string) {
   return useMutation({
     mutationFn: (keyId: string) => api.del<IngestKey>(`/api/apps/${appId}/keys/${keyId}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["appKeys", appId] }),
+  });
+}
+
+// The app's log-level rules: which ILogger entries its SDK sends (read by the SDK every 60 s).
+export function useLogLevels(appId: string) {
+  return useQuery({
+    queryKey: ["logLevels", appId],
+    queryFn: ({ signal }) => api.get<LogLevelsConfig>(`/api/apps/${appId}/log-levels`, undefined, signal),
+    enabled: !!appId,
+  });
+}
+
+export function useSaveLogLevels(appId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (rules: LogLevelRule[] | null) =>
+      rules === null
+        ? api.del<LogLevelsConfig>(`/api/apps/${appId}/log-levels`)
+        : api.put<LogLevelsConfig>(`/api/apps/${appId}/log-levels`, { rules }),
+    onSuccess: (data) => qc.setQueryData(["logLevels", appId], data),
   });
 }
 

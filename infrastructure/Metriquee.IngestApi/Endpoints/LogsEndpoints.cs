@@ -1,5 +1,6 @@
 using Metriquee.IngestApi.Auth;
 using Metriquee.IngestApi.Models;
+using Metriquee.Shared.Apps;
 using Metriquee.Shared.Contracts;
 using Metriquee.Shared.Services;
 
@@ -79,6 +80,26 @@ public static class LogsEndpoints
                 return Results.Accepted();
             })
             .RequireRateLimiting(IngestRateLimiting.PolicyName);
+
+        // The app's settings the SDK applies at runtime (now the log-level rules). The SDK reads this at
+        // start and every 60 s with If-None-Match, so an unchanged config is a bodyless 304. Served from the
+        // registry snapshot, which the app-registry event refreshes when the dashboard changes a rule.
+        app.MapGet("/api/logs/config", (HttpContext http, RegisteredAppStore registry) =>
+        {
+            var registered = registry.ByAppId(IngestKeyMiddleware.GetKey(http).AppId);
+            if (registered is null) return Results.Unauthorized();
+
+            var etag = $"\"v{registered.LogLevelsVersion}\"";
+            http.Response.Headers.ETag = etag;
+            http.Response.Headers.CacheControl = "no-cache";
+            if (http.Request.Headers.IfNoneMatch.Contains(etag)) return Results.StatusCode(StatusCodes.Status304NotModified);
+
+            return Results.Ok(new
+            {
+                version = registered.LogLevelsVersion,
+                logLevels = registered.EffectiveLogLevels.Select(r => new { category = r.Category, level = r.Level })
+            });
+        });
 
         return app;
     }

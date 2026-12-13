@@ -155,6 +155,7 @@ Common query params: `from`, `to` (UTC), `limit`, `cursor`. All responses are JS
 | Method | Path | Auth | Success | Errors |
 |---|---|---|---|---|
 | POST | `/api/logs` | `X-Api-Key` | `202 Accepted` (publishes batch) | `401` invalid key, `400` unparseable body |
+| GET | `/api/logs/config` | `X-Api-Key` | `{ version, logLevels:[{category, level}] }` with `ETag: "v<version>"`; `304` on a matching `If-None-Match` | `401` invalid key |
 
 > Note: the prompt asks ingestion to return a `{accepted,rejected}` summary and skip malformed
 > *individual* events. Today the ingest API validates the envelope and enqueues the whole batch
@@ -166,6 +167,15 @@ Common query params: `from`, `to` (UTC), `limit`, `cursor`. All responses are JS
 |---|---|---|---|---|
 | GET | `/api/apps` | — | `[{ appId, name, registered, lastSeenAt, currentHealth }]` | `401` |
 | POST | `/api/apps` | `{ name, env? }` | `201 { appId, name, env, apiKey }` (key returned once; persisted to `app_registry`, valid for ingestion immediately) | `400`, `401` |
+
+| GET | `/api/apps/{appId}/log-levels` | — | `{ version, isDefault, rules:[{category, level}] }` | `404` |
+| PUT | `/api/apps/{appId}/log-levels` | `{ rules:[{category, level}] }` (admin) | same as GET, `version` raised | `400` bad category/level/duplicate, `404` |
+| DELETE | `/api/apps/{appId}/log-levels` | — (admin) | back to the defaults, `version` raised | `404` |
+
+Log-level rules decide which of the app's `ILogger` entries the SDK sends: the longest matching
+category prefix wins, the empty category is the default, `None` sends nothing. Defaults:
+Information, Warning for `Microsoft.*` and `System.*`. A change publishes `settings-changed` on the
+`app-registry` exchange so the ingest API serves it at once; the SDK reads `/api/logs/config` every 60 s.
 
 `currentHealth` = status of the latest `health_events` doc for the app; `lastSeenAt` = max
 `Timestamp` seen across collections (cheap via the `(ApiKey,Timestamp)` index).

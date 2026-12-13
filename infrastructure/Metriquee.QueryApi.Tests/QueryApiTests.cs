@@ -310,6 +310,50 @@ public class QueryApiTests(MongoFixture mongo)
     }
 
     [SkippableFact]
+    public async Task Log_level_rules_are_validated_versioned_and_announced()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var client = await AuthedAsync(ctx);
+        var appId = (await (await client.PostAsJsonAsync("/api/apps", new { name = "orders", env = "prod" }))
+            .Content.ReadFromJsonAsync<RegisterAppResponse>(Json))!.AppId;
+
+        var initial = await client.GetFromJsonAsync<LogLevelsResponse>($"/api/apps/{appId}/log-levels", Json);
+        Assert.True(initial!.IsDefault);
+        Assert.Equal(0, initial.Version);
+        Assert.Contains(initial.Rules, r => r is { Category: "Microsoft", Level: "Warning" });
+
+        // A trailing ".*" is dropped, levels are case-insensitive, and a missing default is added.
+        var saved = await client.PutAsJsonAsync($"/api/apps/{appId}/log-levels",
+            new { rules = new[] { new { category = "MyApp.Orders.*", level = "debug" }, new { category = "Microsoft", level = "None" } } });
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        var view = await saved.Content.ReadFromJsonAsync<LogLevelsResponse>(Json);
+        Assert.False(view!.IsDefault);
+        Assert.Equal(1, view.Version);
+        Assert.Equal([("", "Information"), ("Microsoft", "None"), ("MyApp.Orders", "Debug")],
+            view.Rules.Select(r => (r.Category, r.Level)));
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"/api/apps/{appId}/log-levels",
+            new { rules = new[] { new { category = "My App", level = "Debug" } } })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"/api/apps/{appId}/log-levels",
+            new { rules = new[] { new { category = "A", level = "Loud" } } })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"/api/apps/{appId}/log-levels",
+            new { rules = new[] { new { category = "A", level = "Debug" }, new { category = "A.*", level = "Error" } } })).StatusCode);
+
+        // The registry snapshot the ingest API serves to the SDK has the new rules.
+        var store = ctx.Factory.Services.GetRequiredService<RegisteredAppStore>();
+        Assert.Equal(1, store.ByAppId(appId)!.LogLevelsVersion);
+
+        var reset = await (await client.DeleteAsync($"/api/apps/{appId}/log-levels"))
+            .Content.ReadFromJsonAsync<LogLevelsResponse>(Json);
+        Assert.True(reset!.IsDefault);
+        Assert.Equal(2, reset.Version);
+
+        Assert.Equal(2, ctx.Factory.Published.Messages.Count(m =>
+            m.Message is AppRegistryChanged { Change: AppRegistryChanges.SettingsChanged }));
+    }
+
+    [SkippableFact]
     public async Task Viewer_can_read_but_not_change_anything()
     {
         Skip.IfNot(mongo.Available, "Docker is not available.");

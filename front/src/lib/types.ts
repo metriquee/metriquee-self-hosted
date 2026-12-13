@@ -555,3 +555,15 @@ export interface LogEntry {
   release?: string | null;
   host?: string | null;
 }
+
+// ---- App settings ----
+export interface LogLevelRule {
+  category: string; // "" = every category no other rule matches
+  level: string; // Trace … Critical, or None (send nothing)
+}
+
+export interface LogLevelsConfig {
+  version: number;
+  isDefault: boolean;
+  rules: LogLevelRule[];
+}

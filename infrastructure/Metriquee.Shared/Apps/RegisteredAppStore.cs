@@ -166,6 +166,31 @@ public sealed class RegisteredAppStore
     }
 
     /// <summary>
+    ///     Replaces the app's log-level rules (null restores the defaults) and raises their version, which the
+    ///     SDK sees on its next read. Null if no app has that appId.
+    /// </summary>
+    public async Task<RegisteredAppDocument?> SetLogLevelsAsync(string appId, List<LogLevelRuleDocument>? rules,
+        CancellationToken ct)
+    {
+        var doc = await _collection.FindOneAndUpdateAsync<RegisteredAppDocument>(
+            a => a.AppId == appId,
+            Builders<RegisteredAppDocument>.Update
+                .Set(a => a.LogLevels, rules)
+                .Inc(a => a.LogLevelsVersion, 1),
+            new FindOneAndUpdateOptions<RegisteredAppDocument> { ReturnDocument = ReturnDocument.After },
+            ct);
+
+        if (doc is not null)
+        {
+            await RefreshAsync(ct);
+            _logger.LogInformation("Log-level rules of app {AppId} set to version {Version}", appId,
+                doc.LogLevelsVersion);
+        }
+
+        return doc;
+    }
+
+    /// <summary>
     ///     Removes an app from the registry, which invalidates all of its keys at once. Telemetry already
     ///     stored is left to age out by retention. Returns true if an app was removed.
     /// </summary>
