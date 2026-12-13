@@ -53,7 +53,7 @@ public sealed class RabbitMqPublisher(RabbitMqConnection rabbit) : IRabbitMqPubl
             MessageId = Guid.NewGuid().ToString("N")
         };
         // Broadcast exchanges (app-registry) may have no listener at all; that is not a failure.
-        var mandatory = RabbitMqTopology.WorkQueueFor(exchange) is not null;
+        var mandatory = RabbitMqTopology.ForExchange(exchange) is not null;
 
         await _slots.WaitAsync(ct);
         IChannel? channel = null;

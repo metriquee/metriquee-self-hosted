@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -16,8 +15,8 @@ namespace Metriquee.WorkerService.Consumers;
 ///     channels via <see cref="NotificationDispatcher" />, then records the per-channel outcome in
 ///     <c>alert_history</c>. Cooldown/dedupe is already applied by the publisher (see <c>AlertSink</c>), so
 ///     this side is a pure fan-out. Provider failures are recorded (not requeued — a bad webhook would loop
-///     forever); only unexpected errors (e.g. Mongo down) are retried with the same poison-drop policy as the
-///     batch consumer.
+///     forever); only unexpected errors (e.g. Mongo down) return the alert to the queue, and after
+///     <see cref="RabbitMqSettings.DeliveryLimit" /> attempts the broker moves it to <c>alerts.dlq</c>.
 /// </summary>
 public sealed class AlertDeliveryConsumer(
     RabbitMqConnection rabbit,
@@ -27,11 +26,8 @@ public sealed class AlertDeliveryConsumer(
     IOptions<RabbitMqSettings> settings,
     ILogger<AlertDeliveryConsumer> logger) : BackgroundService
 {
-    private readonly ConcurrentDictionary<string, int> _attempts = new();
-
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var maxRetries = Math.Max(1, settings.Value.MaxRetries);
         var retryDelay = TimeSpan.FromMilliseconds(Math.Max(0, settings.Value.RetryDelayMs));
 
         IConnection connection;
@@ -49,11 +45,13 @@ public sealed class AlertDeliveryConsumer(
         try
         {
             await RabbitMqTopology.DeclareAsync(channel, RabbitMqSettings.AlertsExchangeName, stoppingToken);
+            await RabbitMqTopology.MigrateLegacyQueueAsync(connection, RabbitMqTopology.Alerts, logger,
+                stoppingToken);
 
             await channel.BasicQosAsync(0, 1, false, stoppingToken);
 
             var consumer = new AsyncEventingBasicConsumer(channel);
-            consumer.ReceivedAsync += (_, ea) => HandleMessageAsync(channel, ea, maxRetries, retryDelay, stoppingToken);
+            consumer.ReceivedAsync += (_, ea) => HandleMessageAsync(channel, ea, retryDelay, stoppingToken);
 
             await channel.BasicConsumeAsync(RabbitMqSettings.AlertsQueueName, false, consumer, stoppingToken);
             logger.LogInformation("Alert delivery consumer started on queue {Queue}", RabbitMqSettings.AlertsQueueName);
@@ -71,7 +69,7 @@ public sealed class AlertDeliveryConsumer(
     }
 
     private async Task HandleMessageAsync(
-        IChannel channel, BasicDeliverEventArgs ea, int maxRetries, TimeSpan retryDelay, CancellationToken stoppingToken)
+        IChannel channel, BasicDeliverEventArgs ea, TimeSpan retryDelay, CancellationToken stoppingToken)
     {
         var body = ea.Body.ToArray();
         var messageKey = string.IsNullOrEmpty(ea.BasicProperties.MessageId)
@@ -85,22 +83,21 @@ public sealed class AlertDeliveryConsumer(
         }
         catch (Exception ex) when (ex is JsonException or DecoderFallbackException)
         {
-            logger.LogError(ex, "Discarding unparseable alert {MessageId}", messageKey);
-            await channel.BasicAckAsync(ea.DeliveryTag, false, stoppingToken);
+            logger.LogError(ex, "Dead-lettering unparseable alert {MessageId}", messageKey);
+            await channel.BasicNackAsync(ea.DeliveryTag, false, false, stoppingToken);
             return;
         }
 
         if (alert is null)
         {
-            logger.LogError("Discarding null-payload alert {MessageId}", messageKey);
-            await channel.BasicAckAsync(ea.DeliveryTag, false, stoppingToken);
+            logger.LogError("Dead-lettering null-payload alert {MessageId}", messageKey);
+            await channel.BasicNackAsync(ea.DeliveryTag, false, false, stoppingToken);
             return;
         }
 
         try
         {
             await DeliverAsync(alert, stoppingToken);
-            _attempts.TryRemove(messageKey, out _);
             await channel.BasicAckAsync(ea.DeliveryTag, false, stoppingToken);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -109,20 +106,11 @@ public sealed class AlertDeliveryConsumer(
         }
         catch (Exception ex)
         {
-            var attempts = _attempts.AddOrUpdate(messageKey, 1, (_, n) => n + 1);
-            if (attempts < maxRetries)
-            {
-                logger.LogWarning(ex, "Error delivering alert {MessageId} (attempt {Attempt}/{Max}); requeueing",
-                    messageKey, attempts, maxRetries);
-                if (retryDelay > TimeSpan.Zero) await Task.Delay(retryDelay, stoppingToken);
-                await channel.BasicNackAsync(ea.DeliveryTag, false, true, stoppingToken);
-            }
-            else
-            {
-                logger.LogError(ex, "Dropping poison alert {MessageId} after {Attempt} attempts", messageKey, attempts);
-                _attempts.TryRemove(messageKey, out _);
-                await channel.BasicAckAsync(ea.DeliveryTag, false, stoppingToken);
-            }
+            logger.LogWarning(ex,
+                "Error delivering alert {MessageId} (earlier deliveries: {Deliveries}/{Limit}); returning it to the queue",
+                messageKey, BatchLogConsumerService.DeliveryCount(ea), RabbitMqSettings.DeliveryLimit);
+            if (retryDelay > TimeSpan.Zero) await Task.Delay(retryDelay, stoppingToken);
+            await channel.BasicNackAsync(ea.DeliveryTag, false, true, stoppingToken);
         }
     }
 

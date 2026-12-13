@@ -23,9 +23,10 @@ Conventions worth knowing before you change code. Authoritative detail:
 - **.NET 10**, minimal APIs. `Microsoft.NET.Sdk.Web` for ingest/query, `.Worker` for the worker.
 - **BSON field names are PascalCase** (no camelCase convention registered). `DateTimeOffset` is stored
   as a native BSON UTC date, registered identically on the write and read sides.
-- **RabbitMQ**: durable fanout exchange `batch-log-received`, durable queue of the same name,
-  persistent messages stamped with a `MessageId`. The worker acks manually so its retry-then-drop
-  poison policy controls redelivery.
+- **RabbitMQ**: durable fanout exchanges (`batch-log-received`, `alerts`) feeding quorum queues
+  (`batch-logs`, `alert-deliveries`) with `x-delivery-limit` 5 and dead-letter queues (`batch-logs.dlq`,
+  `alerts.dlq`). Persistent messages stamped with a `MessageId`, published with confirms. The worker
+  acks manually; a failure is a nack with requeue, and the broker dead-letters after the limit.
 - **Read/write split**: ingest API + worker share contracts via `Metriquee.Shared`; the Query API keeps
   its **own** read models on purpose, coupled only by BSON field names + the `DateTimeOffset`
   representation.

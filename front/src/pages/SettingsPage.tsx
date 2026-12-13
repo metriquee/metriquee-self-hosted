@@ -2,12 +2,13 @@ import { QUERY_API_BASE } from "../lib/auth";
 import { useRetention, useRole, useVersion } from "../lib/hooks";
 import { UsersCard } from "../components/UsersCard";
 import { AccountCard } from "../components/AccountCard";
+import { DeadLettersCard } from "../components/DeadLettersCard";
 import { Card, ProblemBanner, Skeleton } from "../components/ui";
 
 export function SettingsPage() {
   const { data, isLoading, error, refetch } = useRetention();
   const version = useVersion();
-  const { isSuperAdmin } = useRole();
+  const { isSuperAdmin, canEdit } = useRole();
 
   return (
     <div style={{ padding: "18px 22px 40px", maxWidth: 840 }}>
@@ -18,6 +19,7 @@ export function SettingsPage() {
 
       <AccountCard />
       {isSuperAdmin && <UsersCard />}
+      {canEdit && <DeadLettersCard />}
 
       <Card style={{ padding: "6px 18px", marginBottom: 14 }}>
         <div style={{ padding: "14px 0", fontSize: "var(--fs-sm)", fontWeight: "var(--fw-bold)", borderBottom: "1px solid var(--border)" }}>Data retention</div>

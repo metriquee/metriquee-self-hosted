@@ -513,3 +513,10 @@ export interface CreatedKeyResponse {
   key: IngestKey;
   connectionString: string; // endpoint + full key (returned once)
 }
+
+// GET /api/system/dead-letters: messages the worker gave up on, per work queue (admins).
+export interface DeadLetterQueue {
+  queue: string; // e.g. "batch-logs.dlq"
+  source: string; // the work queue it came from, e.g. "batch-logs"
+  messages: number;
+}

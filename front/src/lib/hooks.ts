@@ -23,6 +23,7 @@ import type {
   CreatedKeyResponse,
   CreateChannelRequest,
   CreateRuleRequest,
+  DeadLetterQueue,
   DimensionsResponse,
   EndpointAggregate,
   ExceptionGroup,
@@ -496,6 +497,23 @@ export function useDeleteChannel() {
   return useMutation({
     mutationFn: (id: string) => api.del<void>(`/api/alerts/channels/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["alertChannels"] }),
+  });
+}
+
+// ---- Failed (dead-lettered) messages, admins only ----
+export function useDeadLetters() {
+  return useQuery({
+    queryKey: ["deadLetters"],
+    queryFn: ({ signal }) => api.get<DeadLetterQueue[]>("/api/system/dead-letters", undefined, signal),
+    refetchInterval: 30_000,
+  });
+}
+
+export function useRequeueDeadLetters() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (queue: string) => api.post<{ requeued: number }>(`/api/system/dead-letters/${encodeURIComponent(queue)}/requeue`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["deadLetters"] }),
   });
 }
 

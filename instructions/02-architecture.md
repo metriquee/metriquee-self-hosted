@@ -36,8 +36,9 @@ both sides.
 
 ```mermaid
 flowchart TD
-    Q[("RabbitMQ queue<br/>batch-log-received")] --> CONS["BatchLogConsumerService<br/>(BackgroundService, prefetch 1)"]
-    CONS -->|"deserialize + retry/poison policy"| PROC["BatchLogReceivedConsumer.ProcessAsync"]
+    Q[("RabbitMQ quorum queue<br/>batch-logs")] --> CONS["BatchLogConsumerService<br/>(BackgroundService, prefetch 1)"]
+    Q -.->|"after 5 failed deliveries"| DLQ[("batch-logs.dlq")]
+    CONS -->|"deserialize, ack / nack"| PROC["BatchLogReceivedConsumer.ProcessAsync"]
     PROC --> PH["ProcessHttpEvents"] --> MONGO[("Mongo http_events + http_bodies")]
     PROC --> PX["ProcessExceptionEvents"] --> MONGO
     PROC --> PM["ProcessMetricsEvents"] --> MONGO
@@ -45,8 +46,10 @@ flowchart TD
     PROC --> ES[("Elasticsearch log-events")]
 ```
 
-The consumer holds its own channel, declares the durable exchange/queue/binding, and acks manually so
-the retry-then-drop policy controls redelivery.
+The consumer declares the topology (exchange, quorum queue, dead-letter queue) and acks manually. A
+batch that fails goes back to the queue; the broker counts deliveries and after 5 moves it to
+`batch-logs.dlq`, where admins see the count under **Settings → Failed messages** and can send the
+messages back once the cause is fixed. An unparseable message goes to the DLQ at once.
 
 ## Alerting (evaluation + delivery, in the worker)
 

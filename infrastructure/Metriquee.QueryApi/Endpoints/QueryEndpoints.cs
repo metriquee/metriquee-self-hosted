@@ -26,6 +26,7 @@ public static class QueryEndpoints
         MapMetrics(api);
         MapHealth(api);
         AlertEndpoints.Map(api);
+        DeadLetterEndpoints.Map(api);
         MapAdmin(api);
 
         return app;

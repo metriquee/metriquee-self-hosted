@@ -549,6 +549,25 @@ public class QueryApiTests(MongoFixture mongo)
         Assert.Equal(HttpStatusCode.BadRequest, hook.StatusCode);
     }
 
+    [SkippableFact]
+    public async Task Dead_letters_are_admin_only_and_report_a_missing_broker()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext(allowRegistration: true);
+        var admin = await AuthedAsync(ctx);
+
+        // No RabbitMQ in the test host: the endpoint answers 503 rather than failing.
+        Assert.Equal(HttpStatusCode.ServiceUnavailable,
+            (await admin.GetAsync("/api/system/dead-letters")).StatusCode);
+
+        var viewer = ctx.Factory.CreateClient();
+        (await viewer.PostAsJsonAsync("/api/auth/register", new AuthRequest("viewer@test.local", "test-password")))
+            .EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/api/system/dead-letters")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await viewer.PostAsync("/api/system/dead-letters/batch-logs.dlq/requeue", null)).StatusCode);
+    }
+
     // ---- helpers ----
 
     private TestContext NewContext(bool allowRegistration = false)

@@ -39,7 +39,7 @@ Infrastructure/
 │  └─ Program.cs · appsettings.json · Dockerfile
 │
 ├─ Metriquee.WorkerService/                  # async persistence
-│  ├─ Consumers/BatchLogConsumerService.cs   # BackgroundService: consume + retry/poison policy
+│  ├─ Consumers/BatchLogConsumerService.cs   # BackgroundService: consume, ack / nack (broker dead-letters)
 │  ├─ Consumers/BatchLogReceivedConsumer.cs  # map + persist to Mongo (incl. http_bodies) / ES
 │  ├─ Documents/*Document.cs                  # Mongo write models + LogSearchDocument (ES)
 │  ├─ Configuration/*Settings.cs              # Mongo / ElasticSearch
@@ -158,8 +158,9 @@ exception-group list uses an offset cursor.
 
 ```mermaid
 flowchart TD
-    Q[("RabbitMQ queue<br/>batch-log-received")] --> CONS["BatchLogConsumerService<br/>(BackgroundService, prefetch 1)"]
-    CONS -->|"deserialize + retry/poison policy"| PROC["BatchLogReceivedConsumer.ProcessAsync"]
+    Q[("RabbitMQ quorum queue<br/>batch-logs")] --> CONS["BatchLogConsumerService<br/>(BackgroundService, prefetch 1)"]
+    Q -.->|"after 5 failed deliveries"| DLQ[("batch-logs.dlq")]
+    CONS -->|"deserialize, ack / nack"| PROC["BatchLogReceivedConsumer.ProcessAsync"]
     PROC --> PH["ProcessHttpEvents"]
     PH --> MONGO[("Mongo http_events + http_bodies")]
     PROC --> PX["ProcessExceptionEvents"] --> MONGO
@@ -168,9 +169,10 @@ flowchart TD
     PROC --> ES[("Elasticsearch log-events")]
 ```
 
-The consumer holds its own channel, declares the durable exchange/queue/binding, and acks manually so
-the retry-then-drop policy (see [`apis.md`](apis.md#worker-resilience-poison-message-handling)) controls
-redelivery. `ProcessHealthEvents` normalizes `JsonElement` health `data` to CLR types before insert.
+The consumer declares the topology (exchange, quorum queue, dead-letter queue) and acks manually. A
+batch that fails goes back to the queue; the broker counts deliveries and after 5 moves it to
+`batch-logs.dlq`, where admins see the count under **Settings → Failed messages** and can send the
+messages back once the cause is fixed. An unparseable message goes to the DLQ at once. `ProcessHealthEvents` normalizes `JsonElement` health `data` to CLR types before insert.
 
 ---
 
@@ -179,6 +181,7 @@ redelivery. `ProcessHealthEvents` normalizes `JsonElement` health `data` to CLR 
 - **.NET 10**, minimal APIs, `Microsoft.NET.Sdk.Web` (ingest/query) / `.Worker` (worker).
 - **BSON field names are PascalCase** (no camelCase convention registered); `DateTimeOffset` is stored
   as a native BSON UTC date on both write and read sides.
-- **RabbitMQ**: durable fanout exchange `batch-log-received`, durable queue of the same name,
-  persistent messages stamped with a `MessageId`.
+- **RabbitMQ**: durable fanout exchange `batch-log-received` feeding the quorum queue `batch-logs`
+  (dead-letter queue `batch-logs.dlq`), persistent messages stamped with a `MessageId`, published with
+  confirms.
 - **Config**: env-overridable; committed `appsettings.json` hold no credentials (they come from `.env`).

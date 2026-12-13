@@ -823,6 +823,11 @@ export function resolveFixture(method: string, path: string): unknown {
   if (path === "/api/auth/me") return { email: "operator@example.com", role: "superadmin" };
   if (path === "/api/auth/sessions") return [];
   if (path === "/api/users") return { users: [], invites: [] };
+  if (path === "/api/system/dead-letters")
+    return [
+      { queue: "batch-logs.dlq", source: "batch-logs", messages: 0 },
+      { queue: "alerts.dlq", source: "alert-deliveries", messages: 0 },
+    ];
   if (path === "/api/apps") return apps;
   if (path === "/api/alerts/channels") return channels;
   if (path === "/api/alerts/rules") return rules;

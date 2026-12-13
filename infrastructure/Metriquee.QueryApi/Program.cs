@@ -7,6 +7,7 @@ using Metriquee.QueryApi.Reads;
 using Metriquee.QueryApi.Storage;
 using Metriquee.Shared.Extensions;
 using Metriquee.Shared.Hosting;
+using Metriquee.Shared.Services;
 using MongoDB.Driver;
 
 if (HealthcheckCommand.TryRun(args, "/healthz") is { } healthcheckExitCode) return healthcheckExitCode;
@@ -28,6 +29,7 @@ builder.Services.AddAppRegistry(builder.Configuration);
 builder.Services.AddSingleton<AppRegistry>();
 // App/key changes are announced on RabbitMQ so the ingest API and worker reload their key cache at once.
 builder.Services.AddRabbitMq(builder.Configuration);
+builder.Services.AddSingleton<DeadLetterQueues>();
 builder.Services.AddSingleton<AppRegistryEvents>();
 
 // Options.

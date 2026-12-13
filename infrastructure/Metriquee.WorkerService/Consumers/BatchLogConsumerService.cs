@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -11,19 +10,19 @@ using RabbitMQ.Client.Events;
 
 namespace Metriquee.WorkerService.Consumers;
 
+/// <summary>
+///     Drains the <c>batch-logs</c> quorum queue. A batch that fails is returned to the queue after a short
+///     delay; the broker counts deliveries and moves it to <c>batch-logs.dlq</c> after
+///     <see cref="RabbitMqSettings.DeliveryLimit" /> attempts. A message that cannot be parsed goes there at once.
+/// </summary>
 public sealed class BatchLogConsumerService(
     RabbitMqConnection rabbit,
     IServiceScopeFactory scopeFactory,
     IOptions<RabbitMqSettings> settings,
     ILogger<BatchLogConsumerService> logger) : BackgroundService
 {
-    // Tracks per-message processing attempts so a poison message is dropped after MaxRetries
-    // rather than being requeued forever. In-memory: a worker restart resets counts (acceptable).
-    private readonly ConcurrentDictionary<string, int> _attempts = new();
-
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var maxRetries = Math.Max(1, settings.Value.MaxRetries);
         var retryDelay = TimeSpan.FromMilliseconds(Math.Max(0, settings.Value.RetryDelayMs));
 
         IConnection connection;
@@ -41,11 +40,13 @@ public sealed class BatchLogConsumerService(
         try
         {
             await RabbitMqTopology.DeclareAsync(channel, RabbitMqSettings.ExchangeName, stoppingToken);
+            await RabbitMqTopology.MigrateLegacyQueueAsync(connection, RabbitMqTopology.BatchLogs, logger,
+                stoppingToken);
 
             await channel.BasicQosAsync(0, 1, false, stoppingToken);
 
             var consumer = new AsyncEventingBasicConsumer(channel);
-            consumer.ReceivedAsync += (_, ea) => HandleMessageAsync(channel, ea, maxRetries, retryDelay, stoppingToken);
+            consumer.ReceivedAsync += (_, ea) => HandleMessageAsync(channel, ea, retryDelay, stoppingToken);
 
             await channel.BasicConsumeAsync(
                 RabbitMqSettings.QueueName,
@@ -71,7 +72,6 @@ public sealed class BatchLogConsumerService(
     private async Task HandleMessageAsync(
         IChannel channel,
         BasicDeliverEventArgs ea,
-        int maxRetries,
         TimeSpan retryDelay,
         CancellationToken stoppingToken)
     {
@@ -88,16 +88,16 @@ public sealed class BatchLogConsumerService(
         }
         catch (Exception ex) when (ex is JsonException or DecoderFallbackException)
         {
-            // Malformed payloads can never succeed on retry — drop immediately.
-            logger.LogError(ex, "Discarding unparseable message {MessageId}", messageKey);
-            await channel.BasicAckAsync(ea.DeliveryTag, false, stoppingToken);
+            // Malformed payloads can never succeed on retry: straight to the dead-letter queue.
+            logger.LogError(ex, "Dead-lettering unparseable message {MessageId}", messageKey);
+            await channel.BasicNackAsync(ea.DeliveryTag, false, false, stoppingToken);
             return;
         }
 
         if (batch is null)
         {
-            logger.LogError("Discarding null-payload message {MessageId}", messageKey);
-            await channel.BasicAckAsync(ea.DeliveryTag, false, stoppingToken);
+            logger.LogError("Dead-lettering null-payload message {MessageId}", messageKey);
+            await channel.BasicNackAsync(ea.DeliveryTag, false, false, stoppingToken);
             return;
         }
 
@@ -107,34 +107,27 @@ public sealed class BatchLogConsumerService(
             var processor = scope.ServiceProvider.GetRequiredService<BatchLogReceivedConsumer>();
             await processor.ProcessAsync(batch, messageKey, stoppingToken);
 
-            _attempts.TryRemove(messageKey, out _);
             await channel.BasicAckAsync(ea.DeliveryTag, false, stoppingToken);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
-            // Shutting down mid-process: leave the message unacked for redelivery, don't count it.
+            // Shutting down mid-process: leave the message unacked for redelivery.
         }
         catch (Exception ex)
         {
-            var attempts = _attempts.AddOrUpdate(messageKey, 1, (_, n) => n + 1);
+            // The broker counts the attempts and dead-letters the message after the delivery limit.
+            logger.LogWarning(ex,
+                "Error processing message {MessageId} (earlier deliveries: {Deliveries}/{Limit}); returning it to the queue",
+                messageKey, DeliveryCount(ea), RabbitMqSettings.DeliveryLimit);
 
-            if (attempts < maxRetries)
-            {
-                logger.LogWarning(ex,
-                    "Error processing message {MessageId} (attempt {Attempt}/{Max}); requeueing",
-                    messageKey, attempts, maxRetries);
-
-                if (retryDelay > TimeSpan.Zero) await Task.Delay(retryDelay, stoppingToken);
-                await channel.BasicNackAsync(ea.DeliveryTag, false, true, stoppingToken);
-            }
-            else
-            {
-                logger.LogError(ex,
-                    "Dropping poison message {MessageId} after {Attempt} attempts", messageKey, attempts);
-
-                _attempts.TryRemove(messageKey, out _);
-                await channel.BasicAckAsync(ea.DeliveryTag, false, stoppingToken);
-            }
+            if (retryDelay > TimeSpan.Zero) await Task.Delay(retryDelay, stoppingToken);
+            await channel.BasicNackAsync(ea.DeliveryTag, false, true, stoppingToken);
         }
     }
+
+    /// <summary>How often the broker delivered this message before (quorum queues set <c>x-delivery-count</c>).</summary>
+    internal static long DeliveryCount(BasicDeliverEventArgs ea) =>
+        ea.BasicProperties.Headers?.TryGetValue("x-delivery-count", out var value) == true && value is not null
+            ? Convert.ToInt64(value)
+            : 0;
 }
