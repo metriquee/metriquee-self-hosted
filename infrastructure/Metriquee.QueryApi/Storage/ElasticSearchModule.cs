@@ -13,6 +13,8 @@ namespace Metriquee.QueryApi.Storage;
 /// </summary>
 public static class ElasticSearchModule
 {
+    public const string HttpClientName = "elasticsearch";
+
     public static IServiceCollection AddElasticSearch(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<ElasticSearchSettings>(configuration.GetSection(ElasticSearchSettings.SectionName));
@@ -25,6 +27,16 @@ public static class ElasticSearchModule
             var authentication = new BasicAuthentication(settings.Username, settings.Password);
             var clientSettings = new ElasticsearchClientSettings(new Uri(settings.Url)).Authentication(authentication);
             return new ElasticsearchClient(clientSettings);
+        });
+
+        // Plain HTTP for the stats and cluster endpoints the typed reads do not cover.
+        services.AddHttpClient(HttpClientName, (sp, http) =>
+        {
+            var settings = sp.GetRequiredService<IOptions<ElasticSearchSettings>>().Value;
+            http.BaseAddress = new Uri(settings.Url.TrimEnd('/') + "/");
+            http.Timeout = TimeSpan.FromSeconds(10);
+            http.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Basic",
+                Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"{settings.Username}:{settings.Password}")));
         });
 
         return services;

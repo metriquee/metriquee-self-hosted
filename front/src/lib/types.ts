@@ -474,12 +474,6 @@ export interface AlertHistoryEntry {
 }
 
 // ---- Admin ----
-export interface RetentionResponse {
-  managed: boolean;
-  note: string;
-  maxQueryRangeDays: number;
-}
-
 // Which build the Query API container is running. `version` is "0.0.0-dev" for
 // anything not built from a release tag.
 export interface VersionResponse {
@@ -596,4 +590,24 @@ export interface JobView {
 export interface AppRetention {
   retention: Retention;
   job: JobView | null;
+}
+
+// GET /api/storage (Settings → Storage). Sizes are estimates.
+export interface AppStorage {
+  appId: string;
+  name: string;
+  env: string;
+  retention: Retention;
+  mongoDocs: number;
+  mongoBytes: number;
+  searchDocs: number;
+  searchBytes: number;
+  job: JobView | null;
+}
+
+export interface StorageResponse {
+  defaults: Retention;
+  apps: AppStorage[];
+  totals: { mongoDocs: number; mongoBytes: number; searchDocs: number; searchBytes: number };
+  searchAvailable: boolean;
 }

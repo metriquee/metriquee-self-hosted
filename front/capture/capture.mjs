@@ -51,6 +51,8 @@ const SHOTS = [
     settle: 900,
   },
   { name: "trace", path: `/apps/${APP}/traces/${TRACE}`, settle: 700 },
+  { name: "logs", path: `/apps/${APP}/logs` },
+  { name: "app-settings", path: `/apps/${APP}/settings` },
   { name: "alert-history", path: `/apps/${APP}/alerts/history` },
   { name: "apps", path: "/apps" },
   { name: "alerts", path: "/alerts" },

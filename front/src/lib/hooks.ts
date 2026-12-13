@@ -45,7 +45,7 @@ import type {
   Paged,
   RegisterAppRequest,
   RegisterAppResponse,
-  RetentionResponse,
+  StorageResponse,
   SearchHit,
   TestChannelResult,
   TraceResponse,
@@ -644,10 +644,12 @@ export function useAlertHistory(
   });
 }
 
-export function useRetention() {
+// Every app's retention and estimated storage; polls while a retention job runs.
+export function useStorage() {
   return useQuery({
-    queryKey: ["retention"],
-    queryFn: ({ signal }) => api.get<RetentionResponse>("/api/admin/retention", undefined, signal),
+    queryKey: ["storage"],
+    queryFn: ({ signal }) => api.get<StorageResponse>("/api/storage", undefined, signal),
+    refetchInterval: (q) => (q.state.data?.apps.some((a) => a.job) ? 3000 : false),
   });
 }
 
@@ -735,7 +737,10 @@ export function useSaveRetentionDefaults() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (r: Retention) => api.put<Retention>("/api/settings/retention-defaults", r),
-    onSuccess: (data) => qc.setQueryData(["retentionDefaults"], data),
+    onSuccess: (data) => {
+      qc.setQueryData(["retentionDefaults"], data);
+      qc.invalidateQueries({ queryKey: ["storage"] });
+    },
   });
 }
 

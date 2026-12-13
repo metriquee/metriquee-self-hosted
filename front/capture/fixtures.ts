@@ -12,6 +12,7 @@ import type {
   AlertChannel,
   AlertHistoryEntry,
   AlertRule,
+  AppRetention,
   AppSummary,
   DimensionsResponse,
   EndpointAggregate,
@@ -20,12 +21,15 @@ import type {
   HealthResponse,
   HttpDetail,
   HttpListItem,
+  LogEntry,
+  LogLevelsConfig,
   MetricsResponse,
   OverviewResponse,
   Paged,
-  RetentionResponse,
+  Retention,
   SearchHit,
   SeriesPoint,
+  StorageResponse,
   TraceResponse,
 } from "../src/lib/types";
 
@@ -806,11 +810,67 @@ export const alertHistory: AlertHistoryEntry[] = [
   },
 ];
 
-export const retention: RetentionResponse = {
-  managed: true,
-  note: "Retention is enforced by the worker service: HTTP events 30d, exceptions 90d, metrics 14d, health 14d.",
-  maxQueryRangeDays: 30,
+export const retentionDefaults: Retention = { http: 7, exceptions: 30, metrics: 7, health: 7, logs: 7 };
+
+export const appRetention: AppRetention = {
+  retention: { http: 14, exceptions: 90, metrics: 7, health: 7, logs: 14 },
+  job: null,
 };
+
+const MB = 1024 * 1024;
+export const storage: StorageResponse = {
+  defaults: retentionDefaults,
+  apps: [
+    { appId: "checkout-web", name: "checkout-web", env: "prod", retention: retentionDefaults, mongoDocs: 412_380, mongoBytes: 610 * MB, searchDocs: 398_120, searchBytes: 288 * MB, job: null },
+    { appId: "legacy-billing", name: "legacy-billing", env: "prod", retention: { http: 30, exceptions: null, metrics: 7, health: 7, logs: 30 }, mongoDocs: 96_400, mongoBytes: 141 * MB, searchDocs: 95_210, searchBytes: 70 * MB, job: null },
+    { appId: "notifications-worker", name: "notifications-worker", env: "prod", retention: retentionDefaults, mongoDocs: 58_910, mongoBytes: 44 * MB, searchDocs: 58_880, searchBytes: 31 * MB, job: null },
+    { appId: PRIMARY_APP, name: "payments-api", env: "prod", retention: appRetention.retention, mongoDocs: 1_284_552, mongoBytes: 2_150 * MB, searchDocs: 1_251_007, searchBytes: 940 * MB, job: null },
+  ],
+  totals: { mongoDocs: 1_852_242, mongoBytes: 3_410 * MB, searchDocs: 1_803_217, searchBytes: 1_329 * MB },
+  searchAvailable: true,
+};
+
+export const logLevels: LogLevelsConfig = {
+  version: 3,
+  isDefault: false,
+  rules: [
+    { category: "", level: "Information" },
+    { category: "Microsoft", level: "Warning" },
+    { category: "Payments.Gateway", level: "Debug" },
+    { category: "System", level: "Warning" },
+  ],
+};
+
+const LOG_LINES: { level: string; category: string; message: string; exceptionType?: string }[] = [
+  { level: "Information", category: "Payments.Api.PaymentsController", message: "Payment pay_8f3k2 authorised for 49.90 EUR" },
+  { level: "Debug", category: "Payments.Gateway.StripeClient", message: "POST /v1/payment_intents answered 200 in 182 ms" },
+  { level: "Warning", category: "Payments.Api.RefundService", message: "Refund ref_19ac retried: gateway answered 429" },
+  { level: "Information", category: "Payments.Api.PaymentsController", message: "Payment pay_2m9x1 captured" },
+  { level: "Error", category: "Payments.Api.WebhookHandler", message: "Webhook evt_77b signature check failed", exceptionType: "System.Security.SecurityException" },
+  { level: "Warning", category: "Microsoft.EntityFrameworkCore.Database.Command", message: "Query took 1240 ms: SELECT … FROM payments WHERE …" },
+];
+
+export const logs: LogEntry[] = Array.from({ length: 36 }, (_, i) => {
+  const line = LOG_LINES[i % LOG_LINES.length];
+  return {
+    id: `log-${i}`,
+    timestamp: iso(4_000 + i * 23_000),
+    level: line.level,
+    category: line.category,
+    message: line.message,
+    messageTemplate: null,
+    eventId: null,
+    eventName: null,
+    properties: { PaymentId: `pay_${(1000 + i * 37).toString(36)}`, Tenant: i % 3 === 0 ? "acme" : "globex" },
+    exceptionType: line.exceptionType ?? null,
+    exception: line.exceptionType ? `${line.exceptionType}: Signature mismatch\n   at Payments.Api.WebhookHandler.Verify(String payload)` : null,
+    traceId: `4bf92f3577b34da6a3ce929d0e0e${(4736 + i).toString(16)}`,
+    spanId: null,
+    environment: "prod",
+    release: "2026.12.2",
+    host: "payments-api-7c9d",
+  };
+});
 
 // ---------------------------------------------------------------- router
 
@@ -835,7 +895,8 @@ export function resolveFixture(method: string, path: string): unknown {
   if (path === "/api/apps") return apps;
   if (path === "/api/alerts/channels") return channels;
   if (path === "/api/alerts/rules") return rules;
-  if (path === "/api/admin/retention") return retention;
+  if (path === "/api/storage") return storage;
+  if (path === "/api/settings/retention-defaults") return retentionDefaults;
 
   const app = /^\/api\/apps\/([^/]+)(\/.*)?$/.exec(path);
   if (app) {
@@ -850,6 +911,10 @@ export function resolveFixture(method: string, path: string): unknown {
     if (rest === "/exceptions") return paged(exceptionGroups);
     if (rest === "/search") return paged(searchHits);
     if (rest === "/alerts/history") return paged(alertHistory);
+    if (rest === "/logs") return paged(logs);
+    if (rest === "/logs/categories") return [...new Set(LOG_LINES.map((l) => l.category))].sort();
+    if (rest === "/log-levels") return logLevels;
+    if (rest === "/retention") return appRetention;
     if (rest.startsWith("/http/")) return httpDetail;
     if (rest.startsWith("/traces/")) return trace;
 

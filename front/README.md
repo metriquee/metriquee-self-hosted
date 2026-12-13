@@ -37,7 +37,9 @@ never applies and no API host is baked into the bundle.
 | Exceptions + detail | `GET /apps/{id}/exceptions` · `/exceptions/{groupId}` |
 | Runtime metrics | `GET /apps/{id}/metrics` |
 | Health | `GET /apps/{id}/health` |
-| Settings | `GET /api/admin/retention` |
+| Logs | `GET /apps/{id}/logs` · `/logs/categories` |
+| App settings | `GET/PUT /apps/{id}/retention` · `GET/PUT/DELETE /apps/{id}/log-levels` · `GET /api/jobs/{jobId}` |
+| Settings | `GET /api/storage`, `GET/PUT /api/settings/retention-defaults` |
 
 The top bar's **environment** and **release** pickers (sourced from `GET /apps/{id}/dimensions`) are
 global filters: once set they scope Overview, HTTP, Endpoints, Exceptions, Metrics and Health to that

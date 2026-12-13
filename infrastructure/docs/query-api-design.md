@@ -313,7 +313,7 @@ Errors: `400` (bad series/step), `401`, `404`, `503`.
 ### Admin (documented; minimal/stubbed)
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| GET | `/api/admin/retention` | operator | Returns configured per-type TTL (read-only in this pass). |
+| GET | `/api/storage` | operator | `{ defaults, apps:[{ appId, name, env, retention, mongoDocs, mongoBytes, searchDocs, searchBytes, job }], totals, searchAvailable }`: Mongo counts are exact per app, sizes are count × the collection's average document size; search counts come from a terms aggregation on `appId`. Elasticsearch down → `searchAvailable: false`. |
 | GET | `/api/admin/apps` | operator | Lists registered apps + `appId` (no raw keys). App *creation* is `POST /api/apps`; key revocation/rotation stays in the control plane (out of scope). |
 
 ---

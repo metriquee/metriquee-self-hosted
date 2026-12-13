@@ -64,6 +64,7 @@ builder.Services.AddScoped<MetricsReads>();
 builder.Services.AddScoped<HealthReads>();
 builder.Services.AddScoped<SearchReads>();
 builder.Services.AddScoped<LogReads>();
+builder.Services.AddScoped<StorageReads>();
 
 // Alerting: channel/rule stores, notification providers + dispatcher (powers the "send test" action).
 builder.Services.AddAlerting(builder.Configuration);

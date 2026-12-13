@@ -50,6 +50,27 @@ public sealed record JobView(
         new(j.Id, j.Type, j.AppId, j.Status, j.StepsDone, j.StepsTotal, j.CurrentStep, j.Error, j.CreatedAt, j.FinishedAt);
 }
 
+// GET /api/storage: instance defaults, every app's retention and estimated storage (Settings → Storage).
+public sealed record StorageResponse(
+    RetentionView Defaults,
+    IReadOnlyList<AppStorage> Apps,
+    StorageTotals Totals,
+    bool SearchAvailable);
+
+public sealed record AppStorage(
+    string AppId,
+    string Name,
+    string Env,
+    RetentionView Retention,
+    long MongoDocs,
+    long MongoBytes,
+    long SearchDocs,
+    long SearchBytes,
+    JobView? Job);
+
+// Mongo bytes are storage + indexes on disk; search bytes are primary store size.
+public sealed record StorageTotals(long MongoDocs, long MongoBytes, long SearchDocs, long SearchBytes);
+
 // GET/PUT /api/apps/{appId}/retention: the app's retention and the job applying the latest change, if any.
 public sealed record AppRetentionResponse(RetentionView Retention, JobView? Job);
 

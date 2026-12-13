@@ -497,13 +497,9 @@ public static class QueryEndpoints
             revision = build.Revision
         }));
 
-        // Retention is documented but managed outside this pass (on-demand aggregation, no rollups yet).
-        api.MapGet("/admin/retention", (IOptions<QueryLimitsSettings> limits) => Results.Ok(new
-        {
-            managed = false,
-            note = "Per-type TTL/rollup retention is not configured in this build; see docs/query-api-design.md §5.",
-            maxQueryRangeDays = limits.Value.MaxRangeDays
-        }));
+        // Settings → Storage: the default retention, each app's retention and how much it stores.
+        api.MapGet("/storage", async (StorageReads storage, CancellationToken ct) =>
+            Results.Ok(await storage.ReadAsync(ct)));
 
         // Registered apps without exposing raw keys. Key management lives in the control plane.
         api.MapGet("/admin/apps", (AppRegistry registry) => Results.Ok(

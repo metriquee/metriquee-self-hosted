@@ -401,6 +401,29 @@ public class QueryApiTests(MongoFixture mongo)
     }
 
     [SkippableFact]
+    public async Task Storage_lists_each_app_with_its_retention_and_document_counts()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var now = DateTimeOffset.UtcNow;
+        await ctx.Http().InsertManyAsync([Http("/a", "GET", 200, 5, now, "t1"), Http("/b", "GET", 200, 5, now, "t2")]);
+        await ctx.Logs().InsertOneAsync(new LogEventReadModel
+        {
+            Id = ObjectId.GenerateNewId(), AppId = AppId, Timestamp = now, Level = "Information", Category = "A", Message = "m"
+        });
+
+        var client = await AuthedAsync(ctx);
+        var storage = await client.GetFromJsonAsync<StorageResponse>("/api/storage", Json);
+
+        var row = Assert.Single(storage!.Apps, a => a.AppId == AppId);
+        Assert.Equal(3, row.MongoDocs);
+        Assert.True(row.MongoBytes > 0);
+        Assert.Equal(new RetentionView(7, 30, 7, 7, 7), storage.Defaults);
+        Assert.False(storage.SearchAvailable); // no Elasticsearch in this test: the Mongo side still shows
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/admin/retention")).StatusCode);
+    }
+
+    [SkippableFact]
     public async Task Viewer_can_read_but_not_change_anything()
     {
         Skip.IfNot(mongo.Available, "Docker is not available.");

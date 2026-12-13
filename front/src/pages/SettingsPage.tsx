@@ -1,12 +1,12 @@
 import { QUERY_API_BASE } from "../lib/auth";
-import { useRetention, useRole, useVersion } from "../lib/hooks";
+import { useRole, useVersion } from "../lib/hooks";
 import { UsersCard } from "../components/UsersCard";
 import { AccountCard } from "../components/AccountCard";
 import { DeadLettersCard } from "../components/DeadLettersCard";
+import { StorageCard } from "../components/StorageCard";
 import { Card, ProblemBanner, Skeleton } from "../components/ui";
 
 export function SettingsPage() {
-  const { data, isLoading, error, refetch } = useRetention();
   const version = useVersion();
   const { isSuperAdmin, canEdit } = useRole();
 
@@ -21,26 +21,13 @@ export function SettingsPage() {
       {isSuperAdmin && <UsersCard />}
       {canEdit && <DeadLettersCard />}
 
-      <Card style={{ padding: "6px 18px", marginBottom: 14 }}>
-        <div style={{ padding: "14px 0", fontSize: "var(--fs-sm)", fontWeight: "var(--fw-bold)", borderBottom: "1px solid var(--border)" }}>Data retention</div>
-        {isLoading ? (
-          <div style={{ padding: "14px 0" }}><Skeleton height={48} /></div>
-        ) : error ? (
-          <div style={{ padding: "14px 0" }}><ProblemBanner error={error} onRetry={() => refetch()} /></div>
-        ) : (
-          <>
-            <Row label="Managed retention" value={data!.managed ? "Enabled" : "Not configured"} valueColor={data!.managed ? "var(--ok)" : "var(--text-2)"} />
-            <Row label="Max query range" value={`${data!.maxQueryRangeDays} days`} />
-            <div style={{ padding: "13px 0", fontSize: "var(--fs-caption)", color: "var(--text-3)", lineHeight: 1.5 }}>{data!.note}</div>
-          </>
-        )}
-      </Card>
+      <StorageCard />
 
       <Card style={{ padding: "6px 18px", marginBottom: 14 }}>
         <div style={{ padding: "14px 0", fontSize: "var(--fs-sm)", fontWeight: "var(--fw-bold)", borderBottom: "1px solid var(--border)" }}>Connection</div>
         <Row label="Query API" value={QUERY_API_BASE} mono />
         <div style={{ padding: "13px 0", fontSize: "var(--fs-caption)", color: "var(--text-3)", lineHeight: 1.5 }}>
-          Capture/privacy toggles and masked-field patterns are configured in each app's SDK settings, not here.
+          Capture toggles and masked-field patterns are configured in each app's SDK settings; retention, log levels and search settings per app are on its App settings page.
         </div>
       </Card>
 
