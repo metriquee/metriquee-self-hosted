@@ -4,6 +4,11 @@ using Microsoft.AspNetCore.HttpOverrides;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// One ingest request may carry at most 10 MB (the SDK splits batches well below this; nginx in front
+// enforces the same limit). Larger bodies are rejected with 413 before they are read.
+const long maxRequestBodyBytes = 10 * 1024 * 1024;
+builder.WebHost.ConfigureKestrel(kestrel => kestrel.Limits.MaxRequestBodySize = maxRequestBodyBytes);
+
 builder.Services.AddOpenApi();
 builder.Services.AddRabbitMq(builder.Configuration);
 // Accept ingest keys registered at runtime (shared persisted registry, cached in-memory).
