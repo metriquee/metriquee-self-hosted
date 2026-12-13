@@ -6,6 +6,8 @@ using Metriquee.QueryApi.Models;
 using Metriquee.QueryApi.Reads;
 using Metriquee.Shared.Apps;
 using Metriquee.Shared.Contracts;
+using Metriquee.Shared.Jobs;
+using Metriquee.Shared.Retention;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using static Metriquee.QueryApi.Endpoints.EndpointHelpers;
@@ -43,14 +45,17 @@ public static class QueryEndpoints
         // string) is in this response only; the registry keeps just its hash. The app-registry event makes
         // the ingest API accept the key at once.
         api.MapPost("/apps", async Task<IResult> (
-            RegisterAppRequest? request, RegisteredAppStore store, AppRegistryEvents events,
-            IngestBaseUrlResolver ingest, CancellationToken ct) =>
+            RegisterAppRequest? request, RegisteredAppStore store, PlatformSettingsStore settings,
+            AppRegistryEvents events, IngestBaseUrlResolver ingest, CancellationToken ct) =>
         {
             if (request is null || string.IsNullOrWhiteSpace(request.Name))
                 return ApiResults.BadRequest("Field 'name' is required.");
 
+            var retention = request.Retention?.ToPolicy() ?? await settings.RetentionDefaultsAsync(ct);
+            if (!retention.IsValid) return ApiResults.BadRequest(RetentionError);
+
             var env = string.IsNullOrWhiteSpace(request.Env) ? "prod" : request.Env.Trim();
-            var (doc, rawKey) = await store.RegisterAsync(request.Name.Trim(), env, ct);
+            var (doc, rawKey) = await store.RegisterAsync(request.Name.Trim(), env, retention, ct);
             await events.PublishAsync(doc.AppId, AppRegistryChanges.AppCreated, ct);
 
             return Results.Created($"/api/apps/{doc.AppId}", new RegisterAppResponse(
@@ -115,6 +120,60 @@ public static class QueryEndpoints
             return deleted ? Results.NoContent() : ApiResults.NotFound($"No registered app '{appId}'.");
         }).RequireRole(OperatorRoles.Admin);
 
+        // How long each kind of the app's telemetry is kept. A change applies to data already stored too:
+        // a worker job recomputes its expiry (shown with its progress), and the event makes the worker store
+        // new data under the new retention at once.
+        api.MapGet("/apps/{appId}/retention", async Task<IResult> (
+            string appId, RegisteredAppStore store, JobStore jobs, CancellationToken ct) =>
+        {
+            var app = store.ByAppId(appId);
+            if (app is null) return ApiResults.NotFound($"No registered app '{appId}'.");
+
+            var job = (await jobs.RecentForAppAsync(appId, ct)).FirstOrDefault(j => j.Type == JobTypes.RetentionApply);
+            return Results.Ok(new AppRetentionResponse(RetentionView.From(app.Retention),
+                job is null ? null : JobView.From(job)));
+        });
+
+        api.MapPut("/apps/{appId}/retention", async Task<IResult> (
+            string appId, RetentionView? request, RegisteredAppStore store, JobStore jobs, AppRegistryEvents events,
+            CancellationToken ct) =>
+        {
+            if (request is null) return ApiResults.BadRequest("A retention is required.");
+            var retention = request.ToPolicy();
+            if (!retention.IsValid) return ApiResults.BadRequest(RetentionError);
+
+            var changed = await store.SetRetentionAsync(appId, retention, ct);
+            if (changed is not { } c) return ApiResults.NotFound($"No registered app '{appId}'.");
+            if (c.Before.Retention.ChangedFrom(retention).Count == 0)
+                return Results.Ok(new AppRetentionResponse(RetentionView.From(retention), null));
+
+            await events.PublishAsync(appId, AppRegistryChanges.SettingsChanged, ct);
+            var job = await jobs.EnqueueAsync(JobTypes.RetentionApply, appId, ct);
+            return Results.Ok(new AppRetentionResponse(RetentionView.From(retention), JobView.From(job)));
+        }).RequireRole(OperatorRoles.Admin);
+
+        // The retention a new app starts from (the registration form is filled with it).
+        api.MapGet("/settings/retention-defaults", async (PlatformSettingsStore settings, CancellationToken ct) =>
+            Results.Ok(RetentionView.From(await settings.RetentionDefaultsAsync(ct))));
+
+        api.MapPut("/settings/retention-defaults", async Task<IResult> (
+            RetentionView? request, PlatformSettingsStore settings, CancellationToken ct) =>
+        {
+            if (request is null) return ApiResults.BadRequest("A retention is required.");
+            var retention = request.ToPolicy();
+            if (!retention.IsValid) return ApiResults.BadRequest(RetentionError);
+
+            await settings.SetRetentionDefaultsAsync(retention, ct);
+            return Results.Ok(RetentionView.From(retention));
+        }).RequireRole(OperatorRoles.Admin);
+
+        // A background job's progress (retention change, app deletion).
+        api.MapGet("/jobs/{jobId}", async Task<IResult> (string jobId, JobStore jobs, CancellationToken ct) =>
+        {
+            var job = await jobs.GetAsync(jobId, ct);
+            return job is null ? ApiResults.NotFound($"No job '{jobId}'.") : Results.Ok(JobView.From(job));
+        });
+
         // Which ILogger entries the app's SDK sends (category prefix → minimum level). The SDK reads them
         // from the ingest API every 60 s; the app-registry event makes the ingest API serve the change at once.
         api.MapGet("/apps/{appId}/log-levels", (string appId, RegisteredAppStore store) =>
@@ -175,6 +234,9 @@ public static class QueryEndpoints
             return Results.Ok(await reads.DimensionsAsync(resolved.AppId, ct));
         });
     }
+
+    private static readonly string RetentionError =
+        $"Each retention must be a number of days from {RetentionPolicy.MinDays} to {RetentionPolicy.MaxDays}, or null for no limit.";
 
     private static void MapHttp(RouteGroupBuilder api)
     {

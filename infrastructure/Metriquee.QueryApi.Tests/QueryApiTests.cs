@@ -9,6 +9,7 @@ using Metriquee.QueryApi.Storage;
 using Metriquee.Shared.Apps;
 using Metriquee.Shared.Configuration;
 using Metriquee.Shared.Contracts;
+using Metriquee.Shared.Jobs;
 using Microsoft.Extensions.DependencyInjection;
 using MongoDB.Bson;
 using MongoDB.Driver;
@@ -351,6 +352,52 @@ public class QueryApiTests(MongoFixture mongo)
 
         Assert.Equal(2, ctx.Factory.Published.Messages.Count(m =>
             m.Message is AppRegistryChanged { Change: AppRegistryChanges.SettingsChanged }));
+    }
+
+    [SkippableFact]
+    public async Task Retention_starts_from_the_defaults_and_a_change_queues_a_job()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var client = await AuthedAsync(ctx);
+
+        var defaults = await client.GetFromJsonAsync<RetentionView>("/api/settings/retention-defaults", Json);
+        Assert.Equal(new RetentionView(7, 30, 7, 7, 7), defaults);
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync("/api/settings/retention-defaults",
+            new RetentionView(14, 60, 7, 3, null))).StatusCode);
+
+        // A new app without a retention of its own gets the (changed) defaults; one with its own keeps it.
+        var plain = (await (await client.PostAsJsonAsync("/api/apps", new { name = "orders" }))
+            .Content.ReadFromJsonAsync<RegisterAppResponse>(Json))!.AppId;
+        var own = (await (await client.PostAsJsonAsync("/api/apps",
+                new { name = "billing", retention = new RetentionView(1, 2, 3, 4, 5) }))
+            .Content.ReadFromJsonAsync<RegisterAppResponse>(Json))!.AppId;
+        Assert.Equal(new RetentionView(14, 60, 7, 3, null),
+            (await client.GetFromJsonAsync<AppRetentionResponse>($"/api/apps/{plain}/retention", Json))!.Retention);
+        Assert.Equal(new RetentionView(1, 2, 3, 4, 5),
+            (await client.GetFromJsonAsync<AppRetentionResponse>($"/api/apps/{own}/retention", Json))!.Retention);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"/api/apps/{own}/retention",
+            new RetentionView(0, 2, 3, 4, 5))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/apps",
+            new { name = "x", retention = new RetentionView(1, 2, 3, 4, 99999) })).StatusCode);
+
+        // A change queues a job for the stored data and tells the worker; the same retention again does not.
+        var changed = await (await client.PutAsJsonAsync($"/api/apps/{own}/retention", new RetentionView(1, null, 3, 4, 5)))
+            .Content.ReadFromJsonAsync<AppRetentionResponse>(Json);
+        Assert.Equal(new RetentionView(1, null, 3, 4, 5), changed!.Retention);
+        Assert.Equal(JobTypes.RetentionApply, changed.Job!.Type);
+        Assert.Equal(JobStatuses.Queued, changed.Job.Status);
+        Assert.Equal(JobStatuses.Queued,
+            (await client.GetFromJsonAsync<JobView>($"/api/jobs/{changed.Job.Id}", Json))!.Status);
+        var store = ctx.Factory.Services.GetRequiredService<RegisteredAppStore>();
+        Assert.Null(store.ByAppId(own)!.Retention.ExceptionDays);
+
+        var same = await (await client.PutAsJsonAsync($"/api/apps/{own}/retention", new RetentionView(1, null, 3, 4, 5)))
+            .Content.ReadFromJsonAsync<AppRetentionResponse>(Json);
+        Assert.Null(same!.Job);
+        Assert.Single(ctx.Factory.Published.Messages, m =>
+            m.Message is AppRegistryChanged { Change: AppRegistryChanges.SettingsChanged } e && e.AppId == own);
     }
 
     [SkippableFact]

@@ -1,4 +1,6 @@
 using Metriquee.Shared.Apps;
+using Metriquee.Shared.Jobs;
+using Metriquee.Shared.Retention;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -30,6 +32,9 @@ public static class AppRegistryExtensions
             };
         });
         services.AddSingleton<RegisteredAppStore>();
+        // Instance settings and the background job queue live in the registry's database.
+        services.AddSingleton(sp => new PlatformSettingsStore(sp.GetRequiredService<RegisteredAppStore>().Database));
+        services.AddSingleton(sp => new JobStore(sp.GetRequiredService<RegisteredAppStore>().Database));
         services.AddHostedService<RegisteredAppRefreshService>();
         return services;
     }

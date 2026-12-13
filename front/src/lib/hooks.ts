@@ -35,6 +35,8 @@ import type {
   LogEntry,
   LogLevelRule,
   LogLevelsConfig,
+  AppRetention,
+  Retention,
   IssueView,
   Me,
   MetricsResponse,
@@ -718,6 +720,45 @@ export function useSaveLogLevels(appId: string) {
         ? api.del<LogLevelsConfig>(`/api/apps/${appId}/log-levels`)
         : api.put<LogLevelsConfig>(`/api/apps/${appId}/log-levels`, { rules }),
     onSuccess: (data) => qc.setQueryData(["logLevels", appId], data),
+  });
+}
+
+// The retention a new app starts from.
+export function useRetentionDefaults() {
+  return useQuery({
+    queryKey: ["retentionDefaults"],
+    queryFn: ({ signal }) => api.get<Retention>("/api/settings/retention-defaults", undefined, signal),
+  });
+}
+
+export function useSaveRetentionDefaults() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (r: Retention) => api.put<Retention>("/api/settings/retention-defaults", r),
+    onSuccess: (data) => qc.setQueryData(["retentionDefaults"], data),
+  });
+}
+
+const jobActive = (job: { status: string } | null | undefined) => job?.status === "queued" || job?.status === "running";
+
+// The app's retention and the job applying its latest change; polls while that job runs.
+export function useAppRetention(appId: string) {
+  return useQuery({
+    queryKey: ["appRetention", appId],
+    queryFn: ({ signal }) => api.get<AppRetention>(`/api/apps/${appId}/retention`, undefined, signal),
+    enabled: !!appId,
+    refetchInterval: (q) => (jobActive(q.state.data?.job) ? 2000 : false),
+  });
+}
+
+export function useSaveAppRetention(appId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (r: Retention) => api.put<AppRetention>(`/api/apps/${appId}/retention`, r),
+    onSuccess: (data) => {
+      qc.setQueryData(["appRetention", appId], data);
+      qc.invalidateQueries({ queryKey: ["storage"] });
+    },
   });
 }
 

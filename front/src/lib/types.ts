@@ -497,6 +497,7 @@ export interface Paged<T> {
 export interface RegisterAppRequest {
   name: string;
   env?: string;
+  retention?: Retention;
 }
 
 // ---- Rename (PUT /api/apps/{appId}) ----
@@ -566,4 +567,33 @@ export interface LogLevelsConfig {
   version: number;
   isDefault: boolean;
   rules: LogLevelRule[];
+}
+
+// Days each kind of an app's telemetry is kept; null = without limit.
+export interface Retention {
+  http: number | null;
+  exceptions: number | null;
+  metrics: number | null;
+  health: number | null;
+  logs: number | null;
+}
+
+export type JobStatus = "queued" | "running" | "done" | "failed";
+
+export interface JobView {
+  id: string;
+  type: "retention-apply" | "app-delete" | string;
+  appId: string;
+  status: JobStatus;
+  stepsDone: number;
+  stepsTotal: number;
+  currentStep: string | null;
+  error: string | null;
+  createdAt: string;
+  finishedAt: string | null;
+}
+
+export interface AppRetention {
+  retention: Retention;
+  job: JobView | null;
 }

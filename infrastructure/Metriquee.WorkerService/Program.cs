@@ -5,6 +5,7 @@ using Metriquee.WorkerService.Configuration;
 using Metriquee.WorkerService.Consumers;
 using Metriquee.WorkerService.Diagnostics;
 using Metriquee.WorkerService.Extensions;
+using Metriquee.WorkerService.Jobs;
 using Metriquee.WorkerService.Search;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using MongoDB.Driver;
@@ -35,6 +36,12 @@ builder.Services.AddScoped<BatchLogReceivedConsumer>();
 builder.Services.AddHostedService<ElasticIndexInitializer>();
 builder.Services.AddSingleton<BatchLogConsumerService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<BatchLogConsumerService>());
+
+// Background jobs the query API queues (retention changes, app deletion), and search maintenance.
+builder.Services.AddSingleton<SearchMaintenance>();
+builder.Services.AddSingleton<IJobHandler, RetentionApplyJob>();
+builder.Services.AddSingleton<JobRunnerService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<JobRunnerService>());
 
 // Threshold rule evaluation + alert delivery.
 builder.Services.AddHostedService<AlertEvaluatorService>();

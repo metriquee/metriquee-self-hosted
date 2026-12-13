@@ -116,6 +116,14 @@ Database `logging` (from worker config). Collections written by the worker:
 | `sdk_drops` | `AppId, Timestamp, Dropped, Environment, Release, Host`: one per batch that reported events the SDK dropped (queue full) |
 | `log_events` | `AppId, Timestamp, Level, Category, Message, MessageTemplate, EventId, EventName, Properties{}, ExceptionType, Exception, TraceId, SpanId`: the app's own `ILogger` entries |
 
+**Retention.** Every telemetry document carries `ExpireAt` = its timestamp + the app's days for its
+kind (HTTP + bodies, exceptions, metrics + `sdk_drops`, health, logs; an exception issue uses its
+`LastSeen`), and a TTL index (`expireAfterSeconds: 0`) on `ExpireAt` in each collection removes it
+then. "Unlimited" stores no `ExpireAt`. The app's retention lives on its `app_registry` document; new
+apps start from the defaults in `platform_settings` (7 / 30 / 7 / 7 / 7 days). Changing an app's
+retention queues a `retention-apply` job (`jobs` collection) that a worker runs: it recomputes
+`ExpireAt` of everything the app stored and deletes expired search documents.
+
 Bodies live in the Mongo `http_bodies` collection (`_id` = the http event id, `AppId`, `Timestamp`, `Request`, `Response`); list queries never touch it. ES index
 `log-events` holds the flattened `LogSearchDocument` for full-text/grouping.
 
@@ -171,6 +179,14 @@ Common query params: `from`, `to` (UTC), `limit`, `cursor`. All responses are JS
 | GET | `/api/apps/{appId}/log-levels` | — | `{ version, isDefault, rules:[{category, level}] }` | `404` |
 | PUT | `/api/apps/{appId}/log-levels` | `{ rules:[{category, level}] }` (admin) | same as GET, `version` raised | `400` bad category/level/duplicate, `404` |
 | DELETE | `/api/apps/{appId}/log-levels` | — (admin) | back to the defaults, `version` raised | `404` |
+
+| GET | `/api/apps/{appId}/retention` | — | `{ retention:{http,exceptions,metrics,health,logs}, job }` (days, `null` = unlimited; `job` = the latest retention-apply job of the last hour) | `404` |
+| PUT | `/api/apps/{appId}/retention` | `{ http,exceptions,metrics,health,logs }` (admin) | same; a change queues a job and publishes `settings-changed` | `400` days outside 1–3650, `404` |
+| GET | `/api/settings/retention-defaults` | — | `{ http,exceptions,metrics,health,logs }` | — |
+| PUT | `/api/settings/retention-defaults` | same (admin) | the saved defaults | `400` |
+| GET | `/api/jobs/{jobId}` | — | `{ id,type,appId,status,stepsDone,stepsTotal,currentStep,error,createdAt,finishedAt }` | `404` |
+
+`POST /api/apps` takes an optional `retention`; without it the app gets the current defaults.
 
 Log-level rules decide which of the app's `ILogger` entries the SDK sends: the longest matching
 category prefix wins, the empty category is the default, `None` sends nothing. Defaults:

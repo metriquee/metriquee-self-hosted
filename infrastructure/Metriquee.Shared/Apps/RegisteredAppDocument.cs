@@ -1,3 +1,4 @@
+using Metriquee.Shared.Retention;
 using MongoDB.Bson.Serialization.Attributes;
 
 namespace Metriquee.Shared.Apps;
@@ -16,6 +17,9 @@ public sealed class RegisteredAppDocument
     public string Env { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }
     public List<IngestKeyDocument> Keys { get; set; } = [];
+
+    /// <summary>How long each kind of the app's telemetry is kept; set when the app is registered.</summary>
+    public RetentionPolicy Retention { get; set; } = RetentionPolicy.Defaults;
 
     /// <summary>
     ///     Which of the app's <c>ILogger</c> entries the SDK sends: category prefix → minimum level. Null means

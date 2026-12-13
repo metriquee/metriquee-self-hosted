@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Metriquee.Shared.Retention;
 using MongoDB.Bson;
 using MongoDB.Driver;
 
@@ -69,7 +70,7 @@ public sealed class RegisteredAppStore
 
     /// <summary>Registers an app with its first ingest key. The raw key is returned here and never again.</summary>
     public async Task<(RegisteredAppDocument App, string RawKey)> RegisterAsync(
-        string name, string env, CancellationToken ct)
+        string name, string env, RetentionPolicy retention, CancellationToken ct)
     {
         var (key, rawKey) = NewKey(env);
         var doc = new RegisteredAppDocument
@@ -78,7 +79,8 @@ public sealed class RegisteredAppStore
             Name = name,
             Env = env,
             CreatedAt = DateTime.UtcNow,
-            Keys = [key]
+            Keys = [key],
+            Retention = retention
         };
 
         await _collection.InsertOneAsync(doc, cancellationToken: ct);
@@ -163,6 +165,25 @@ public sealed class RegisteredAppStore
         }
 
         return doc;
+    }
+
+    /// <summary>
+    ///     Replaces the app's retention. Returns the app before and after the change, or null if no app has
+    ///     that appId. Already stored data follows through a retention-apply job.
+    /// </summary>
+    public async Task<(RegisteredAppDocument Before, RegisteredAppDocument After)?> SetRetentionAsync(string appId,
+        RetentionPolicy retention, CancellationToken ct)
+    {
+        var before = await _collection.FindOneAndUpdateAsync<RegisteredAppDocument>(
+            a => a.AppId == appId,
+            Builders<RegisteredAppDocument>.Update.Set(a => a.Retention, retention),
+            new FindOneAndUpdateOptions<RegisteredAppDocument> { ReturnDocument = ReturnDocument.Before },
+            ct);
+        if (before is null) return null;
+
+        await RefreshAsync(ct);
+        _logger.LogInformation("Retention of app {AppId} changed", appId);
+        return (before, ByAppId(appId) ?? before);
     }
 
     /// <summary>

@@ -1,6 +1,7 @@
-import { useState } from "react";
-import { useRegisterApp } from "../lib/hooks";
-import type { RegisterAppResponse } from "../lib/types";
+import { useEffect, useState } from "react";
+import { useRegisterApp, useRetentionDefaults } from "../lib/hooks";
+import type { RegisterAppResponse, Retention } from "../lib/types";
+import { RetentionFields, retentionValid } from "./RetentionFields";
 import { ConnectionStringOnce } from "./ConnectionStringOnce";
 import { Icon } from "./Icon";
 import { ProblemBanner } from "./ui";
@@ -12,17 +13,24 @@ export function RegisterAppModal({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState("");
   const [env, setEnv] = useState("prod");
   const register = useRegisterApp();
+  const defaults = useRetentionDefaults();
+  const [retention, setRetention] = useState<Retention | null>(null);
   const created: RegisterAppResponse | undefined = register.data;
+
+  // The form starts from the instance's default retention (Settings → Storage).
+  useEffect(() => {
+    if (defaults.data && !retention) setRetention(defaults.data);
+  }, [defaults.data, retention]);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (name.trim()) register.mutate({ name: name.trim(), env });
+    if (name.trim() && retention && retentionValid(retention)) register.mutate({ name: name.trim(), env, retention });
   };
 
   return (
     <>
       <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(10,19,23,.55)", zIndex: 90, animation: "mq-fade .15s" }} />
-      <div className="card" style={{ position: "fixed", top: "50%", left: "50%", transform: "translate(-50%,-50%)", width: 440, maxWidth: "92vw", border: "1px solid var(--border-2)", borderRadius: "var(--r-xl)", boxShadow: "var(--shadow)", zIndex: 91, animation: "mq-fade .15s" }}>
+      <div className="card" style={{ position: "fixed", top: "50%", left: "50%", transform: "translate(-50%,-50%)", width: 520, maxWidth: "92vw", maxHeight: "92vh", overflowY: "auto", border: "1px solid var(--border-2)", borderRadius: "var(--r-xl)", boxShadow: "var(--shadow)", zIndex: 91, animation: "mq-fade .15s" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "16px 18px", borderBottom: "1px solid var(--border)" }}>
           <span style={{ fontSize: "var(--fs-body)", fontWeight: "var(--fw-bold)" }}>{created ? "Application registered" : "Register application"}</span>
           <button onClick={onClose} className="btn" style={{ width: 30, height: 30, display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}>
@@ -60,11 +68,16 @@ export function RegisterAppModal({ onClose }: { onClose: () => void }) {
               })}
             </div>
 
+            <label style={labelStyle}>Data retention</label>
+            <div style={{ marginBottom: 18 }}>
+              {retention ? <RetentionFields value={retention} onChange={setRetention} /> : defaults.error ? <ProblemBanner error={defaults.error} onRetry={() => defaults.refetch()} /> : <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>Loading defaults…</div>}
+            </div>
+
             {register.error && <div style={{ marginBottom: 14 }}><ProblemBanner error={register.error} /></div>}
 
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 9 }}>
               <button type="button" onClick={onClose} className="btn" style={{ padding: "8px 15px" }}>Cancel</button>
-              <button type="submit" className="btn btn-primary" disabled={!name.trim() || register.isPending} style={{ padding: "8px 16px" }}>
+              <button type="submit" className="btn btn-primary" disabled={!name.trim() || !retention || !retentionValid(retention) || register.isPending} style={{ padding: "8px 16px" }}>
                 {register.isPending ? "Creating…" : "Create application"}
               </button>
             </div>

@@ -2,8 +2,10 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Elastic.Clients.Elasticsearch;
+using Metriquee.Shared.Apps;
 using Metriquee.Shared.Contracts;
 using Metriquee.Shared.Exceptions;
+using Metriquee.Shared.Retention;
 using Metriquee.WorkerService.Alerting;
 using Metriquee.WorkerService.Configuration;
 using Metriquee.WorkerService.Diagnostics;
@@ -18,17 +20,18 @@ public sealed class BatchLogReceivedConsumer(
     IMongoDatabase database,
     ElasticsearchClient elasticClient,
     AlertDetector alertDetector,
+    RegisteredAppStore registry,
     WorkerStats stats,
     ILogger<BatchLogReceivedConsumer> logger)
 {
-    private const string HttpEventsCollection = "http_events";
-    private const string HttpBodiesCollection = "http_bodies";
-    private const string ExceptionEventsCollection = "exception_events";
-    private const string ExceptionIssuesCollection = "exception_issues";
-    private const string MetricsEventsCollection = "metrics_events";
-    private const string HealthEventsCollection = "health_events";
-    private const string SdkDropsCollection = "sdk_drops";
-    private const string LogEventsCollection = "log_events";
+    private const string HttpEventsCollection = TelemetryCollections.HttpEvents;
+    private const string HttpBodiesCollection = TelemetryCollections.HttpBodies;
+    private const string ExceptionEventsCollection = TelemetryCollections.ExceptionEvents;
+    private const string ExceptionIssuesCollection = TelemetryCollections.ExceptionIssues;
+    private const string MetricsEventsCollection = TelemetryCollections.MetricsEvents;
+    private const string HealthEventsCollection = TelemetryCollections.HealthEvents;
+    private const string SdkDropsCollection = TelemetryCollections.SdkDrops;
+    private const string LogEventsCollection = TelemetryCollections.LogEvents;
 
     // Text a log entry contributes to full-text search: message, properties and the exception, capped.
     private const int MaxLogSearchText = 16 * 1024;
@@ -54,8 +57,24 @@ public sealed class BatchLogReceivedConsumer(
             batch.HealthEvents.Count,
             batch.LogEvents.Count);
 
+        // The batch is stored under the app's retention. A batch of an app that no longer exists (deleted
+        // while its batches were queued) is dropped, or it would outlive the deletion.
+        var app = registry.ByAppId(appId);
+        if (app is null)
+        {
+            await registry.RefreshAsync(ct);
+            app = registry.ByAppId(appId);
+        }
+
+        if (app is null)
+        {
+            logger.LogWarning("Batch from app {AppId} skipped: the app is not registered (deleted?)", appId);
+            return;
+        }
+
+        var retention = app.Retention;
         var searchDocs = new List<LogSearchDocument>();
-        var tags = new ResourceTags(batch.Environment, batch.Release, batch.Host);
+        var tags = new ResourceTags(batch.Environment, batch.Release, batch.Host, retention);
         var issueTransitions = new List<IssueTransition>();
         var healthSignals = new List<HealthSignal>();
 
@@ -75,7 +94,7 @@ public sealed class BatchLogReceivedConsumer(
             await ProcessLogEvents(appId, tags, messageKey, batch.LogEvents, searchDocs, ct);
 
         if (batch.DroppedEvents is > 0)
-            await RecordDroppedEvents(batch, messageKey, ct);
+            await RecordDroppedEvents(batch, messageKey, retention, ct);
 
         if (searchDocs.Count > 0)
             await IndexSearchDocuments(searchDocs, ct);
@@ -118,6 +137,7 @@ public sealed class BatchLogReceivedConsumer(
                 {
                     Id = docId,
                     AppId = appId,
+                    ExpireAt = tags.Retention.ExpireAt(RetentionKind.Http, e.Timestamp),
                     Timestamp = e.Timestamp,
                     Request = e.RequestBody,
                     Response = e.ResponseBody
@@ -127,6 +147,7 @@ public sealed class BatchLogReceivedConsumer(
             {
                 Id = docId,
                 AppId = appId,
+                ExpireAt = tags.Retention.ExpireAt(RetentionKind.Http, e.Timestamp),
                 Environment = tags.Environment,
                 Release = tags.Release,
                 Host = tags.Host,
@@ -198,6 +219,7 @@ public sealed class BatchLogReceivedConsumer(
             {
                 Id = docId,
                 AppId = appId,
+                ExpireAt = tags.Retention.ExpireAt(RetentionKind.Exceptions, e.Timestamp),
                 Environment = tags.Environment,
                 Release = tags.Release,
                 Host = tags.Host,
@@ -258,6 +280,12 @@ public sealed class BatchLogReceivedConsumer(
         var now = new BsonDateTime(DateTime.UtcNow);
         BsonValue release = tags.Release is null ? BsonNull.Value : tags.Release;
         var epoch = new BsonDateTime(0L); // floor for a missing ResolvedAt in the regression comparison
+        BsonValue issueExpireAt = tags.Retention.ExceptionDays is { } exceptionDays
+            ? new BsonDocument("$dateAdd", new BsonDocument
+            {
+                { "startDate", "$LastSeen" }, { "unit", "day" }, { "amount", exceptionDays }
+            })
+            : "$$REMOVE";
         var transitions = new List<IssueTransition>();
 
         foreach (var g in groups)
@@ -293,6 +321,8 @@ public sealed class BatchLogReceivedConsumer(
                 }),
                 new("$set", new BsonDocument
                 {
+                    // An issue lives as long as its latest occurrence.
+                    { TelemetryCollections.ExpireAtField, issueExpireAt },
                     { "Status", new BsonDocument("$cond", new BsonArray { "$_regress", "regressed", "$Status" }) },
                     { "RegressedAt", new BsonDocument("$cond", new BsonArray { "$_regress", now, "$RegressedAt" }) },
                     { "RegressedInRelease", new BsonDocument("$cond", new BsonArray { "$_regress", release, "$RegressedInRelease" }) }
@@ -355,6 +385,7 @@ public sealed class BatchLogReceivedConsumer(
             {
                 Id = docId,
                 AppId = appId,
+                ExpireAt = tags.Retention.ExpireAt(RetentionKind.Metrics, e.Timestamp),
                 Environment = tags.Environment,
                 Release = tags.Release,
                 Host = tags.Host,
@@ -403,6 +434,7 @@ public sealed class BatchLogReceivedConsumer(
             {
                 Id = docId,
                 AppId = appId,
+                ExpireAt = tags.Retention.ExpireAt(RetentionKind.Health, e.Timestamp),
                 Environment = tags.Environment,
                 Release = tags.Release,
                 Host = tags.Host,
@@ -469,6 +501,7 @@ public sealed class BatchLogReceivedConsumer(
             {
                 Id = docId,
                 AppId = appId,
+                ExpireAt = tags.Retention.ExpireAt(RetentionKind.Logs, e.Timestamp),
                 Environment = tags.Environment,
                 Release = tags.Release,
                 Host = tags.Host,
@@ -495,7 +528,8 @@ public sealed class BatchLogReceivedConsumer(
         name.Length is > 0 and <= 128 && name[0] != '$' && !name.Contains('.') && !name.Contains('\0');
 
     // The SDK reports events it had to drop (queue full) with its next batch; shown on the app's overview.
-    private async Task RecordDroppedEvents(BatchLogReceived batch, string messageKey, CancellationToken ct)
+    private async Task RecordDroppedEvents(BatchLogReceived batch, string messageKey, RetentionPolicy retention,
+        CancellationToken ct)
     {
         logger.LogWarning("App {AppId} reports {Dropped} dropped event(s) (SDK queue was full)", batch.AppId,
             batch.DroppedEvents);
@@ -505,6 +539,7 @@ public sealed class BatchLogReceivedConsumer(
             {
                 Id = EventId(batch.AppId, messageKey, "dropped", 0, batch.BatchId),
                 AppId = batch.AppId,
+                ExpireAt = retention.ExpireAt(RetentionKind.Metrics, batch.FlushedAt),
                 Environment = batch.Environment,
                 Release = batch.Release,
                 Host = batch.Host,
@@ -664,5 +699,7 @@ public sealed class BatchLogReceivedConsumer(
     }
 
     // Process-wide resource tags lifted off the batch and stamped onto every event document.
-    private readonly record struct ResourceTags(string? Environment, string? Release, string? Host);
+    // Also carries the app's retention, which every stored document's ExpireAt comes from.
+    private readonly record struct ResourceTags(string? Environment, string? Release, string? Host,
+        RetentionPolicy Retention);
 }

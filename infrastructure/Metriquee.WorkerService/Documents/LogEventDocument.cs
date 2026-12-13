@@ -9,6 +9,9 @@ public sealed class LogEventDocument
     [BsonId] public ObjectId Id { get; set; }
 
     public required string AppId { get; set; }
+
+    /// <summary>When the TTL index removes the document (the app's retention); absent when kept without limit.</summary>
+    [BsonIgnoreIfNull] public DateTime? ExpireAt { get; set; }
     public string? Environment { get; set; }
     public string? Release { get; set; }
     public string? Host { get; set; }

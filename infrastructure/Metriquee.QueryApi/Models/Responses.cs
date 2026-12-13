@@ -1,6 +1,8 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 using Metriquee.QueryApi.Auth;
+using Metriquee.Shared.Jobs;
+using Metriquee.Shared.Retention;
 
 namespace Metriquee.QueryApi.Models;
 
@@ -13,10 +15,43 @@ public sealed record AppSummary(
     DateTimeOffset? LastSeenAt,
     string? CurrentHealth);
 
-// Registration request body for POST /api/apps.
+// Registration request body for POST /api/apps. Without a retention the app starts from the defaults.
 public sealed record RegisterAppRequest(
     [property: StringLength(InputLimits.Name)] string Name,
-    [property: StringLength(InputLimits.Short)] string? Env);
+    [property: StringLength(InputLimits.Short)] string? Env,
+    RetentionView? Retention = null);
+
+// Days each kind of telemetry is kept; null keeps it without limit.
+public sealed record RetentionView(int? Http, int? Exceptions, int? Metrics, int? Health, int? Logs)
+{
+    public static RetentionView From(RetentionPolicy p) =>
+        new(p.HttpDays, p.ExceptionDays, p.MetricsDays, p.HealthDays, p.LogDays);
+
+    public RetentionPolicy ToPolicy() => new()
+    {
+        HttpDays = Http, ExceptionDays = Exceptions, MetricsDays = Metrics, HealthDays = Health, LogDays = Logs
+    };
+}
+
+// A background job (retention change, app deletion) as the dashboard follows it.
+public sealed record JobView(
+    string Id,
+    string Type,
+    string AppId,
+    string Status,
+    int StepsDone,
+    int StepsTotal,
+    string? CurrentStep,
+    string? Error,
+    DateTime CreatedAt,
+    DateTime? FinishedAt)
+{
+    public static JobView From(JobDocument j) =>
+        new(j.Id, j.Type, j.AppId, j.Status, j.StepsDone, j.StepsTotal, j.CurrentStep, j.Error, j.CreatedAt, j.FinishedAt);
+}
+
+// GET/PUT /api/apps/{appId}/retention: the app's retention and the job applying the latest change, if any.
+public sealed record AppRetentionResponse(RetentionView Retention, JobView? Job);
 
 // One ingest key as the dashboard sees it: never the key itself, only its display prefix.
 public sealed record IngestKeyView(

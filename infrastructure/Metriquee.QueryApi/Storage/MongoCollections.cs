@@ -1,18 +1,19 @@
+using Metriquee.Shared.Retention;
 using MongoDB.Driver;
 
 namespace Metriquee.QueryApi.Storage;
 
-/// <summary>Collection names (must match what Metriquee.WorkerService writes) + typed accessors.</summary>
+/// <summary>Collection names (shared with Metriquee.WorkerService) + typed accessors.</summary>
 public sealed class MongoCollections(IMongoDatabase database)
 {
-    public const string HttpEvents = "http_events";
-    public const string HttpBodies = "http_bodies";
-    public const string ExceptionEvents = "exception_events";
-    public const string ExceptionIssues = "exception_issues";
-    public const string MetricsEvents = "metrics_events";
-    public const string HealthEvents = "health_events";
-    public const string SdkDrops = "sdk_drops";
-    public const string LogEvents = "log_events";
+    public const string HttpEvents = TelemetryCollections.HttpEvents;
+    public const string HttpBodies = TelemetryCollections.HttpBodies;
+    public const string ExceptionEvents = TelemetryCollections.ExceptionEvents;
+    public const string ExceptionIssues = TelemetryCollections.ExceptionIssues;
+    public const string MetricsEvents = TelemetryCollections.MetricsEvents;
+    public const string HealthEvents = TelemetryCollections.HealthEvents;
+    public const string SdkDrops = TelemetryCollections.SdkDrops;
+    public const string LogEvents = TelemetryCollections.LogEvents;
 
     public IMongoDatabase Database { get; } = database;
 
