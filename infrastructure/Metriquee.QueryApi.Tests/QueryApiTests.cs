@@ -268,6 +268,31 @@ public class QueryApiTests(MongoFixture mongo)
             m.Message is AppRegistryChanged { Change: AppRegistryChanges.KeyRevoked });
     }
 
+    [SkippableFact]
+    public async Task Viewer_can_read_but_not_change_anything()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext(allowRegistration: true);
+        await AuthedAsync(ctx); // the first account (superadmin) and the test app
+
+        var viewer = ctx.Factory.CreateClient();
+        var reg = await viewer.PostAsJsonAsync("/api/auth/register", new AuthRequest("viewer@test.local", "test-password"));
+        var token = (await reg.Content.ReadFromJsonAsync<AuthResponse>(Json))!.Token;
+        viewer.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var me = await viewer.GetFromJsonAsync<MeResponse>("/api/auth/me", Json);
+        Assert.Equal("viewer", me!.Role);
+
+        Assert.Equal(HttpStatusCode.OK, (await viewer.GetAsync("/api/apps")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await viewer.GetAsync($"/api/apps/{AppId}/keys")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await viewer.PostAsJsonAsync("/api/apps", new { name = "x", env = "prod" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PostAsync($"/api/apps/{AppId}/keys", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.DeleteAsync($"/api/apps/{AppId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await viewer.PostAsJsonAsync("/api/alerts/rules", new { name = "r" })).StatusCode);
+    }
+
     // ---- helpers ----
 
     private TestContext NewContext(bool allowRegistration = false)

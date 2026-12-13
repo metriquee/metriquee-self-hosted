@@ -56,7 +56,7 @@ internal static class AlertEndpoints
 
             await store.CreateAsync(doc, ct);
             return Results.Created($"/api/alerts/channels/{doc.Id}", MapChannel(doc));
-        });
+        }).RequireRole(OperatorRoles.Admin);
 
         api.MapPut("/alerts/channels/{id}", async Task<IResult> (
             string id, UpdateChannelRequest? request, HttpContext http,
@@ -79,7 +79,7 @@ internal static class AlertEndpoints
             doc.UpdatedBy = http.RequireOperator().Email;
             await store.ReplaceAsync(doc, ct);
             return Results.Ok(MapChannel(doc));
-        });
+        }).RequireRole(OperatorRoles.Admin);
 
         api.MapDelete("/alerts/channels/{id}", async Task<IResult> (
             string id, AlertChannelStore store, CancellationToken ct) =>
@@ -105,7 +105,7 @@ internal static class AlertEndpoints
 
             var result = await dispatcher.SendAsync(channel, notification, ct);
             return Results.Ok(new TestChannelResult(result.Success, result.Error));
-        });
+        }).RequireRole(OperatorRoles.Admin);
     }
 
     // ---------------- Rules ----------------
@@ -121,7 +121,7 @@ internal static class AlertEndpoints
         {
             if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
             return Results.Ok((await store.ListForAppAsync(resolved.AppId, ct)).Select(MapRule).ToList());
-        });
+        }).RequireRole(OperatorRoles.Admin);
 
         // Create a global rule (AppId defaults to "*"; an explicit AppId must resolve).
         api.MapPost("/alerts/rules", async Task<IResult> (
@@ -132,7 +132,7 @@ internal static class AlertEndpoints
             if (appId != AlertRuleDocument.GlobalAppId && !TryApp(registry, appId, out _, out var appError))
                 return appError;
             return await CreateRule(request, appId, http, rules, channels, ct);
-        });
+        }).RequireRole(OperatorRoles.Admin);
 
         // Create a rule scoped to a specific app.
         api.MapPost("/apps/{appId}/alerts/rules", async Task<IResult> (
@@ -141,7 +141,7 @@ internal static class AlertEndpoints
         {
             if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
             return await CreateRule(request, resolved.AppId, http, rules, channels, ct);
-        });
+        }).RequireRole(OperatorRoles.Admin);
 
         api.MapPut("/alerts/rules/{id}", async Task<IResult> (
             string id, UpdateRuleRequest? request, HttpContext http,
@@ -171,7 +171,7 @@ internal static class AlertEndpoints
             doc.UpdatedBy = http.RequireOperator().Email;
             await rules.ReplaceAsync(doc, ct);
             return Results.Ok(MapRule(doc));
-        });
+        }).RequireRole(OperatorRoles.Admin);
 
         api.MapDelete("/alerts/rules/{id}", async Task<IResult> (
             string id, AlertRuleStore rules, CancellationToken ct) =>
@@ -214,7 +214,7 @@ internal static class AlertEndpoints
             }
 
             return Results.Ok(new Paged<AlertHistoryView>(rows.Select(MapHistory).ToList(), next));
-        });
+        }).RequireRole(OperatorRoles.Admin);
     }
 
     private static async Task<IResult> CreateRule(

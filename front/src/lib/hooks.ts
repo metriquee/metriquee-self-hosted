@@ -33,6 +33,7 @@ import type {
   HttpListItem,
   IngestKey,
   IssueView,
+  Me,
   MetricsResponse,
   MetricSeriesName,
   OverviewResponse,
@@ -85,6 +86,25 @@ export function useRegister() {
       setToken(data.token);
     },
   });
+}
+
+// The signed-in operator and role. Every role reads everything; admin manages apps, keys, alerts and
+// the exception workflow; superadmin also manages users.
+export function useMe() {
+  return useQuery({
+    queryKey: ["me"],
+    queryFn: ({ signal }) => api.get<Me>("/api/auth/me", undefined, signal),
+    staleTime: 60_000,
+  });
+}
+
+export function useRole() {
+  const role = useMe().data?.role;
+  return {
+    role,
+    canEdit: role === "admin" || role === "superadmin",
+    isSuperAdmin: role === "superadmin",
+  };
 }
 
 // Revoke the session server-side, then clear local credentials and cached data either way.

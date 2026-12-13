@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useApps } from "../lib/hooks";
+import { useApps, useRole } from "../lib/hooks";
 import { healthMeta, relTime } from "../lib/format";
 import { RegisterAppModal } from "../components/RegisterAppModal";
 import { EditAppModal } from "../components/EditAppModal";
@@ -13,6 +13,7 @@ import type { AppSummary } from "../lib/types";
 export function AppsPage() {
   const navigate = useNavigate();
   const { data, isLoading, error, refetch } = useApps();
+  const { canEdit } = useRole();
   const [registerOpen, setRegisterOpen] = useState(false);
   const [editApp, setEditApp] = useState<AppSummary | null>(null);
   const [deleteApp, setDeleteApp] = useState<AppSummary | null>(null);
@@ -25,9 +26,11 @@ export function AppsPage() {
           <h1 style={{ margin: 0, fontSize: "var(--fs-subtitle)", fontWeight: "var(--fw-bold)" }}>Applications</h1>
           <p style={{ margin: "4px 0 0", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>{data?.length ?? 0} apps known to this ingest API</p>
         </div>
-        <button onClick={() => setRegisterOpen(true)} className="btn btn-primary" style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "8px 14px" }}>
-          <Icon name="plus" size={15} stroke="#fff" strokeWidth={2.2} /> Register app
-        </button>
+        {canEdit && (
+          <button onClick={() => setRegisterOpen(true)} className="btn btn-primary" style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "8px 14px" }}>
+            <Icon name="plus" size={15} stroke="#fff" strokeWidth={2.2} /> Register app
+          </button>
+        )}
       </div>
 
       {isLoading ? (
@@ -37,7 +40,7 @@ export function AppsPage() {
       ) : error ? (
         <ProblemBanner error={error} onRetry={() => refetch()} />
       ) : !data || data.length === 0 ? (
-        <Card><EmptyState title="No applications yet" hint="Register an app to get its connection string, then put it in the app's Metriquee config." action={<button onClick={() => setRegisterOpen(true)} className="btn btn-primary" style={{ padding: "8px 14px" }}>Register app</button>} /></Card>
+        <Card><EmptyState title="No applications yet" hint="Register an app to get its connection string, then put it in the app's Metriquee config." action={canEdit ? <button onClick={() => setRegisterOpen(true)} className="btn btn-primary" style={{ padding: "8px 14px" }}>Register app</button> : undefined} /></Card>
       ) : (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 12 }}>
           {data.map((a) => {
@@ -62,12 +65,14 @@ export function AppsPage() {
                         <button onClick={() => setKeysApp(a)} className="btn-ghost" title="Ingest keys" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
                           <Icon name="apps" size={13} strokeWidth={2} /> Keys
                         </button>
+                        {canEdit && <>
                         <button onClick={() => setEditApp(a)} className="btn-ghost" title="Rename" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
                           <Icon name="edit" size={13} strokeWidth={2} /> Edit
                         </button>
                         <button onClick={() => setDeleteApp(a)} className="btn-ghost" title="Delete" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: "var(--fs-caption)", color: "var(--err)" }}>
                           <Icon name="trash" size={13} strokeWidth={2} /> Delete
                         </button>
+                        </>}
                     </>
                     <button
                       onClick={() => navigate(`/apps/${a.appId}/overview`)}

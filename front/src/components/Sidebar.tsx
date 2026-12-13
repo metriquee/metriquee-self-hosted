@@ -1,6 +1,5 @@
 import { useLocation, useNavigate } from "react-router-dom";
-import { getEmail } from "../lib/auth";
-import { useLogout, useVersion } from "../lib/hooks";
+import { useLogout, useMe, useVersion } from "../lib/hooks";
 import { Icon, type IconName } from "./Icon";
 
 interface NavItem {
@@ -15,7 +14,8 @@ export function Sidebar({ appId }: { appId: string | undefined }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const logout = useLogout();
-  const email = getEmail();
+  const me = useMe().data;
+  const email = me?.email;
   const version = useVersion();
   const base = appId ? `/apps/${appId}` : "/apps";
 
@@ -95,7 +95,7 @@ export function Sidebar({ appId }: { appId: string | undefined }) {
       <div style={{ marginTop: "auto", padding: 12, borderTop: "1px solid var(--border)" }}>
         {email && (
           <div className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", padding: "0 6px 10px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={email}>
-            {email}
+            {email} · {me?.role}
           </div>
         )}
         <button

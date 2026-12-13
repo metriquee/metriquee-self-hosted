@@ -53,7 +53,7 @@ public static class QueryEndpoints
             return Results.Created($"/api/apps/{doc.AppId}", new RegisterAppResponse(
                 doc.AppId, doc.Name, doc.Env, IngestKeyView.From(doc.Keys[0]),
                 ConnectionStrings.Build(ingest.Resolve(), rawKey)));
-        });
+        }).RequireRole(OperatorRoles.Admin);
 
         // The app's ingest keys, newest first. Only the display prefix of each key is ever returned.
         api.MapGet("/apps/{appId}/keys", (string appId, RegisteredAppStore store) =>
@@ -76,7 +76,7 @@ public static class QueryEndpoints
             await events.PublishAsync(appId, AppRegistryChanges.KeyCreated, ct);
             return Results.Created($"/api/apps/{appId}/keys/{c.Key.KeyId}", new CreatedKeyResponse(
                 IngestKeyView.From(c.Key), ConnectionStrings.Build(ingest.Resolve(), c.RawKey)));
-        });
+        }).RequireRole(OperatorRoles.Admin);
 
         // Revoke one key. It stops working at once; the app's other keys keep working.
         api.MapDelete("/apps/{appId}/keys/{keyId}", async Task<IResult> (
@@ -87,7 +87,7 @@ public static class QueryEndpoints
 
             await events.PublishAsync(appId, AppRegistryChanges.KeyRevoked, ct);
             return Results.Ok(IngestKeyView.From(key));
-        });
+        }).RequireRole(OperatorRoles.Admin);
 
         // Rename an app. The appId and keys do not change — only the name does.
         api.MapPut("/apps/{appId}", async Task<IResult> (
@@ -100,7 +100,7 @@ public static class QueryEndpoints
             return doc is null
                 ? ApiResults.NotFound($"No registered app '{appId}'.")
                 : Results.Ok(new { appId = doc.AppId, name = doc.Name, env = doc.Env });
-        });
+        }).RequireRole(OperatorRoles.Admin);
 
         // Delete an app: removes it from the registry; the app-registry event makes the ingest API drop
         // all of its keys at once. Stored telemetry is left to age out by retention.
@@ -110,7 +110,7 @@ public static class QueryEndpoints
             var deleted = await store.DeleteAsync(appId, ct);
             if (deleted) await events.PublishAsync(appId, AppRegistryChanges.AppDeleted, ct);
             return deleted ? Results.NoContent() : ApiResults.NotFound($"No registered app '{appId}'.");
-        });
+        }).RequireRole(OperatorRoles.Admin);
 
         api.MapGet("/apps/{appId}/overview", async Task<IResult> (
             string appId, string? from, string? to, string? env, string? release,
@@ -216,7 +216,7 @@ public static class QueryEndpoints
             var updated = await issues.ApplyAsync(resolved.AppId, type, message, request,
                 http.RequireOperator().Email, ct);
             return Results.Ok(ExceptionIssueStore.ToView(updated));
-        });
+        }).RequireRole(OperatorRoles.Admin);
 
         // Append an operator comment to an exception issue.
         api.MapPost("/apps/{appId}/exceptions/{groupId}/comments", async Task<IResult> (
@@ -232,7 +232,7 @@ public static class QueryEndpoints
             var updated = await issues.AddCommentAsync(resolved.AppId, type, message, request.Text.Trim(),
                 http.RequireOperator().Email, ct);
             return Results.Ok(ExceptionIssueStore.ToView(updated));
-        });
+        }).RequireRole(OperatorRoles.Admin);
 
         api.MapGet("/apps/{appId}/exceptions/{groupId}", async Task<IResult> (
             string appId, string groupId, string? from, string? to, string? env, string? release,

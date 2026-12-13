@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useAppKeys, useCreateKey, useRevokeKey } from "../lib/hooks";
+import { useAppKeys, useCreateKey, useRevokeKey, useRole } from "../lib/hooks";
 import { relTime } from "../lib/format";
 import type { AppSummary, IngestKey } from "../lib/types";
 import { ConnectionStringOnce } from "./ConnectionStringOnce";
@@ -13,6 +13,7 @@ export function AppKeysModal({ app, onClose }: { app: AppSummary; onClose: () =>
   const create = useCreateKey(app.appId);
   const revoke = useRevokeKey(app.appId);
   const [confirmRevoke, setConfirmRevoke] = useState<IngestKey | null>(null);
+  const { canEdit } = useRole();
   const activeCount = keys.data?.filter((k) => k.active).length ?? 0;
 
   return (
@@ -65,7 +66,7 @@ export function AppKeysModal({ app, onClose }: { app: AppSummary; onClose: () =>
                       {k.active ? "active" : `revoked ${relTime(k.revokedAt)}`}
                     </td>
                     <td style={{ ...td, textAlign: "right" }}>
-                      {k.active && (
+                      {k.active && canEdit && (
                         <button onClick={() => setConfirmRevoke(k)} className="btn-ghost" style={{ color: "var(--err)", fontSize: "var(--fs-caption)" }}>
                           Revoke
                         </button>
@@ -96,7 +97,7 @@ export function AppKeysModal({ app, onClose }: { app: AppSummary; onClose: () =>
           )}
 
           <div style={{ display: "flex", justifyContent: "space-between", marginTop: 18 }}>
-            <button onClick={() => create.mutate()} className="btn" disabled={create.isPending} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px" }}>
+            <button onClick={() => create.mutate()} className="btn" disabled={!canEdit || create.isPending} title={canEdit ? undefined : "Needs the admin role"} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px" }}>
               <Icon name="plus" size={14} strokeWidth={2.2} /> {create.isPending ? "Creating…" : "New key"}
             </button>
             <button onClick={onClose} className="btn btn-primary" style={{ padding: "8px 16px" }}>Done</button>

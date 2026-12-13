@@ -1,12 +1,11 @@
 namespace Metriquee.QueryApi.Auth;
 
 /// <summary>
-///     The authenticated operator for the current request. <see cref="OperatorAuthFilter" /> resolves it
-///     from the bearer session token and stashes it in <c>HttpContext.Items</c> so handlers behind the
-///     filter can attribute writes (e.g. exception assignee / updatedBy, alert-channel ownership, audit).
-///     The email is the operator's natural id (see <see cref="OperatorUserDocument" />).
+///     The authenticated operator for the current request. <see cref="OperatorAuthFilter" /> resolves it from
+///     the session and the account (so a role change applies to the very next request) and stashes it in
+///     <c>HttpContext.Items</c>, so handlers behind the filter can attribute writes and check the role.
 /// </summary>
-public sealed record OperatorContext(string Email)
+public sealed record OperatorContext(string Email, string Role)
 {
     public const string ItemsKey = "metriquee.operator";
 }

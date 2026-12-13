@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import {
+  useRole,
   useApps,
   useChannels,
   useCreateChannel,
@@ -132,16 +133,19 @@ function Loading() {
 }
 
 function SectionHeader({ title, hint, onAdd, addLabel }: { title: string; hint: string; onAdd: () => void; addLabel: string }) {
+  const { canEdit } = useRole();
   return (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "13px 16px", borderBottom: "1px solid var(--border)", background: "var(--surface-2)" }}>
       <div>
         <div style={{ fontSize: "var(--fs-sm)", fontWeight: "var(--fw-bold)" }}>{title}</div>
         <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", marginTop: 2 }}>{hint}</div>
       </div>
-      <button onClick={onAdd} className="btn btn-primary" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "var(--fs-caption)", padding: "7px 12px" }}>
-        <Icon name="plus" size={14} strokeWidth={2} />
-        {addLabel}
-      </button>
+      {canEdit && (
+        <button onClick={onAdd} className="btn btn-primary" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "var(--fs-caption)", padding: "7px 12px" }}>
+          <Icon name="plus" size={14} strokeWidth={2} />
+          {addLabel}
+        </button>
+      )}
     </div>
   );
 }
@@ -150,6 +154,7 @@ function ChannelRow({ channel, onEdit }: { channel: AlertChannel; onEdit: () => 
   const update = useUpdateChannel();
   const del = useDeleteChannel();
   const test = useTestChannel();
+  const { canEdit } = useRole();
   const tc = typeColor(channel.type);
   const target = channel.type === "telegram" ? channel.config.chatId : channel.config.url;
 
@@ -175,14 +180,14 @@ function ChannelRow({ channel, onEdit }: { channel: AlertChannel; onEdit: () => 
           </div>
         )}
       </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+      {canEdit && <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
         <button onClick={() => test.mutate(channel.id)} disabled={test.isPending} className="btn" style={{ fontSize: "var(--fs-caption)", padding: "6px 10px" }}>
           {test.isPending ? "Sending…" : "Test"}
         </button>
         <Toggle on={channel.enabled} pending={update.isPending} onChange={(v) => update.mutate({ id: channel.id, body: { enabled: v } })} />
         <IconBtn name="edit" onClick={onEdit} title="Edit" />
         <IconBtn name="trash" onClick={onDelete} title="Delete" danger />
-      </div>
+      </div>}
     </div>
   );
 }
@@ -190,6 +195,7 @@ function ChannelRow({ channel, onEdit }: { channel: AlertChannel; onEdit: () => 
 function RuleRow({ rule, channelById, onEdit }: { rule: AlertRule; channelById: Map<string, AlertChannel>; onEdit: () => void }) {
   const update = useUpdateRule();
   const del = useDeleteRule();
+  const { canEdit } = useRole();
   const sc = severityColor(rule.severity);
   const meta = CONDITION_META[rule.conditionType];
 
@@ -220,11 +226,11 @@ function RuleRow({ rule, channelById, onEdit }: { rule: AlertRule; channelById: 
           → {channelNames || "no channels"} · cooldown {Math.round(rule.cooldownSeconds / 60) || 1}m
         </div>
       </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+      {canEdit && <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
         <Toggle on={rule.enabled} pending={update.isPending} onChange={(v) => update.mutate({ id: rule.id, body: { enabled: v } })} />
         <IconBtn name="edit" onClick={onEdit} title="Edit" />
         <IconBtn name="trash" onClick={onDelete} title="Delete" danger />
-      </div>
+      </div>}
     </div>
   );
 }

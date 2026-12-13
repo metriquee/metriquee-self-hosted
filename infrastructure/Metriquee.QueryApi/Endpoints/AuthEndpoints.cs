@@ -81,6 +81,13 @@ public static class AuthEndpoints
             return Results.Ok(new AuthResponse(token, email, expiresAt));
         });
 
+        // Who is signed in and with which role; the dashboard shows or hides actions by it.
+        auth.MapGet("/me", (HttpContext http) =>
+        {
+            var op = http.RequireOperator();
+            return Results.Ok(new MeResponse(op.Email, op.Role));
+        }).AddEndpointFilter<OperatorAuthFilter>();
+
         auth.MapPost("/logout", async Task<IResult> (
             HttpContext http, OperatorSessionStore sessions, CancellationToken ct) =>
         {

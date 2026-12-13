@@ -17,6 +17,13 @@ export interface AuthResponse {
 }
 
 // GET /api/auth/status — whether "Create account" is offered, and whether no account exists yet.
+export type OperatorRole = "viewer" | "admin" | "superadmin";
+
+export interface Me {
+  email: string;
+  role: OperatorRole;
+}
+
 export interface AuthStatus {
   registrationOpen: boolean;
   setupRequired: boolean;

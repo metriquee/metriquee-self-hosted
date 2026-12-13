@@ -6,7 +6,7 @@ namespace Metriquee.QueryApi.Auth;
 ///     <c>Authorization: Bearer &lt;token&gt;</c>. This is intentionally separate from the ingest
 ///     <c>X-Api-Key</c> — an ingest key cannot read dashboard data.
 /// </summary>
-public sealed class OperatorAuthFilter(OperatorSessionStore sessions) : IEndpointFilter
+public sealed class OperatorAuthFilter(OperatorSessionStore sessions, OperatorUserStore users) : IEndpointFilter
 {
     public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
@@ -21,8 +21,12 @@ public sealed class OperatorAuthFilter(OperatorSessionStore sessions) : IEndpoin
 
         if (email is null) return Results.Unauthorized();
 
-        // Surface the authenticated operator so handlers can attribute writes (see OperatorContext).
-        context.HttpContext.Items[OperatorContext.ItemsKey] = new OperatorContext(email);
+        // Read the account on every request, so a role change or removal applies at once.
+        var user = await users.FindAsync(email, context.HttpContext.RequestAborted);
+        if (user is null) return Results.Unauthorized();
+
+        // Surface the authenticated operator so handlers can attribute writes and check roles.
+        context.HttpContext.Items[OperatorContext.ItemsKey] = new OperatorContext(user.Email, user.Role);
         return await next(context);
     }
 }
