@@ -23,14 +23,8 @@ export class ApiError extends Error {
 type QueryValue = string | number | boolean | null | undefined;
 export type Query = Record<string, QueryValue>;
 
-// Seed an operator session before React mounts so the app renders past the
-// AuthGate. Runs at module load, which the app imports on its first render path.
-try {
-  localStorage.setItem("metriquee.operatorToken", "capture-session");
-  localStorage.setItem("metriquee.userEmail", "operator@example.com");
-} catch {
-  /* non-browser context (type-check only) */
-}
+// The app renders past the AuthGate because GET /api/auth/me answers with the
+// fixture operator (see fixtures.ts); there is no client-side token to seed.
 
 function respond<T>(method: string, path: string): Promise<T> {
   const data = resolveFixture(method, path);

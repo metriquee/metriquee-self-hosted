@@ -32,7 +32,7 @@ flowchart LR
     Ingest -->|"RabbitMQ"| Worker["Worker"]
     Worker --> Mongo[("MongoDB<br/>events + http_bodies")]
     Worker --> ES[("Elasticsearch")]
-    Dashboard["Dashboard / operators"] -->|"Bearer session"| Query["Query API :5001"]
+    Dashboard["Dashboard / operators"] -->|"session cookie"| Query["Query API :5001"]
     Query --> Mongo
     Query --> ES
 ```
@@ -167,7 +167,7 @@ Two independent credentials by design:
   startup, and the query API announces each app create/delete on the RabbitMQ `app-registry` exchange,
   so a new key works and a deleted one stops working at once (a full reload every 5 minutes covers a
   missed event).
-- **Query / dashboard** → `Authorization: Bearer <session-token>`. Operators register / sign in with
+- **Query / dashboard** → the httpOnly `mq_session` cookie. Operators register / sign in with
   email + password; accounts live in Mongo (passwords PBKDF2-hashed). No auth secrets in config.
   Only the first account can self-register (it becomes the superadmin); registration then closes
   unless `OperatorAuth__AllowRegistration=true`.

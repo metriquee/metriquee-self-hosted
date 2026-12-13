@@ -245,7 +245,7 @@ function renderHighlight(fragment: string): string {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
   return escaped
-    .replace(/&lt;em&gt;/g, '<b style="color:var(--accent-2);font-weight:600">')
+    .replace(/&lt;em&gt;/g, '<b class="mq-hl">')
     .replace(/&lt;\/em&gt;/g, "</b>");
 }
 

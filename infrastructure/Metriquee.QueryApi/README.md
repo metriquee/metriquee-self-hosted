@@ -12,11 +12,11 @@ Full endpoint contract and rationale: [`../docs/query-api-design.md`](../docs/qu
 | Concern | Credential |
 |---|---|
 | Ingestion (`/api/logs` on the ingest API) | `X-Api-Key` header |
-| Query (everything here) | `Authorization: Bearer <session-token>` |
+| Query (everything here) | `mq_session` cookie (httpOnly, SameSite=Strict) |
 
 Operators register / sign in with email + password (`POST /api/auth/register` | `/api/auth/login`),
-which issues a session token. Accounts and sessions live in Mongo (passwords PBKDF2-hashed, tokens
-stored hashed). `/api/auth/*`, `/healthz` and `/readyz` are unauthenticated.
+which sets the session cookie. Accounts and sessions live in Mongo (passwords PBKDF2-hashed, session
+tokens stored hashed). `/api/auth/*`, `/healthz` and `/readyz` are unauthenticated.
 
 Apps are addressed by a non-secret `appId` = `SHA-256(apiKey)[..16]`, created via `POST /api/apps` and
 stored in the shared `app_registry`. The raw ingest key never appears in URLs.
@@ -105,11 +105,12 @@ dotnet test Metriquee.QueryApi.Tests         # integration tests skip if Docker 
 docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build query-api
 ```
 
-In compose the query API is on **http://localhost:5001**. Sign in for a token, then call it:
+In compose the query API is on **http://localhost:5001**. Sign in (curl keeps the session cookie in a
+jar), then call it:
 
 ```bash
-TOKEN=$(curl -s -X POST http://localhost:5001/api/auth/login \
+curl -s -c jar.txt -X POST http://localhost:5001/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"email":"you@example.com","password":"…"}' | jq -r .token)
-curl -s http://localhost:5001/api/apps -H "Authorization: Bearer $TOKEN"
+  -d '{"email":"you@example.com","password":"…"}'
+curl -s -b jar.txt http://localhost:5001/api/apps
 ```

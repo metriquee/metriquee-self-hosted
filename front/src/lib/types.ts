@@ -11,7 +11,6 @@ export interface AuthRequest {
 }
 
 export interface AuthResponse {
-  token: string; // opaque operator session token, sent as Authorization: Bearer
   email: string;
   expiresAt: string; // ISO-8601 UTC
 }

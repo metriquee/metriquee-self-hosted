@@ -166,7 +166,7 @@ flowchart LR
     Ingest -->|"RabbitMQ"| Worker["Worker"]
     Worker --> Mongo[("MongoDB<br/>events + http_bodies")]
     Worker --> ES[("Elasticsearch")]
-    Dashboard["Dashboard"] -->|"Bearer session"| Query["Query API"]
+    Dashboard["Dashboard"] -->|"session cookie"| Query["Query API"]
     Query --> Mongo & ES
 ```
 

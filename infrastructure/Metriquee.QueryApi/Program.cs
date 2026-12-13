@@ -89,6 +89,9 @@ app.Use(async (context, next) =>
     }
 });
 
+// State-changing requests from another site are refused (backs up the SameSite=Strict session cookie).
+app.UseMiddleware<OriginCheckMiddleware>();
+
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 
 app.MapSelfHealthEndpoints();

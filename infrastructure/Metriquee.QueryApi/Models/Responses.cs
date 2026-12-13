@@ -60,7 +60,8 @@ public sealed record CreateInviteRequest(string Email, string Role);
 public sealed record UpdateUserRequest(string? Role, bool? Disabled);
 
 // Issued on successful login/register. The token is an opaque bearer credential, returned once.
-public sealed record AuthResponse(string Token, string Email, DateTimeOffset ExpiresAt);
+/// <summary>A successful sign-in. The session itself is in the httpOnly cookie, never in the body.</summary>
+public sealed record AuthResponse(string Email, DateTimeOffset ExpiresAt);
 
 // GET /api/auth/me
 public sealed record MeResponse(string Email, string Role);

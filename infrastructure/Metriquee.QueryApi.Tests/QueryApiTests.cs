@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Metriquee.QueryApi.Apps;
@@ -33,8 +32,7 @@ public class QueryApiTests(MongoFixture mongo)
         var anonymous = await client.GetAsync("/api/apps");
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
 
-        var token = await RegisterOperatorAsync(ctx);
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        client = await RegisterOperatorAsync(ctx);
         var authorized = await client.GetAsync("/api/apps");
         Assert.Equal(HttpStatusCode.OK, authorized.StatusCode);
     }
@@ -276,9 +274,8 @@ public class QueryApiTests(MongoFixture mongo)
         await AuthedAsync(ctx); // the first account (superadmin) and the test app
 
         var viewer = ctx.Factory.CreateClient();
-        var reg = await viewer.PostAsJsonAsync("/api/auth/register", new AuthRequest("viewer@test.local", "test-password"));
-        var token = (await reg.Content.ReadFromJsonAsync<AuthResponse>(Json))!.Token;
-        viewer.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        (await viewer.PostAsJsonAsync("/api/auth/register", new AuthRequest("viewer@test.local", "test-password")))
+            .EnsureSuccessStatusCode();
 
         var me = await viewer.GetFromJsonAsync<MeResponse>("/api/auth/me", Json);
         Assert.Equal("viewer", me!.Role);
@@ -314,7 +311,8 @@ public class QueryApiTests(MongoFixture mongo)
 
         Assert.Equal(HttpStatusCode.BadRequest,
             (await anon.PostAsJsonAsync($"/api/auth/invites/{link.Token}/accept", new { password = "short" })).StatusCode);
-        var accepted = await anon.PostAsJsonAsync($"/api/auth/invites/{link.Token}/accept",
+        var newcomer = ctx.Factory.CreateClient();
+        var accepted = await newcomer.PostAsJsonAsync($"/api/auth/invites/{link.Token}/accept",
             new { password = "new-password" });
         Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound,
@@ -323,9 +321,6 @@ public class QueryApiTests(MongoFixture mongo)
         Assert.Equal("admin", (await ctx.UserAsync("new@test.local"))!.Role);
 
         // An admin is not a superadmin: the user list is closed to them.
-        var newcomer = ctx.Factory.CreateClient();
-        newcomer.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
-            (await accepted.Content.ReadFromJsonAsync<AuthResponse>(Json))!.Token);
         Assert.Equal(HttpStatusCode.Forbidden, (await newcomer.GetAsync("/api/users")).StatusCode);
 
         // The only superadmin cannot demote or deactivate themself.
@@ -354,9 +349,8 @@ public class QueryApiTests(MongoFixture mongo)
         // A second browser of the same operator.
         var anon = ctx.Factory.CreateClient();
         var second = ctx.Factory.CreateClient();
-        var login = await anon.PostAsJsonAsync("/api/auth/login", new AuthRequest("operator@test.local", "test-password"));
-        second.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
-            (await login.Content.ReadFromJsonAsync<AuthResponse>(Json))!.Token);
+        (await second.PostAsJsonAsync("/api/auth/login", new AuthRequest("operator@test.local", "test-password")))
+            .EnsureSuccessStatusCode();
 
         var sessions = await first.GetFromJsonAsync<List<SessionView>>("/api/auth/sessions", Json);
         Assert.Equal(2, sessions!.Count);
@@ -374,16 +368,14 @@ public class QueryApiTests(MongoFixture mongo)
         var link = (await made.Content.ReadFromJsonAsync<CreatedLinkResponse>(Json))!;
         Assert.Equal("password-reset", link.Kind);
         Assert.True(link.ExpiresAt < DateTime.UtcNow.AddHours(1.1));
-        var reset = await anon.PostAsJsonAsync($"/api/auth/invites/{link.Token}/accept", new { password = "reset-password" });
+        var third = ctx.Factory.CreateClient();
+        var reset = await third.PostAsJsonAsync($"/api/auth/invites/{link.Token}/accept", new { password = "reset-password" });
         Assert.Equal(HttpStatusCode.OK, reset.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await first.GetAsync("/api/apps")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await anon.PostAsJsonAsync("/api/auth/login",
             new AuthRequest("operator@test.local", "reset-password"))).StatusCode);
 
         // Sign out everywhere ends the calling session too.
-        var third = ctx.Factory.CreateClient();
-        third.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
-            (await reset.Content.ReadFromJsonAsync<AuthResponse>(Json))!.Token);
         Assert.Equal(HttpStatusCode.NoContent, (await third.DeleteAsync("/api/auth/sessions")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await third.GetAsync("/api/apps")).StatusCode);
     }
@@ -454,6 +446,35 @@ public class QueryApiTests(MongoFixture mongo)
         Assert.Null((await ctx.UserAsync("operator@test.local"))!.LockedUntil);
     }
 
+    [SkippableFact]
+    public async Task Session_is_an_httpOnly_strict_cookie_and_cross_site_writes_are_refused()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var anon = ctx.Factory.CreateClient();
+
+        var reg = await anon.PostAsJsonAsync("/api/auth/register", new AuthRequest("operator@test.local", "test-password"));
+        var cookie = Assert.Single(reg.Headers.GetValues("Set-Cookie"));
+        Assert.StartsWith("mq_session=", cookie);
+        Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=strict", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("path=/api", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("mq_op_", await reg.Content.ReadAsStringAsync()); // never in the body
+
+        var crossSite = new HttpRequestMessage(HttpMethod.Post, "/api/apps")
+            { Content = JsonContent.Create(new { name = "x", env = "prod" }) };
+        crossSite.Headers.Add("Origin", "https://evil.example");
+        Assert.Equal(HttpStatusCode.Forbidden, (await anon.SendAsync(crossSite)).StatusCode);
+
+        var sameSite = new HttpRequestMessage(HttpMethod.Post, "/api/apps")
+            { Content = JsonContent.Create(new { name = "same-site", env = "prod" }) };
+        sameSite.Headers.Add("Origin", "http://localhost:3000");
+        Assert.Equal(HttpStatusCode.Created, (await anon.SendAsync(sameSite)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await anon.PostAsync("/api/auth/logout", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anon.GetAsync("/api/apps")).StatusCode);
+    }
+
     // ---- helpers ----
 
     private TestContext NewContext(bool allowRegistration = false)
@@ -468,23 +489,18 @@ public class QueryApiTests(MongoFixture mongo)
     private static async Task<HttpClient> AuthedAsync(TestContext ctx)
     {
         await ctx.RegisterTestAppAsync();
-        var token = await RegisterOperatorAsync(ctx);
-        var client = ctx.Factory.CreateClient();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        return client;
+        return await RegisterOperatorAsync(ctx);
     }
 
     // Creates an operator account via the public auth endpoint and returns its session token. Each test
     // runs against a fresh database, so registering the same email per test never collides.
-    private static async Task<string> RegisterOperatorAsync(TestContext ctx)
+    private static async Task<HttpClient> RegisterOperatorAsync(TestContext ctx)
     {
         var client = ctx.Factory.CreateClient();
         var resp = await client.PostAsJsonAsync("/api/auth/register",
             new AuthRequest("operator@test.local", "test-password"));
         resp.EnsureSuccessStatusCode();
-
-        var auth = await resp.Content.ReadFromJsonAsync<AuthResponse>(Json);
-        return auth!.Token;
+        return client; // signed in: the client keeps the session cookie
     }
 
     private static string Window()

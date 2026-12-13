@@ -162,7 +162,7 @@ export function AuthGate() {
             ? setupRequired
               ? "First-time setup: this account becomes the superadmin. Registration closes after it."
               : "Anyone with access to this instance can create an operator account."
-            : "Stored in this browser only. Sign out to end the session."}
+            : "Your session ends after 24 hours without activity, and after 7 days at most."}
         </div>
       </form>
     </div>

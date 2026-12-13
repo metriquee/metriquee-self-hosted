@@ -39,7 +39,7 @@ New project **`Metriquee.QueryApi`** (ASP.NET Core Minimal API, .NET 10), added 
 ```
 Metriquee.QueryApi/
   Program.cs                      // DI, auth, OpenAPI, health, endpoint mapping
-  Auth/OperatorAuthFilter.cs      // Bearer session-token, validated via OperatorSessionStore
+  Auth/OperatorAuthFilter.cs      // session cookie, validated via OperatorSessionStore
   Apps/AppRegistry.cs             // appId <-> apiKey/name map from config
   Infrastructure/
     MongoModule.cs                // client + DateTimeOffset serializer alignment (§4)
@@ -61,9 +61,10 @@ the ingest API on `/`. (Routing both behind one nginx vhost remains a future opt
 
 ## 3. AuthN/Z, tenancy, paging (cross-cutting)
 
-- **Operator auth** — `Authorization: Bearer <session-token>`. Operators register / sign in with email
-  + password (`POST /api/auth/register` | `/api/auth/login`), which issues a session token (accounts +
-  hashed sessions live in Mongo). Missing/invalid → `401`. This is **separate** from the ingest
+- **Operator auth** — the `mq_session` cookie (httpOnly, SameSite=Strict, Secure over HTTPS). Operators
+  register / sign in with email + password (`POST /api/auth/register` | `/api/auth/login`), which sets
+  it (accounts + hashed sessions live in Mongo). Missing/invalid → `401`. Writes whose `Origin` names
+  another host → `403`. This is **separate** from the ingest
   `X-Api-Key`; ingest keys cannot read the query API. `/api/auth/*`, `GET /healthz`,`/readyz` and
   OpenAPI are unauthenticated.
 - **Tenancy / `appId`** — `appId = hex(SHA256(apiKey))[..16]`. `AppRegistry` maps `appId → { apiKey,

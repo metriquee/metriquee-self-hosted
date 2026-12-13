@@ -820,6 +820,9 @@ const paged = <T,>(items: T[]): Paged<T> => ({ items, nextCursor: null });
 export function resolveFixture(method: string, path: string): unknown {
   if (method !== "GET") return null; // mutations succeed with an empty body
 
+  if (path === "/api/auth/me") return { email: "operator@example.com", role: "superadmin" };
+  if (path === "/api/auth/sessions") return [];
+  if (path === "/api/users") return { users: [], invites: [] };
   if (path === "/api/apps") return apps;
   if (path === "/api/alerts/channels") return channels;
   if (path === "/api/alerts/rules") return rules;

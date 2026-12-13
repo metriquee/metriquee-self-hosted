@@ -32,6 +32,9 @@ public sealed class OperatorSessionStore
         _maxLifetime = TimeSpan.FromHours(Math.Max(settings.Value.IdleTimeoutHours, settings.Value.MaxLifetimeHours));
     }
 
+    /// <summary>The longest a session can live, active or not.</summary>
+    public TimeSpan MaxLifetime => _maxLifetime;
+
     /// <summary>Creates a session and returns the raw token (shown once) plus its current expiry.</summary>
     public async Task<(string Token, DateTimeOffset ExpiresAt)> CreateAsync(string email, HttpContext http,
         CancellationToken ct)

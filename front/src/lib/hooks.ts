@@ -8,10 +8,9 @@ import {
   useQueryClient,
   type UseInfiniteQueryResult,
 } from "@tanstack/react-query";
-import { useSyncExternalStore } from "react";
-import { api, type Query } from "./api";
+import { ApiError, api, type Query } from "./api";
 import { useApp } from "./appContext";
-import { clearToken, getToken, onTokenChange, setEmail, setToken } from "./auth";
+import { queryClient } from "./queryClient";
 import { rangeToFromTo, suggestStep } from "./time";
 import type {
   AlertChannel,
@@ -56,20 +55,23 @@ import type {
   UsersResponse,
 } from "./types";
 
-// Subscribe to session-token presence (login / 401 logout) for the route gate.
-export function useToken(): string | null {
-  return useSyncExternalStore(onTokenChange, getToken, getToken);
+// Signs the dashboard in or out in the query cache: "me" is the session state, and everything else
+// cached belongs to whoever was signed in before.
+export async function refreshSession(): Promise<void> {
+  queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
+  await queryClient.invalidateQueries({ queryKey: ["me"] });
 }
 
-// On success the issued session token is stored, which flips the route gate into the app.
-// Email is set first so it is present when token-change listeners re-render.
+export function markSignedOut(): void {
+  queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
+  queryClient.setQueryData(["me"], null);
+}
+
+// The server set the session cookie; asking who is signed in flips the route gate into the app.
 export function useLogin() {
   return useMutation({
     mutationFn: (body: AuthRequest) => api.post<AuthResponse>("/api/auth/login", body),
-    onSuccess: (data) => {
-      setEmail(data.email);
-      setToken(data.token);
-    },
+    onSuccess: () => refreshSession(),
   });
 }
 
@@ -86,20 +88,26 @@ export function useRegister() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: AuthRequest) => api.post<AuthResponse>("/api/auth/register", body),
-    onSuccess: (data) => {
+    onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["auth-status"] });
-      setEmail(data.email);
-      setToken(data.token);
+      return refreshSession();
     },
   });
 }
 
-// The signed-in operator and role. Every role reads everything; admin manages apps, keys, alerts and
-// the exception workflow; superadmin also manages users.
+// The signed-in operator and role, or null when nobody is signed in. Every role reads everything;
+// admin manages apps, keys, alerts and the exception workflow; superadmin also manages users.
 export function useMe() {
   return useQuery({
     queryKey: ["me"],
-    queryFn: ({ signal }) => api.get<Me>("/api/auth/me", undefined, signal),
+    queryFn: async ({ signal }): Promise<Me | null> => {
+      try {
+        return await api.get<Me>("/api/auth/me", undefined, signal);
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 401) return null;
+        throw e;
+      }
+    },
     staleTime: 60_000,
   });
 }
@@ -127,10 +135,9 @@ export function useAcceptInvite(token: string) {
   return useMutation({
     mutationFn: (password: string) =>
       api.post<AuthResponse>(`/api/auth/invites/${encodeURIComponent(token)}/accept`, { password }),
-    onSuccess: (data) => {
+    onSuccess: () => {
       window.history.replaceState(null, "", "/");
-      setEmail(data.email);
-      setToken(data.token);
+      return refreshSession();
     },
   });
 }
@@ -161,13 +168,9 @@ export function useRevokeSession() {
 
 // Ends every session, this one too, so the dashboard returns to sign-in.
 export function useSignOutEverywhere() {
-  const qc = useQueryClient();
   return useMutation({
     mutationFn: () => api.del<void>("/api/auth/sessions"),
-    onSuccess: () => {
-      clearToken();
-      qc.clear();
-    },
+    onSuccess: () => markSignedOut(),
   });
 }
 
@@ -221,13 +224,9 @@ export function useDeleteUser() {
 
 // Revoke the session server-side, then clear local credentials and cached data either way.
 export function useLogout() {
-  const qc = useQueryClient();
   return useMutation({
     mutationFn: () => api.post<void>("/api/auth/logout"),
-    onSettled: () => {
-      clearToken();
-      qc.clear();
-    },
+    onSettled: () => markSignedOut(),
   });
 }
 

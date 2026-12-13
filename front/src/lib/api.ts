@@ -1,8 +1,8 @@
-// Thin fetch wrapper for the Query API: attaches the operator Bearer token,
-// parses RFC7807 problem+json errors into a typed ApiError, and clears the token
-// on 401 so the UI falls back to the AuthGate (login / register).
+// Thin fetch wrapper for the Query API: the session cookie goes along by itself
+// (same origin), RFC7807 problem+json errors become a typed ApiError, and a 401
+// signs the dashboard out so the UI falls back to the AuthGate (login / register).
 
-import { QUERY_API_BASE, clearToken, getToken } from "./auth";
+import { QUERY_API_BASE, notifySignedOut } from "./auth";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -51,22 +51,21 @@ async function request<T>(
   path: string,
   opts: { query?: Query; body?: unknown; signal?: AbortSignal } = {},
 ): Promise<T> {
-  const token = getToken();
   const headers: Record<string, string> = { Accept: "application/json" };
-  if (token) headers.Authorization = `Bearer ${token}`;
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
 
   const res = await fetch(buildUrl(path, opts.query), {
     method,
     headers,
     signal: opts.signal,
+    credentials: "same-origin",
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
   });
 
   // A 401 from a normal API call means the session expired — drop it so the UI returns to login.
   // Auth endpoints are exempt: their 401 ("invalid email or password") must reach the form.
   if (res.status === 401 && !path.startsWith("/api/auth/")) {
-    clearToken();
+    notifySignedOut();
     throw new ApiError(401, "Unauthorized", "Your session has expired. Please sign in again.");
   }
   if (!res.ok) throw await parseError(res);

@@ -12,8 +12,8 @@ npm run dev                 # http://localhost:5173, proxying /api to :5001
 
 Make sure the backend is running (`docker compose up -d` in `../infrastructure` — it pulls the
 release images, so there is nothing to compile just to get an API to develop against). On first
-load you **create an operator account** (email + password) or **sign in**; the session token is kept
-in `localStorage` and sent as `Authorization: Bearer`.
+load you **create an operator account** (email + password) or **sign in**; the session lives in an
+httpOnly, SameSite=Strict cookie that page scripts cannot read.
 
 | Script | Purpose |
 |---|---|

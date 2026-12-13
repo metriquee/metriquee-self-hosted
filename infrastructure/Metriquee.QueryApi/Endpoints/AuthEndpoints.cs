@@ -14,10 +14,9 @@ public static class AuthEndpoints
     private static readonly SemaphoreSlim RegisterLock = new(1, 1);
 
     /// <summary>
-    ///     Email/password login for the dashboard. These routes are intentionally NOT behind
-    ///     <see cref="OperatorAuthFilter" /> (register/login establish a session; logout revokes the
-    ///     presented one). On success they return an opaque bearer token the client sends as
-    ///     <c>Authorization: Bearer</c> on every subsequent API call.
+    ///     Email/password login for the dashboard. Register, login and link acceptance are NOT behind
+    ///     <see cref="OperatorAuthFilter" />: they establish a session and set it as an httpOnly cookie
+    ///     (<see cref="SessionCookie" />) that the browser sends on every later API call.
     /// </summary>
     public static WebApplication MapAuthEndpoints(this WebApplication app)
     {
@@ -59,8 +58,7 @@ public static class AuthEndpoints
                 RegisterLock.Release();
             }
 
-            var (token, expiresAt) = await sessions.CreateAsync(email, http, ct);
-            return Results.Ok(new AuthResponse(token, email, expiresAt));
+            return await SignInAsync(http, sessions, email, ct);
         });
 
         auth.MapPost("/login", async Task<IResult> (
@@ -90,8 +88,7 @@ public static class AuthEndpoints
                 return ApiResults.Forbidden("This account is deactivated. Ask a superadmin to reactivate it.");
 
             await users.ResetFailedLoginsAsync(email, ct);
-            var (token, expiresAt) = await sessions.CreateAsync(email, http, ct);
-            return Results.Ok(new AuthResponse(token, email, expiresAt));
+            return await SignInAsync(http, sessions, email, ct);
         });
 
         // Who is signed in and with which role; the dashboard shows or hides actions by it.
@@ -145,8 +142,7 @@ public static class AuthEndpoints
                 await sessions.RevokeAllForAsync(invite.Email, ct);
             }
 
-            var (sessionToken, expiresAt) = await sessions.CreateAsync(invite.Email, http, ct);
-            return Results.Ok(new AuthResponse(sessionToken, invite.Email, expiresAt));
+            return await SignInAsync(http, sessions, invite.Email, ct);
         });
 
         // Changing the password needs the current one and signs out every other session.
@@ -193,21 +189,27 @@ public static class AuthEndpoints
             HttpContext http, OperatorSessionStore sessions, CancellationToken ct) =>
         {
             await sessions.RevokeAllForAsync(http.RequireOperator().Email, ct);
+            SessionCookie.Clear(http);
             return Results.NoContent();
         }).AddEndpointFilter<OperatorAuthFilter>();
 
         auth.MapPost("/logout", async Task<IResult> (
             HttpContext http, OperatorSessionStore sessions, CancellationToken ct) =>
         {
-            const string prefix = "Bearer ";
-            var header = http.Request.Headers.Authorization.ToString();
-            if (header.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                await sessions.RevokeAsync(header[prefix.Length..].Trim(), ct);
-
+            if (SessionCookie.Read(http.Request) is { } token) await sessions.RevokeAsync(token, ct);
+            SessionCookie.Clear(http);
             return Results.NoContent();
         });
 
         return app;
+    }
+
+    private static async Task<IResult> SignInAsync(HttpContext http, OperatorSessionStore sessions, string email,
+        CancellationToken ct)
+    {
+        var (token, expiresAt) = await sessions.CreateAsync(email, http, ct);
+        SessionCookie.Write(http, token, sessions.MaxLifetime);
+        return Results.Ok(new AuthResponse(email, expiresAt));
     }
 
     private static IResult Locked(HttpContext http, DateTime lockedUntil) =>
