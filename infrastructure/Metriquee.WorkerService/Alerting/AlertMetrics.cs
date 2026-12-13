@@ -7,7 +7,7 @@ namespace Metriquee.WorkerService.Alerting;
 ///     The window aggregations behind the threshold alert conditions, run directly against the worker's
 ///     Mongo (the same collections the query API reads). Field paths use the worker's PascalCase BSON names;
 ///     <c>$percentile</c> requires MongoDB 7.0+ (already a query-API requirement). Each call is scoped to one
-///     app's ingest key and an optional environment.
+///     app and an optional environment.
 /// </summary>
 internal sealed class AlertMetrics(IMongoDatabase database)
 {
@@ -16,11 +16,11 @@ internal sealed class AlertMetrics(IMongoDatabase database)
 
     /// <summary>Request count and 5xx percentage over the window.</summary>
     public async Task<(long Count, double FiveXxPercent)> ErrorRateAsync(
-        string apiKey, DateTime from, DateTime to, string? env, CancellationToken ct)
+        string appId, DateTime from, DateTime to, string? env, CancellationToken ct)
     {
         var pipeline = new[]
         {
-            new BsonDocument("$match", Match(apiKey, from, to, env)),
+            new BsonDocument("$match", Match(appId, from, to, env)),
             new BsonDocument("$group", new BsonDocument
             {
                 { "_id", BsonNull.Value },
@@ -49,11 +49,11 @@ internal sealed class AlertMetrics(IMongoDatabase database)
 
     /// <summary>Approximate p95 of <c>DurationMs</c> over the window; null when there are no requests.</summary>
     public async Task<double?> LatencyP95Async(
-        string apiKey, DateTime from, DateTime to, string? env, CancellationToken ct)
+        string appId, DateTime from, DateTime to, string? env, CancellationToken ct)
     {
         var pipeline = new[]
         {
-            new BsonDocument("$match", Match(apiKey, from, to, env)),
+            new BsonDocument("$match", Match(appId, from, to, env)),
             new BsonDocument("$group", new BsonDocument
             {
                 { "_id", BsonNull.Value },
@@ -74,22 +74,22 @@ internal sealed class AlertMetrics(IMongoDatabase database)
             : null;
     }
 
-    public Task<double?> CpuAvgAsync(string apiKey, DateTime from, DateTime to, string? env, CancellationToken ct) =>
-        AvgAsync("$CpuProcessPercent", apiKey, from, to, env, ct);
+    public Task<double?> CpuAvgAsync(string appId, DateTime from, DateTime to, string? env, CancellationToken ct) =>
+        AvgAsync("$CpuProcessPercent", appId, from, to, env, ct);
 
-    public Task<double?> MemoryAvgAsync(string apiKey, DateTime from, DateTime to, string? env, CancellationToken ct) =>
-        AvgAsync("$WorkingSetBytes", apiKey, from, to, env, ct);
+    public Task<double?> MemoryAvgAsync(string appId, DateTime from, DateTime to, string? env, CancellationToken ct) =>
+        AvgAsync("$WorkingSetBytes", appId, from, to, env, ct);
 
     /// <summary>Number of metric samples in the window — the heartbeat behind the <c>no-data</c> condition.</summary>
-    public Task<long> MetricsCountAsync(string apiKey, DateTime from, DateTime to, string? env, CancellationToken ct) =>
-        Coll(MetricsEvents).CountDocumentsAsync(Match(apiKey, from, to, env), cancellationToken: ct);
+    public Task<long> MetricsCountAsync(string appId, DateTime from, DateTime to, string? env, CancellationToken ct) =>
+        Coll(MetricsEvents).CountDocumentsAsync(Match(appId, from, to, env), cancellationToken: ct);
 
     private async Task<double?> AvgAsync(
-        string field, string apiKey, DateTime from, DateTime to, string? env, CancellationToken ct)
+        string field, string appId, DateTime from, DateTime to, string? env, CancellationToken ct)
     {
         var pipeline = new[]
         {
-            new BsonDocument("$match", Match(apiKey, from, to, env)),
+            new BsonDocument("$match", Match(appId, from, to, env)),
             new BsonDocument("$group", new BsonDocument
             {
                 { "_id", BsonNull.Value },
@@ -106,11 +106,11 @@ internal sealed class AlertMetrics(IMongoDatabase database)
         (await Coll(collection).Aggregate<BsonDocument>(pipeline, cancellationToken: ct).ToListAsync(ct))
         .FirstOrDefault();
 
-    private static BsonDocument Match(string apiKey, DateTime from, DateTime to, string? env)
+    private static BsonDocument Match(string appId, DateTime from, DateTime to, string? env)
     {
         var doc = new BsonDocument
         {
-            { "ApiKey", apiKey },
+            { "AppId", appId },
             {
                 "Timestamp", new BsonDocument
                 {

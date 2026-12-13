@@ -18,7 +18,7 @@ public sealed class ExceptionIssueDocument
 {
     [BsonId] public string IssueKey { get; set; } = string.Empty;
 
-    public required string ApiKey { get; set; }
+    public required string AppId { get; set; }
     public required string Type { get; set; }
     public required string Message { get; set; }
 

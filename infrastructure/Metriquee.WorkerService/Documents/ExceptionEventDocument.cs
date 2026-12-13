@@ -7,7 +7,7 @@ public sealed class ExceptionEventDocument
 {
     [BsonId] public ObjectId Id { get; set; }
 
-    public required string ApiKey { get; set; }
+    public required string AppId { get; set; }
 
     // Process-wide resource tags from the agent batch (null for older agents).
     public string? Environment { get; set; }

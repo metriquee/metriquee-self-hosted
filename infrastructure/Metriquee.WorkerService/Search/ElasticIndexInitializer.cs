@@ -6,42 +6,45 @@ using Microsoft.Extensions.Options;
 namespace Metriquee.WorkerService.Search;
 
 /// <summary>
-///     Ensures an Elasticsearch index template exists for <c>log-events</c> before the consumer starts
-///     indexing, so newly-created indices get explicit field types instead of relying on dynamic mapping:
-///     <c>searchText</c> analyzed <c>text</c>; <c>timestamp</c> a <c>date</c>; numerics for status/duration;
-///     and every filterable string kept as <c>text</c> + a <c>keyword</c> sub-field (which the query API's
-///     search reads target for exact match + sort). Sent as raw JSON to keep the mapping self-evident.
+///     Ensures the index template behind the <c>log-events</c> data stream exists before the consumer starts
+///     indexing. Every app writes to this one data stream; the <c>appId</c> keyword field scopes each query to
+///     its app. The data stream itself is created by Elasticsearch on the first write. Explicit field types:
+///     <c>searchText</c> analyzed <c>text</c>; <c>@timestamp</c> a <c>date</c>; numerics for status/duration;
+///     <c>appId</c> and <c>id</c> plain keywords; every other filterable string <c>text</c> + a <c>keyword</c>
+///     sub-field (which the query API's search reads target for exact match + sort). Sent as raw JSON to keep
+///     the mapping self-evident.
 ///
-///     Idempotent and best-effort: a template <c>PUT</c> with the same body is a no-op, and any failure is
-///     logged but never blocks the worker (indexing still works via dynamic mapping). Templates apply only
-///     at index creation, so a pre-existing <c>log-events</c> index keeps its mapping until reindexed —
-///     harmless, because the query targets <c>.keyword</c> sub-fields that dynamic mapping also provides.
+///     Idempotent and best-effort: a template <c>PUT</c> with the same body is a no-op, and a failure is
+///     logged but never blocks the worker.
 /// </summary>
 public sealed class ElasticIndexInitializer(
     IOptions<ElasticSearchSettings> settings, ILogger<ElasticIndexInitializer> logger) : IHostedService
 {
-    private const string IndexPattern = "log-events";
+    public const string DataStream = "log-events";
     private const string TemplateName = "log-events";
 
     // Field names are camelCase to match how the Elasticsearch .NET client serializes LogSearchDocument
-    // (its default field-name inference lowercases the first letter), which is also how the query API's
-    // SearchReads references them. Keep these three in agreement, or search filters/sort silently miss.
+    // (its default field-name inference lowercases the first letter; the timestamp is renamed to
+    // @timestamp), which is also how the query API's SearchReads references them. Keep these three in
+    // agreement, or search filters/sort silently miss. Priority 200 puts it above the built-in templates.
     private static string TemplateBody =>
         """
         {
           "index_patterns": ["log-events"],
+          "data_stream": {},
+          "priority": 200,
           "template": {
             "mappings": {
               "properties": {
+                "@timestamp":       { "type": "date" },
                 "searchText":       { "type": "text" },
                 "exceptionMessage": { "type": "text" },
-                "timestamp":        { "type": "date" },
                 "statusCode":       { "type": "integer" },
                 "durationMs":       { "type": "long" },
                 "memoryBytes":      { "type": "long" },
                 "cpuPercent":       { "type": "double" },
-                "id":             { "type": "text", "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } } },
-                "apiKey":         { "type": "text", "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } } },
+                "id":             { "type": "keyword" },
+                "appId":          { "type": "keyword" },
                 "eventType":      { "type": "text", "fields": { "keyword": { "type": "keyword", "ignore_above": 64 } } },
                 "traceId":        { "type": "text", "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } } },
                 "path":           { "type": "text", "fields": { "keyword": { "type": "keyword", "ignore_above": 2048 } } },
@@ -72,17 +75,17 @@ public sealed class ElasticIndexInitializer(
             using var response = await http.PutAsync(url, content, cancellationToken);
 
             if (response.IsSuccessStatusCode)
-                logger.LogInformation("Elasticsearch index template '{Template}' ensured for '{Index}'",
-                    TemplateName, IndexPattern);
+                logger.LogInformation("Elasticsearch index template '{Template}' ensured for data stream '{Stream}'",
+                    TemplateName, DataStream);
             else
                 logger.LogWarning(
-                    "Failed to ensure Elasticsearch index template '{Template}' ({Status}); falling back to " +
-                    "dynamic mapping", TemplateName, (int)response.StatusCode);
+                    "Failed to ensure Elasticsearch index template '{Template}' ({Status}); search indexing " +
+                    "will fail until it exists", TemplateName, (int)response.StatusCode);
         }
         catch (Exception ex)
         {
             logger.LogWarning(ex,
-                "Could not create Elasticsearch index template '{Template}'; indexing continues with dynamic mapping",
+                "Could not create Elasticsearch index template '{Template}'; search indexing will fail until it exists",
                 TemplateName);
         }
     }
