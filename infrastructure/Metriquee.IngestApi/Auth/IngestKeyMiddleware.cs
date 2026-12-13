@@ -5,7 +5,8 @@ namespace Metriquee.IngestApi.Auth;
 /// <summary>
 ///     First step of every ingest request (<c>/api/logs*</c>): checks <c>X-Api-Key</c> before anything reads
 ///     the body, so a request without a valid key costs a header lookup and gets 401 at once. The order after
-///     it is: per-key rate limit (429) → the 10 MB limit (413) → JSON parsing.
+///     it is: per-key rate limit (429) → gzip decompression → the 10 MB limit (also on the decompressed
+///     body, 413) → JSON parsing.
 /// </summary>
 public sealed class IngestKeyMiddleware(RequestDelegate next)
 {
@@ -48,6 +49,16 @@ public sealed class IngestKeyMiddleware(RequestDelegate next)
         {
             await Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Unauthorized",
                 detail: $"A valid {HeaderName} header is required.").ExecuteAsync(http);
+            return;
+        }
+
+        // Only gzip is accepted; anything else would reach the JSON parser still compressed.
+        var encoding = http.Request.Headers.ContentEncoding.ToString();
+        if (encoding.Length > 0 && !encoding.Equals("gzip", StringComparison.OrdinalIgnoreCase))
+        {
+            await Results.Problem(statusCode: StatusCodes.Status415UnsupportedMediaType,
+                title: "Unsupported Content-Encoding", detail: "Send the body uncompressed or gzip-compressed.")
+                .ExecuteAsync(http);
             return;
         }
 
