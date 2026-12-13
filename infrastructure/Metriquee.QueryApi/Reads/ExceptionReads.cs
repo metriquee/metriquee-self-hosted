@@ -10,7 +10,7 @@ namespace Metriquee.QueryApi.Reads;
 public sealed class ExceptionReads(MongoCollections collections)
 {
     public async Task<Paged<ExceptionGroup>> GroupsAsync(
-        string apiKey, TimeRange range, string? type, string? path, int offset, int limit, CancellationToken ct,
+        string appId, TimeRange range, string? type, string? path, int offset, int limit, CancellationToken ct,
         string? env = null, string? release = null, string? status = null, string? assignee = null)
     {
         var extra = new List<BsonElement>();
@@ -20,7 +20,7 @@ public sealed class ExceptionReads(MongoCollections collections)
 
         var stages = new List<BsonDocument>
         {
-            new("$match", Agg.Match(apiKey, range, extra.ToArray())),
+            new("$match", Agg.Match(appId, range, extra.ToArray())),
             new("$group", GroupStage())
         };
         stages.AddRange(IssueLookupStages());
@@ -48,7 +48,7 @@ public sealed class ExceptionReads(MongoCollections collections)
     }
 
     public async Task<ExceptionGroupDetail?> GroupDetailAsync(
-        string apiKey, string groupId, TimeRange range, Cursor? cursor, int limit, CancellationToken ct,
+        string appId, string groupId, TimeRange range, Cursor? cursor, int limit, CancellationToken ct,
         string? env = null, string? release = null)
     {
         if (!TryDecodeGroupId(groupId, out var type, out var message)) return null;
@@ -59,7 +59,7 @@ public sealed class ExceptionReads(MongoCollections collections)
 
         var headerStages = new List<BsonDocument>
         {
-            new("$match", Agg.Match(apiKey, range, headerExtra.ToArray())),
+            new("$match", Agg.Match(appId, range, headerExtra.ToArray())),
             new("$group", GroupStage())
         };
         headerStages.AddRange(IssueLookupStages());
@@ -72,7 +72,7 @@ public sealed class ExceptionReads(MongoCollections collections)
         var fb = Builders<ExceptionEventReadModel>.Filter;
         var filters = new List<FilterDefinition<ExceptionEventReadModel>>
         {
-            fb.Eq(x => x.ApiKey, apiKey),
+            fb.Eq(x => x.AppId, appId),
             fb.Eq(x => x.Type, type),
             fb.Eq(x => x.Message, message),
             fb.Gte(x => x.Timestamp, range.From),
@@ -92,11 +92,11 @@ public sealed class ExceptionReads(MongoCollections collections)
         return new ExceptionGroupDetail(MapGroup(header), page.Items, page.NextCursor, MapComments(header));
     }
 
-    public async Task<IReadOnlyList<ExceptionOccurrence>> ByTraceAsync(string apiKey, string traceId,
+    public async Task<IReadOnlyList<ExceptionOccurrence>> ByTraceAsync(string appId, string traceId,
         CancellationToken ct)
     {
         var docs = await collections.Exceptions
-            .Find(x => x.ApiKey == apiKey && x.TraceId == traceId)
+            .Find(x => x.AppId == appId && x.TraceId == traceId)
             .SortByDescending(x => x.Timestamp)
             .Limit(200)
             .ToListAsync(ct);

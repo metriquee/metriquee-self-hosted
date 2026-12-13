@@ -21,7 +21,7 @@ namespace Metriquee.QueryApi.Tests;
 public class QueryApiTests(MongoFixture mongo)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private static readonly string AppId = AppRegistry.ComputeAppId(QueryApiFactory.IngestKey);
+    private const string AppId = QueryApiFactory.TestAppId;
 
     [SkippableFact]
     public async Task Query_route_requires_authentication()
@@ -87,7 +87,7 @@ public class QueryApiTests(MongoFixture mongo)
         await ctx.Exceptions().InsertOneAsync(new ExceptionEventReadModel
         {
             Id = ObjectId.GenerateNewId(),
-            ApiKey = QueryApiFactory.IngestKey,
+            AppId = AppId,
             Timestamp = now,
             Type = "System.InvalidOperationException",
             Message = "boom",
@@ -272,7 +272,7 @@ public class QueryApiTests(MongoFixture mongo)
         return new HttpEventReadModel
         {
             Id = ObjectId.GenerateNewId(),
-            ApiKey = QueryApiFactory.IngestKey,
+            AppId = AppId,
             Timestamp = ts,
             Path = path,
             Method = method,
@@ -319,16 +319,24 @@ public class QueryApiTests(MongoFixture mongo)
         // registry to load it, so {AppId} resolves on the very next request.
         public async Task RegisterTestAppAsync()
         {
-            var appId = AppRegistry.ComputeAppId(QueryApiFactory.IngestKey);
             await Db.GetCollection<RegisteredAppDocument>("app_registry").ReplaceOneAsync(
-                Builders<RegisteredAppDocument>.Filter.Eq("_id", appId),
+                Builders<RegisteredAppDocument>.Filter.Eq("_id", AppId),
                 new RegisteredAppDocument
                 {
-                    AppId = appId,
+                    AppId = AppId,
                     Name = "Test App",
-                    ApiKey = QueryApiFactory.IngestKey,
                     Env = "test",
-                    CreatedAt = DateTime.UtcNow
+                    CreatedAt = DateTime.UtcNow,
+                    Keys =
+                    [
+                        new IngestKeyDocument
+                        {
+                            KeyId = "test-key-id",
+                            Hash = IngestKeys.Hash(QueryApiFactory.IngestKey),
+                            Prefix = IngestKeys.Prefix(QueryApiFactory.IngestKey),
+                            CreatedAt = DateTime.UtcNow
+                        }
+                    ]
                 },
                 new ReplaceOptions { IsUpsert = true });
 

@@ -62,7 +62,8 @@ public sealed class MongoCollectionFixture : ICollectionFixture<MongoFixture>
 public sealed class QueryApiFactory(string connectionString, string database, bool allowRegistration = false)
     : WebApplicationFactory<Program>
 {
-    public const string IngestKey = "test-key";
+    public const string IngestKey = "mq_test_0123456789abcdef0123456789abcdef01234567";
+    public const string TestAppId = "0193b4c2a1f07c3d9e8f00112233aabb";
 
     /// <summary>Messages the API published (no RabbitMQ in tests).</summary>
     public RecordingPublisher Published { get; } = new();

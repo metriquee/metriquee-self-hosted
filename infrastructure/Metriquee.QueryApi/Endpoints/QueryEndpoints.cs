@@ -48,7 +48,7 @@ public static class QueryEndpoints
                 return ApiResults.BadRequest("Field 'name' is required.");
 
             var env = string.IsNullOrWhiteSpace(request.Env) ? "prod" : request.Env.Trim();
-            var doc = await store.RegisterAsync(request.Name.Trim(), env, ct);
+            var (doc, rawKey) = await store.RegisterAsync(request.Name.Trim(), env, ct);
             await events.PublishAsync(doc.AppId, AppRegistryChanges.AppCreated, ct);
 
             return Results.Created($"/api/apps/{doc.AppId}", new
@@ -56,8 +56,8 @@ public static class QueryEndpoints
                 appId = doc.AppId,
                 name = doc.Name,
                 env = doc.Env,
-                apiKey = doc.ApiKey,
-                connectionString = ConnectionStrings.Build(ingest.Resolve(), doc.ApiKey)
+                apiKey = rawKey,
+                connectionString = ConnectionStrings.Build(ingest.Resolve(), rawKey)
             });
         });
 
@@ -92,9 +92,9 @@ public static class QueryEndpoints
             if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
             if (!TryRange(from, to, limits.Value, out var range, out var rangeError)) return rangeError;
 
-            var httpStats = await http.OverviewAsync(resolved.ApiKey, range, ct, env, release);
-            var resources = await metrics.ResourcesAsync(resolved.ApiKey, range, ct, env, release);
-            var healthSummary = await health.CurrentSummaryAsync(resolved.ApiKey, ct);
+            var httpStats = await http.OverviewAsync(resolved.AppId, range, ct, env, release);
+            var resources = await metrics.ResourcesAsync(resolved.AppId, range, ct, env, release);
+            var healthSummary = await health.CurrentSummaryAsync(resolved.AppId, ct);
 
             return Results.Ok(new OverviewResponse(resolved.AppId, range.From, range.To, httpStats, healthSummary,
                 resources));
@@ -105,7 +105,7 @@ public static class QueryEndpoints
             string appId, AppRegistry registry, AppReads reads, CancellationToken ct) =>
         {
             if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
-            return Results.Ok(await reads.DimensionsAsync(resolved.ApiKey, ct));
+            return Results.Ok(await reads.DimensionsAsync(resolved.AppId, ct));
         });
     }
 
@@ -130,7 +130,7 @@ public static class QueryEndpoints
             Cursor? keyset = null;
             if (Cursor.TryDecode(cursor, out var c)) keyset = c;
 
-            var page = await http.ListAsync(resolved.ApiKey, range, path, method, statusFilter, minDuration,
+            var page = await http.ListAsync(resolved.AppId, range, path, method, statusFilter, minDuration,
                 keyset, ResolveLimit(limit, limits.Value), ct, env, release);
             return Results.Ok(page);
         });
@@ -140,7 +140,7 @@ public static class QueryEndpoints
         {
             if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
 
-            var detail = await http.DetailAsync(resolved.ApiKey, eventId, ct);
+            var detail = await http.DetailAsync(resolved.AppId, eventId, ct);
             return detail is null ? ApiResults.NotFound($"No http event '{eventId}'.") : Results.Ok(detail);
         });
 
@@ -151,7 +151,7 @@ public static class QueryEndpoints
             if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
             if (!TryRange(from, to, limits.Value, out var range, out var rangeError)) return rangeError;
 
-            return Results.Ok(await http.EndpointsAsync(resolved.ApiKey, range, ct, env, release));
+            return Results.Ok(await http.EndpointsAsync(resolved.AppId, range, ct, env, release));
         });
     }
 
@@ -166,7 +166,7 @@ public static class QueryEndpoints
             if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
             if (!TryRange(from, to, limits.Value, out var range, out var rangeError)) return rangeError;
 
-            var page = await exceptions.GroupsAsync(resolved.ApiKey, range, type, path,
+            var page = await exceptions.GroupsAsync(resolved.AppId, range, type, path,
                 OffsetCursor.Decode(cursor), ResolveLimit(limit, limits.Value), ct, env, release, status, assignee);
             return Results.Ok(page);
         });
@@ -185,7 +185,7 @@ public static class QueryEndpoints
             if (!string.IsNullOrEmpty(request.Status) && !ExceptionIssueStore.IsValidStatus(request.Status))
                 return ApiResults.BadRequest("Status must be one of: open, resolved, ignored.");
 
-            var updated = await issues.ApplyAsync(resolved.ApiKey, type, message, request,
+            var updated = await issues.ApplyAsync(resolved.AppId, type, message, request,
                 http.RequireOperator().Email, ct);
             return Results.Ok(ExceptionIssueStore.ToView(updated));
         });
@@ -201,7 +201,7 @@ public static class QueryEndpoints
             if (request is null || string.IsNullOrWhiteSpace(request.Text))
                 return ApiResults.BadRequest("Field 'text' is required.");
 
-            var updated = await issues.AddCommentAsync(resolved.ApiKey, type, message, request.Text.Trim(),
+            var updated = await issues.AddCommentAsync(resolved.AppId, type, message, request.Text.Trim(),
                 http.RequireOperator().Email, ct);
             return Results.Ok(ExceptionIssueStore.ToView(updated));
         });
@@ -218,7 +218,7 @@ public static class QueryEndpoints
             Cursor? keyset = null;
             if (Cursor.TryDecode(cursor, out var c)) keyset = c;
 
-            var detail = await exceptions.GroupDetailAsync(resolved.ApiKey, groupId, range, keyset,
+            var detail = await exceptions.GroupDetailAsync(resolved.AppId, groupId, range, keyset,
                 ResolveLimit(limit, limits.Value), ct, env, release);
             return detail is null
                 ? ApiResults.NotFound($"No exception group '{groupId}' in range.")
@@ -246,7 +246,7 @@ public static class QueryEndpoints
                 statusFilter = parsed;
             }
 
-            var page = await search.SearchAsync(resolved.ApiKey, range, q, type, path, method, statusFilter,
+            var page = await search.SearchAsync(resolved.AppId, range, q, type, path, method, statusFilter,
                 traceId, env, release, cursor, ResolveLimit(limit, limits.Value), ct);
             return Results.Ok(page);
         });
@@ -260,8 +260,8 @@ public static class QueryEndpoints
         {
             if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
 
-            var httpEvents = await http.ByTraceAsync(resolved.ApiKey, traceId, ct);
-            var exceptionEvents = await exceptions.ByTraceAsync(resolved.ApiKey, traceId, ct);
+            var httpEvents = await http.ByTraceAsync(resolved.AppId, traceId, ct);
+            var exceptionEvents = await exceptions.ByTraceAsync(resolved.AppId, traceId, ct);
 
             if (httpEvents.Count == 0 && exceptionEvents.Count == 0)
                 return ApiResults.NotFound($"No events for traceId '{traceId}'.");
@@ -284,7 +284,7 @@ public static class QueryEndpoints
             if (!StepSpec.TryParse(step, range, out var stepSpec, out var stepError))
                 return ApiResults.BadRequest(stepError!);
 
-            return Results.Ok(await metrics.SeriesAsync(resolved.ApiKey, range, groups, stepSpec, ct, env, release));
+            return Results.Ok(await metrics.SeriesAsync(resolved.AppId, range, groups, stepSpec, ct, env, release));
         });
     }
 
@@ -300,7 +300,7 @@ public static class QueryEndpoints
             Cursor? keyset = null;
             if (Cursor.TryDecode(cursor, out var c)) keyset = c;
 
-            return Results.Ok(await health.GetAsync(resolved.ApiKey, range, keyset,
+            return Results.Ok(await health.GetAsync(resolved.AppId, range, keyset,
                 ResolveLimit(limit, limits.Value), ct, env, release));
         });
     }

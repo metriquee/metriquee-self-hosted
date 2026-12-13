@@ -114,9 +114,6 @@ export function TopBar({ apps, appId }: { apps: AppSummary[]; appId: string | un
                         {a.appId} · {relTime(a.lastSeenAt)}
                       </span>
                     </span>
-                    {!a.registered && (
-                      <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--warn)" }}>unregistered</span>
-                    )}
                   </button>
                 );
               })}

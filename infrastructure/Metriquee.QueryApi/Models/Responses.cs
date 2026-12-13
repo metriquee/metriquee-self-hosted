@@ -6,10 +6,10 @@ namespace Metriquee.QueryApi.Models;
 public sealed record AppSummary(
     string AppId,
     string Name,
-    bool Registered,
+    string Env,
+    DateTime CreatedAt,
     DateTimeOffset? LastSeenAt,
-    string? CurrentHealth,
-    string ConnectionString);
+    string? CurrentHealth);
 
 // Registration request body for POST /api/apps.
 public sealed record RegisterAppRequest(string Name, string? Env);

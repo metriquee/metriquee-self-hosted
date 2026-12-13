@@ -8,32 +8,32 @@ namespace Metriquee.QueryApi.Reads;
 public sealed class HealthReads(MongoCollections collections)
 {
     /// <summary>Latest known health status for an app (used by the apps list); null if none.</summary>
-    public async Task<string?> CurrentStatusAsync(string apiKey, CancellationToken ct)
+    public async Task<string?> CurrentStatusAsync(string appId, CancellationToken ct)
     {
-        return (await LatestAsync(apiKey, ct))?.Status;
+        return (await LatestAsync(appId, ct))?.Status;
     }
 
     /// <summary>Latest health status + timestamp for the overview tile; null if none.</summary>
-    public async Task<HealthSummary?> CurrentSummaryAsync(string apiKey, CancellationToken ct)
+    public async Task<HealthSummary?> CurrentSummaryAsync(string appId, CancellationToken ct)
     {
-        var latest = await LatestAsync(apiKey, ct);
+        var latest = await LatestAsync(appId, ct);
         return latest is null ? null : new HealthSummary(latest.Status, latest.Timestamp);
     }
 
-    private async Task<HealthEventReadModel?> LatestAsync(string apiKey, CancellationToken ct)
+    private async Task<HealthEventReadModel?> LatestAsync(string appId, CancellationToken ct)
     {
         return await collections.Health
-            .Find(x => x.ApiKey == apiKey)
+            .Find(x => x.AppId == appId)
             .SortByDescending(x => x.Timestamp)
             .Limit(1)
             .FirstOrDefaultAsync(ct);
     }
 
-    public async Task<HealthResponse> GetAsync(string apiKey, TimeRange range, Cursor? cursor, int limit,
+    public async Task<HealthResponse> GetAsync(string appId, TimeRange range, Cursor? cursor, int limit,
         CancellationToken ct, string? env = null, string? release = null)
     {
         var current = await collections.Health
-            .Find(x => x.ApiKey == apiKey)
+            .Find(x => x.AppId == appId)
             .SortByDescending(x => x.Timestamp)
             .Limit(1)
             .FirstOrDefaultAsync(ct);
@@ -41,7 +41,7 @@ public sealed class HealthReads(MongoCollections collections)
         var fb = Builders<HealthEventReadModel>.Filter;
         var filters = new List<FilterDefinition<HealthEventReadModel>>
         {
-            fb.Eq(x => x.ApiKey, apiKey),
+            fb.Eq(x => x.AppId, appId),
             fb.Gte(x => x.Timestamp, range.From),
             fb.Lte(x => x.Timestamp, range.To)
         };

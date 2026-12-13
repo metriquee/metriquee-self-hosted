@@ -22,16 +22,16 @@ public sealed class ExceptionIssueStore(MongoCollections collections)
     }
 
     public async Task<ExceptionIssueReadModel> ApplyAsync(
-        string apiKey, string type, string message, UpdateIssueRequest req, string operatorEmail,
+        string appId, string type, string message, UpdateIssueRequest req, string operatorEmail,
         CancellationToken ct)
     {
-        var issueKey = IssueKey.Compute(apiKey, type, message);
+        var issueKey = IssueKey.Compute(appId, type, message);
         var now = DateTimeOffset.UtcNow;
         var b = Builders<ExceptionIssueReadModel>.Update;
 
         var updates = new List<UpdateDefinition<ExceptionIssueReadModel>>
         {
-            b.SetOnInsert(x => x.ApiKey, apiKey),
+            b.SetOnInsert(x => x.AppId, appId),
             b.SetOnInsert(x => x.Type, type),
             b.SetOnInsert(x => x.Message, message),
             b.SetOnInsert(x => x.FirstSeen, now),
@@ -85,14 +85,14 @@ public sealed class ExceptionIssueStore(MongoCollections collections)
     }
 
     public async Task<ExceptionIssueReadModel> AddCommentAsync(
-        string apiKey, string type, string message, string text, string operatorEmail, CancellationToken ct)
+        string appId, string type, string message, string text, string operatorEmail, CancellationToken ct)
     {
-        var issueKey = IssueKey.Compute(apiKey, type, message);
+        var issueKey = IssueKey.Compute(appId, type, message);
         var now = DateTimeOffset.UtcNow;
         var b = Builders<ExceptionIssueReadModel>.Update;
 
         var update = b.Combine(
-            b.SetOnInsert(x => x.ApiKey, apiKey),
+            b.SetOnInsert(x => x.AppId, appId),
             b.SetOnInsert(x => x.Type, type),
             b.SetOnInsert(x => x.Message, message),
             b.SetOnInsert(x => x.Status, "open"),

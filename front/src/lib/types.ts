@@ -24,12 +24,12 @@ export interface AuthStatus {
 
 // ---- Apps ----
 export interface AppSummary {
-  appId: string;
+  appId: string; // fixed GUID, never changes for the app's lifetime
   name: string;
-  registered: boolean;
+  env: string;
+  createdAt: string; // ISO-8601 UTC
   lastSeenAt: string | null; // ISO-8601 UTC
   currentHealth: HealthStatus | null;
-  connectionString: string; // endpoint + key combined — paste into the package config
 }
 
 // ---- Shared value objects ----

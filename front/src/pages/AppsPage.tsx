@@ -15,13 +15,6 @@ export function AppsPage() {
   const [registerOpen, setRegisterOpen] = useState(false);
   const [editApp, setEditApp] = useState<AppSummary | null>(null);
   const [deleteApp, setDeleteApp] = useState<AppSummary | null>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-
-  const copyConnectionString = (appId: string, connectionString: string) => {
-    navigator.clipboard?.writeText(connectionString).catch(() => {});
-    setCopiedId(appId);
-    setTimeout(() => setCopiedId((id) => (id === appId ? null : id)), 1300);
-  };
 
   return (
     <div style={{ padding: "18px 22px 40px" }}>
@@ -48,45 +41,33 @@ export function AppsPage() {
           {data.map((a) => {
             const hm = healthMeta(a.currentHealth);
             return (
-              // minWidth:0 lets the 1fr track shrink below its content width —
-              // without it the connection string cannot ellipsize and the
-              // second column overflows the viewport.
+              // minWidth:0 lets the 1fr track shrink below its content width.
               <div key={a.appId} className="card" style={{ padding: "16px 18px", minWidth: 0 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 11, marginBottom: 14 }}>
                   <span style={{ width: 10, height: 10, borderRadius: "50%", background: hm.color, boxShadow: `0 0 0 4px ${hm.soft}`, flex: "none" }} />
                   <span style={{ fontSize: "var(--fs-body)", fontWeight: "var(--fw-bold)" }}>{a.name}</span>
-                  {!a.registered && <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--warn)", padding: "2px 6px", borderRadius: "var(--r-sm)", background: "var(--warn-soft)" }}>unregistered</span>}
+                  <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", padding: "2px 6px", borderRadius: "var(--r-sm)", background: "var(--surface-2)" }}>{a.env}</span>
                   <span style={{ flex: 1 }} />
                   <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", color: hm.color }}>{hm.label}</span>
                 </div>
 
-                <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "9px 12px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: "var(--r-lg)" }}>
-                  <span style={{ fontSize: "var(--fs-caption)", textTransform: "uppercase", color: "var(--text-3)", fontWeight: "var(--fw-bold)", letterSpacing: ".04em", flex: "none" }}>connection string</span>
-                  <span className="mono" style={{ flex: 1, minWidth: 0, fontSize: "var(--fs-caption)", color: "var(--text-2)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{a.connectionString}</span>
-                  <button onClick={() => copyConnectionString(a.appId, a.connectionString)} className="btn-ghost" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: "var(--fs-caption)", color: copiedId === a.appId ? "var(--ok)" : "var(--accent-2)", flex: "none" }}>
-                    <Icon name={copiedId === a.appId ? "check" : "copy"} size={13} strokeWidth={2} />
-                    {copiedId === a.appId ? "Copied" : "Copy"}
-                  </button>
-                </div>
+                <div className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>appId {a.appId}</div>
 
                 <div className="mono" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 11, fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>
                   <span>last seen {relTime(a.lastSeenAt)}</span>
                   <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-                    {a.registered && (
-                      <>
+                    <>
                         <button onClick={() => setEditApp(a)} className="btn-ghost" title="Rename" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
                           <Icon name="edit" size={13} strokeWidth={2} /> Edit
                         </button>
                         <button onClick={() => setDeleteApp(a)} className="btn-ghost" title="Delete" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: "var(--fs-caption)", color: "var(--err)" }}>
                           <Icon name="trash" size={13} strokeWidth={2} /> Delete
                         </button>
-                      </>
-                    )}
+                    </>
                     <button
                       onClick={() => navigate(`/apps/${a.appId}/overview`)}
                       className="btn-ghost"
-                      disabled={!a.registered}
-                      style={{ fontSize: "var(--fs-caption)", color: a.registered ? "var(--accent-2)" : "var(--text-3)", cursor: a.registered ? "pointer" : "not-allowed" }}
+                      style={{ fontSize: "var(--fs-caption)", color: "var(--accent-2)" }}
                     >
                       Open →
                     </button>

@@ -2,6 +2,7 @@ using Metriquee.QueryApi.Apps;
 using Metriquee.QueryApi.Common;
 using Metriquee.QueryApi.Configuration;
 using Metriquee.QueryApi.Reads;
+using Metriquee.Shared.Apps;
 using Metriquee.Shared.Exceptions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
@@ -52,14 +53,24 @@ public class UnitTests
     }
 
     [Fact]
-    public void AppId_is_deterministic_and_not_the_raw_key()
+    public void Ingest_key_is_stored_as_hash_and_prefix_only()
     {
-        var a = AppRegistry.ComputeAppId("dev-api-key-change-me");
-        var b = AppRegistry.ComputeAppId("dev-api-key-change-me");
+        var key = IngestKeys.Generate("prod");
 
-        Assert.Equal(a, b);
-        Assert.Equal(16, a.Length);
-        Assert.DoesNotContain("dev-api-key", a);
+        Assert.StartsWith("mq_live_", key);
+        Assert.Equal(IngestKeys.Hash(key), IngestKeys.Hash(key));
+        Assert.Equal(64, IngestKeys.Hash(key).Length);
+        Assert.DoesNotContain(key, IngestKeys.Hash(key));
+        Assert.Equal(key[..IngestKeys.PrefixLength], IngestKeys.Prefix(key));
+        Assert.StartsWith("mq_test_", IngestKeys.Generate("staging"));
+    }
+
+    [Fact]
+    public void New_app_ids_are_unique_guids()
+    {
+        var a = AppId.New();
+        Assert.NotEqual(a, AppId.New());
+        Assert.True(Guid.TryParseExact(a, "N", out _));
     }
 
     [Fact]
