@@ -11,6 +11,7 @@ import { EndpointsPage } from "./pages/EndpointsPage";
 import { ExceptionsPage } from "./pages/ExceptionsPage";
 import { ExceptionDetailPage } from "./pages/ExceptionDetailPage";
 import { SearchPage } from "./pages/SearchPage";
+import { LogsPage } from "./pages/LogsPage";
 import { AlertHistoryPage } from "./pages/AlertHistoryPage";
 import { MetricsPage } from "./pages/MetricsPage";
 import { HealthPage } from "./pages/HealthPage";
@@ -52,6 +53,7 @@ export function App() {
           <Route path="/apps/:appId/exceptions" element={<ExceptionsPage />} />
           <Route path="/apps/:appId/exceptions/:groupId" element={<ExceptionDetailPage />} />
           <Route path="/apps/:appId/search" element={<SearchPage />} />
+          <Route path="/apps/:appId/logs" element={<LogsPage />} />
           <Route path="/apps/:appId/alerts/history" element={<AlertHistoryPage />} />
           <Route path="/apps/:appId/metrics" element={<MetricsPage />} />
           <Route path="/apps/:appId/health" element={<HealthPage />} />

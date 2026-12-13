@@ -99,6 +99,15 @@ export function RequestDrawer({ appId, eventId, onClose }: { appId: string; even
                 <Icon name="arrowRight" size={13} stroke="var(--accent-2)" strokeWidth={2} />
               </button>
 
+              <button
+                onClick={() => navigate(`/apps/${appId}/logs?traceId=${encodeURIComponent(data.traceId)}`)}
+                style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", marginTop: -8, marginBottom: 16, padding: "9px 12px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: "var(--r-lg)", cursor: "pointer", font: "inherit", textAlign: "left", color: "var(--text)" }}
+              >
+                <Icon name="logs" size={14} stroke="var(--text-2)" strokeWidth={2} />
+                <span style={{ flex: 1, fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>Logs written during this request</span>
+                <Icon name="arrowRight" size={13} stroke="var(--accent-2)" strokeWidth={2} />
+              </button>
+
               <div style={{ display: "flex", gap: 8, marginBottom: 18 }}>
                 <Stat label="Request size" value={fmtBytes(data.requestSizeBytes)} small flex />
                 <Stat label="Response size" value={fmtBytes(data.responseSizeBytes)} small flex />

@@ -27,5 +27,8 @@ public sealed class LogSearchReadModel
     public string? ExceptionType { get; set; }
     public string? ExceptionMessage { get; set; }
 
+    public string? Level { get; set; }
+    public string? Category { get; set; }
+
     public string SearchText { get; set; } = "";
 }

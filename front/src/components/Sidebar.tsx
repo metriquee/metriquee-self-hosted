@@ -24,6 +24,7 @@ export function Sidebar({ appId }: { appId: string | undefined }) {
     { key: "requests", label: "HTTP requests", icon: "requests", to: `${base}/requests`, match: (p) => p.includes("/requests") },
     { key: "endpoints", label: "Endpoints", icon: "endpoints", to: `${base}/endpoints`, match: (p) => p.includes("/endpoints") },
     { key: "exceptions", label: "Exceptions", icon: "exceptions", to: `${base}/exceptions`, match: (p) => p.includes("/exceptions") },
+    { key: "logs", label: "Logs", icon: "logs", to: `${base}/logs`, match: (p) => p.includes("/logs") },
     { key: "search", label: "Search", icon: "search", to: `${base}/search`, match: (p) => p.includes("/search") },
     { key: "metrics", label: "Runtime metrics", icon: "metrics", to: `${base}/metrics`, match: (p) => p.includes("/metrics") },
     { key: "health", label: "Health", icon: "health", to: `${base}/health`, match: (p) => p.includes("/health") },

@@ -28,6 +28,10 @@ public sealed class BatchLogReceivedConsumer(
     private const string MetricsEventsCollection = "metrics_events";
     private const string HealthEventsCollection = "health_events";
     private const string SdkDropsCollection = "sdk_drops";
+    private const string LogEventsCollection = "log_events";
+
+    // Text a log entry contributes to full-text search: message, properties and the exception, capped.
+    private const int MaxLogSearchText = 16 * 1024;
 
     // Hard cap on a stored body, matching the SDK's MaxBodyBytes ceiling. Enforced here as well so a
     // misconfigured or foreign client cannot store more.
@@ -42,12 +46,13 @@ public sealed class BatchLogReceivedConsumer(
     {
         var appId = batch.AppId;
         logger.LogInformation(
-            "Processing batch from app {AppId}: {Http} http, {Exception} exception, {Metrics} metrics, {Health} health",
+            "Processing batch from app {AppId}: {Http} http, {Exception} exception, {Metrics} metrics, {Health} health, {Logs} log",
             appId,
             batch.HttpEvents.Count,
             batch.ExceptionEvents.Count,
             batch.MetricsEvents.Count,
-            batch.HealthEvents.Count);
+            batch.HealthEvents.Count,
+            batch.LogEvents.Count);
 
         var searchDocs = new List<LogSearchDocument>();
         var tags = new ResourceTags(batch.Environment, batch.Release, batch.Host);
@@ -65,6 +70,9 @@ public sealed class BatchLogReceivedConsumer(
 
         if (batch.HealthEvents.Count > 0)
             healthSignals = await ProcessHealthEvents(appId, tags, messageKey, batch.HealthEvents, searchDocs, ct);
+
+        if (batch.LogEvents.Count > 0)
+            await ProcessLogEvents(appId, tags, messageKey, batch.LogEvents, searchDocs, ct);
 
         if (batch.DroppedEvents is > 0)
             await RecordDroppedEvents(batch, messageKey, ct);
@@ -427,6 +435,64 @@ public sealed class BatchLogReceivedConsumer(
             .Distinct()
             .ToList();
     }
+
+    private async Task ProcessLogEvents(string appId, ResourceTags tags, string messageKey,
+        List<LogEventDto> events, List<LogSearchDocument> searchDocs, CancellationToken ct)
+    {
+        var documents = events.Select((e, i) =>
+        {
+            var docId = EventId(appId, messageKey, "log", i, e.Id);
+            var level = LogLevels.Normalize(e.Level) ?? "Information";
+            var properties = e.Properties?
+                .Where(p => IsSafeFieldName(p.Key))
+                .Take(64)
+                .ToDictionary(p => p.Key, p => p.Value);
+
+            var text = $"{e.Message} {string.Join(" ", properties?.Select(p => $"{p.Key}:{p.Value}") ?? [])} {e.Exception}";
+            searchDocs.Add(new LogSearchDocument
+            {
+                Id = docId.ToString(),
+                AppId = appId,
+                Environment = tags.Environment,
+                Release = tags.Release,
+                Host = tags.Host,
+                Timestamp = e.Timestamp,
+                EventType = "log",
+                TraceId = e.TraceId,
+                Level = level,
+                Category = Short(e.Category),
+                ExceptionType = e.ExceptionType,
+                SearchText = text.Length > MaxLogSearchText ? text[..MaxLogSearchText] : text
+            });
+
+            return new LogEventDocument
+            {
+                Id = docId,
+                AppId = appId,
+                Environment = tags.Environment,
+                Release = tags.Release,
+                Host = tags.Host,
+                Timestamp = e.Timestamp,
+                Level = level,
+                Category = e.Category.Length > 512 ? e.Category[..512] : e.Category,
+                Message = e.Message,
+                MessageTemplate = e.MessageTemplate,
+                EventId = e.EventId,
+                EventName = e.EventName,
+                Properties = properties is { Count: > 0 } ? properties : null,
+                ExceptionType = e.ExceptionType,
+                Exception = e.Exception,
+                TraceId = e.TraceId,
+                SpanId = e.SpanId
+            };
+        }).ToList();
+
+        await InsertNewAsync(LogEventsCollection, documents, d => d.Id, ct);
+    }
+
+    // Property names become Mongo field names: no empty names, '$' prefixes or dots.
+    private static bool IsSafeFieldName(string name) =>
+        name.Length is > 0 and <= 128 && name[0] != '$' && !name.Contains('.') && !name.Contains('\0');
 
     // The SDK reports events it had to drop (queue full) with its next batch; shown on the app's overview.
     private async Task RecordDroppedEvents(BatchLogReceived batch, string messageKey, CancellationToken ct)

@@ -115,3 +115,24 @@ public sealed class HealthEntryReadModel
     public int? IntervalSeconds { get; set; }
     public DateTimeOffset? LastCheckedAt { get; set; }
 }
+[BsonIgnoreExtraElements]
+public sealed class LogEventReadModel
+{
+    [BsonId] public ObjectId Id { get; set; }
+    public string AppId { get; set; } = "";
+    public string? Environment { get; set; }
+    public string? Release { get; set; }
+    public string? Host { get; set; }
+    public DateTimeOffset Timestamp { get; set; }
+    public string Level { get; set; } = "";
+    public string Category { get; set; } = "";
+    public string Message { get; set; } = "";
+    public string? MessageTemplate { get; set; }
+    public int? EventId { get; set; }
+    public string? EventName { get; set; }
+    public Dictionary<string, string?>? Properties { get; set; }
+    public string? ExceptionType { get; set; }
+    public string? Exception { get; set; }
+    public string? TraceId { get; set; }
+    public string? SpanId { get; set; }
+}

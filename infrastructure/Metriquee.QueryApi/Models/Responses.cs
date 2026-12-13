@@ -269,7 +269,9 @@ public sealed record SearchHit(
     string? Environment,
     string? Release,
     string? Host,
-    IReadOnlyList<string> Highlights);
+    IReadOnlyList<string> Highlights,
+    string? Level = null,
+    string? Category = null);
 
 // ---- Traces ----
 public sealed record TraceResponse(
@@ -310,3 +312,21 @@ public sealed record HealthResponse(
     HealthSnapshot? Current,
     IReadOnlyList<HealthTimelinePoint> Timeline,
     string? NextCursor);
+// ---- Logs ----
+public sealed record LogEntry(
+    string Id,
+    DateTimeOffset Timestamp,
+    string Level,
+    string Category,
+    string Message,
+    string? MessageTemplate,
+    int? EventId,
+    string? EventName,
+    IReadOnlyDictionary<string, string?>? Properties,
+    string? ExceptionType,
+    string? Exception,
+    string? TraceId,
+    string? SpanId,
+    string? Environment,
+    string? Release,
+    string? Host);

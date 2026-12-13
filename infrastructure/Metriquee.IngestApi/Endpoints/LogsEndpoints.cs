@@ -13,13 +13,14 @@ public static class LogsEndpoints
             {
                 logger.LogInformation(
                     "Received batch from app {AppId} flushed at {FlushedAt}: " +
-                    "{HttpCount} http, {ExceptionCount} exception, {MetricsCount} metrics, {HealthCount} health events",
+                    "{HttpCount} http, {ExceptionCount} exception, {MetricsCount} metrics, {HealthCount} health, {LogCount} log events",
                     IngestKeyMiddleware.GetKey(http).AppId,
                     payload.FlushedAt,
                     payload.HttpEvents.Count,
                     payload.ExceptionEvents.Count,
                     payload.MetricsEvents.Count,
-                    payload.HealthEvents.Count);
+                    payload.HealthEvents.Count,
+                    payload.LogEvents.Count);
 
                 return Results.Ok();
             })
@@ -37,13 +38,14 @@ public static class LogsEndpoints
 
                 logger.LogInformation(
                     "Received batch from app {AppId} flushed at {FlushedAt}: " +
-                    "{HttpCount} http, {ExceptionCount} exception, {MetricsCount} metrics, {HealthCount} health events",
+                    "{HttpCount} http, {ExceptionCount} exception, {MetricsCount} metrics, {HealthCount} health, {LogCount} log events",
                     appId,
                     payload.FlushedAt,
                     payload.HttpEvents.Count,
                     payload.ExceptionEvents.Count,
                     payload.MetricsEvents.Count,
-                    payload.HealthEvents.Count);
+                    payload.HealthEvents.Count,
+                    payload.LogEvents.Count);
 
                 try
                 {
@@ -61,7 +63,8 @@ public static class LogsEndpoints
                         HttpEvents = payload.HttpEvents,
                         ExceptionEvents = payload.ExceptionEvents,
                         MetricsEvents = payload.MetricsEvents,
-                        HealthEvents = payload.HealthEvents
+                        HealthEvents = payload.HealthEvents,
+                        LogEvents = payload.LogEvents
                     }, http.RequestAborted);
                 }
                 catch (BrokerUnavailableException ex)

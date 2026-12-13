@@ -5,7 +5,7 @@ import { durColor, fmtClock, fmtMs, fmtNum, methodColor, statusColor } from "../
 import type { HttpListItem } from "../lib/types";
 import { RequestDrawer } from "../components/RequestDrawer";
 import { Icon, SearchIcon } from "../components/Icon";
-import { Card, EmptyState, ProblemBanner, Skeleton } from "../components/ui";
+import { Card, EmptyState, ProblemBanner, Segmented, Skeleton } from "../components/ui";
 
 const METHODS = ["all", "GET", "POST", "PUT", "DELETE"];
 const STATUSES = ["all", "2xx", "3xx", "4xx", "5xx"];
@@ -153,25 +153,5 @@ function SortBtn({ children, onClick }: { children: React.ReactNode; onClick: ()
     <button onClick={onClick} style={{ textAlign: "left", background: "none", border: "none", color: "inherit", font: "inherit", fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", textTransform: "uppercase", letterSpacing: ".04em", cursor: "pointer", display: "flex", alignItems: "center", gap: 4 }}>
       {children}
     </button>
-  );
-}
-
-function Segmented({ options, value, onChange, colorFor }: { options: string[]; value: string; onChange: (v: string) => void; colorFor?: (v: string) => string }) {
-  return (
-    <div style={{ display: "flex", gap: 2, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: "var(--r-lg)", padding: 2 }}>
-      {options.map((o) => {
-        const active = value === o;
-        return (
-          <button
-            key={o}
-            onClick={() => onChange(o)}
-            className="mono"
-            style={{ padding: "5px 9px", border: "none", borderRadius: "var(--r-md)", cursor: "pointer", font: "inherit", fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", background: active ? "var(--surface)" : "transparent", color: active ? (colorFor ? colorFor(o) : "var(--text)") : "var(--text-3)" }}
-          >
-            {o}
-          </button>
-        );
-      })}
-    </div>
   );
 }

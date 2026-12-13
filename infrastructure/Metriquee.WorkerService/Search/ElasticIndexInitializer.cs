@@ -54,7 +54,9 @@ public sealed class ElasticIndexInitializer(
                 "host":           { "type": "text", "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } } },
                 "exceptionType":  { "type": "text", "fields": { "keyword": { "type": "keyword", "ignore_above": 512 } } },
                 "healthCategory": { "type": "text", "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } } },
-                "healthStatus":   { "type": "text", "fields": { "keyword": { "type": "keyword", "ignore_above": 64 } } }
+                "healthStatus":   { "type": "text", "fields": { "keyword": { "type": "keyword", "ignore_above": 64 } } },
+                "level":          { "type": "text", "fields": { "keyword": { "type": "keyword", "ignore_above": 32 } } },
+                "category":       { "type": "text", "fields": { "keyword": { "type": "keyword", "ignore_above": 512 } } }
               }
             }
           }

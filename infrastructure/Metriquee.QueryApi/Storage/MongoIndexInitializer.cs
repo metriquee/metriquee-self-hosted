@@ -44,6 +44,12 @@ internal sealed class MongoIndexInitializer(MongoCollections collections, ILogge
             await CreateAsync(db, MongoCollections.HealthEvents, cancellationToken,
                 Asc("AppId", Desc("Timestamp")));
 
+            await CreateAsync(db, MongoCollections.LogEvents, cancellationToken,
+                Asc("AppId", Desc("Timestamp")),
+                Asc("AppId", Asc("TraceId")),
+                Asc("AppId", Asc("Level"), Desc("Timestamp")),
+                Asc("AppId", Asc("Category"), Desc("Timestamp")));
+
             await CreateAsync(db, MongoCollections.SdkDrops, cancellationToken,
                 Asc("AppId", Desc("Timestamp")));
 

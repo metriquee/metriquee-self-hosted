@@ -6,6 +6,7 @@ using Metriquee.QueryApi.Models;
 using Metriquee.QueryApi.Reads;
 using Metriquee.Shared.Apps;
 using Metriquee.Shared.Contracts;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using static Metriquee.QueryApi.Endpoints.EndpointHelpers;
 
@@ -25,6 +26,7 @@ public static class QueryEndpoints
         MapTraces(api);
         MapMetrics(api);
         MapHealth(api);
+        MapLogs(api);
         AlertEndpoints.Map(api);
         DeadLetterEndpoints.Map(api);
         MapAdmin(api);
@@ -332,6 +334,56 @@ public static class QueryEndpoints
 
             return Results.Ok(await health.GetAsync(resolved.AppId, range, keyset,
                 ResolveLimit(limit, limits.Value), ct, env, release));
+        });
+    }
+
+    private static void MapLogs(RouteGroupBuilder api)
+    {
+        // The app's ILogger entries. `minLevel` keeps that level and more severe ones; `level` is an exact
+        // comma-separated list. `prop` (repeatable) is name=value on the entry's properties.
+        api.MapGet("/apps/{appId}/logs", async Task<IResult> (
+            string appId, string? from, string? to, string? level, string? minLevel, string? category,
+            string? q, string? traceId, [FromQuery] string[]? prop, string? env, string? release, string? cursor,
+            int? limit, AppRegistry registry, LogReads logs, IOptions<QueryLimitsSettings> limits,
+            CancellationToken ct) =>
+        {
+            if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
+            if (!TryRange(from, to, limits.Value, out var range, out var rangeError)) return rangeError;
+
+            IReadOnlyList<string>? levels = null;
+            if (!string.IsNullOrWhiteSpace(level))
+            {
+                var parsed = level.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Select(l => (Raw: l, Level: LogLevels.Normalize(l))).ToList();
+                if (parsed.FirstOrDefault(p => p.Level is null) is { Raw: { } bad })
+                    return ApiResults.BadRequest($"Unknown level '{bad}'.");
+                levels = parsed.Select(p => p.Level!).Distinct().ToList();
+            }
+            else if (!string.IsNullOrWhiteSpace(minLevel))
+            {
+                if (LogLevels.Normalize(minLevel) is not { } min)
+                    return ApiResults.BadRequest($"Unknown level '{minLevel}'.");
+                levels = LogLevels.AtLeast(min);
+            }
+
+            if (!LogReads.TryParseProperties(prop, out var properties, out var propError))
+                return ApiResults.BadRequest(propError!);
+
+            Cursor? keyset = null;
+            if (Cursor.TryDecode(cursor, out var c)) keyset = c;
+
+            return Results.Ok(await logs.ListAsync(resolved.AppId, range,
+                new LogReads.Filters(levels, category, q, traceId, properties, env, release), keyset,
+                ResolveLimit(limit, limits.Value), ct));
+        });
+
+        api.MapGet("/apps/{appId}/logs/categories", async Task<IResult> (
+            string appId, string? from, string? to, AppRegistry registry, LogReads logs,
+            IOptions<QueryLimitsSettings> limits, CancellationToken ct) =>
+        {
+            if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
+            if (!TryRange(from, to, limits.Value, out var range, out var rangeError)) return rangeError;
+            return Results.Ok(await logs.CategoriesAsync(resolved.AppId, range, ct));
         });
     }
 

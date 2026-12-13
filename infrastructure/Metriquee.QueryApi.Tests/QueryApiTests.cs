@@ -128,6 +128,48 @@ public class QueryApiTests(MongoFixture mongo)
     }
 
     [SkippableFact]
+    public async Task Logs_filter_by_level_category_text_trace_and_property()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var now = DateTimeOffset.UtcNow;
+        LogEventReadModel Log(string level, string category, string message, string? trace = null,
+            Dictionary<string, string?>? props = null, int ageSeconds = 0) => new()
+        {
+            Id = ObjectId.GenerateNewId(), AppId = AppId, Timestamp = now.AddSeconds(-ageSeconds), Level = level,
+            Category = category, Message = message, TraceId = trace, Properties = props
+        };
+
+        await ctx.Logs().InsertManyAsync([
+            Log("Information", "Orders.Service", "Order 42 placed", "t-1", new() { ["OrderId"] = "42" }, 3),
+            Log("Warning", "Orders.Service", "Order 43 is late", "t-2", new() { ["OrderId"] = "43" }, 2),
+            Log("Error", "Billing.Gateway", "Payment GATEWAY timeout", "t-2", null, 1),
+            Log("Debug", "Orders.Cache", "cache miss")
+        ]);
+
+        var client = await AuthedAsync(ctx);
+        async Task<List<string>> Messages(string query)
+        {
+            var resp = await client.GetAsync($"/api/apps/{AppId}/logs{Window()}&{query}");
+            resp.EnsureSuccessStatusCode();
+            var page = await resp.Content.ReadFromJsonAsync<Paged<LogEntry>>(Json);
+            return page!.Items.Select(i => i.Message).ToList();
+        }
+
+        Assert.Equal(["Payment GATEWAY timeout", "Order 43 is late"], await Messages("minLevel=warning"));
+        Assert.Equal(["cache miss"], await Messages("level=Debug"));
+        Assert.Equal(["Order 43 is late", "Order 42 placed"], await Messages("category=Orders.Service"));
+        Assert.Equal(["Payment GATEWAY timeout"], await Messages("q=gateway"));
+        Assert.Equal(["Payment GATEWAY timeout", "Order 43 is late"], await Messages("traceId=t-2"));
+        Assert.Equal(["Order 42 placed"], await Messages("prop=OrderId%3D42"));
+
+        var bad = await client.GetAsync($"/api/apps/{AppId}/logs{Window()}&prop=a.b%3D1");
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        var badLevel = await client.GetAsync($"/api/apps/{AppId}/logs{Window()}&minLevel=loud");
+        Assert.Equal(HttpStatusCode.BadRequest, badLevel.StatusCode);
+    }
+
+    [SkippableFact]
     public async Task Http_detail_reads_bodies_from_http_bodies()
     {
         Skip.IfNot(mongo.Available, "Docker is not available.");
@@ -660,6 +702,11 @@ public class QueryApiTests(MongoFixture mongo)
         public IMongoCollection<HttpBodyReadModel> Bodies()
         {
             return Db.GetCollection<HttpBodyReadModel>(MongoCollections.HttpBodies);
+        }
+
+        public IMongoCollection<LogEventReadModel> Logs()
+        {
+            return Db.GetCollection<LogEventReadModel>(MongoCollections.LogEvents);
         }
 
         public IMongoCollection<ExceptionEventReadModel> Exceptions()

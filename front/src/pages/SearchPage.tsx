@@ -8,7 +8,7 @@ import type { SearchHit } from "../lib/types";
 import { Badge, Card, EmptyState, PageHeader, ProblemBanner, Skeleton } from "../components/ui";
 import { SearchIcon } from "../components/Icon";
 
-const TYPES = ["all", "http", "exception", "metrics", "health"];
+const TYPES = ["all", "http", "exception", "log", "metrics", "health"];
 const STATUSES = ["all", "2xx", "3xx", "4xx", "5xx"];
 
 export function SearchPage() {
@@ -158,6 +158,8 @@ function typeMeta(t: string): TypeMeta {
       return { label: "METRIC", color: "var(--accent-2)", soft: "var(--accent-soft)" };
     case "health":
       return { label: "HEALTH", color: "var(--ok)", soft: "var(--ok-soft)" };
+    case "log":
+      return { label: "LOG", color: "var(--text)", soft: "var(--surface-3)" };
     default:
       return { label: t.toUpperCase(), color: "var(--text-2)", soft: "var(--surface-3)" };
   }
@@ -182,6 +184,14 @@ function headline(h: SearchHit) {
       <>
         <span className="mono" style={{ fontWeight: "var(--fw-bold)" }}>{h.exceptionType ?? "Exception"}</span>
         {h.exceptionMessage && <span style={{ color: "var(--text-2)" }}>: {h.exceptionMessage}</span>}
+      </>
+    );
+  }
+  if (h.eventType === "log") {
+    return (
+      <>
+        <span className="mono" style={{ fontWeight: "var(--fw-bold)" }}>{h.level ?? "Log"}</span>
+        {h.category && <span className="mono" style={{ color: "var(--text-2)" }}> {h.category}</span>}
       </>
     );
   }

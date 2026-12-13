@@ -126,7 +126,7 @@ public sealed class SearchReads(ElasticsearchClient client, IOptions<ElasticSear
 
         return new SearchHit(
             d.Id, d.Timestamp, d.EventType, d.TraceId, d.Path, d.Method, d.StatusCode, d.DurationMs,
-            d.ExceptionType, d.ExceptionMessage, d.Environment, d.Release, d.Host, highlights);
+            d.ExceptionType, d.ExceptionMessage, d.Environment, d.Release, d.Host, highlights, d.Level, d.Category);
     }
 
     // Cursor = the last hit's sort tuple [Timestamp(epoch-ms), Id], base64url-encoded, matching the

@@ -153,3 +153,23 @@ export function ProblemBanner({ error, onRetry }: { error: unknown; onRetry?: ()
     </div>
   );
 }
+
+export function Segmented({ options, value, onChange, colorFor }: { options: string[]; value: string; onChange: (v: string) => void; colorFor?: (v: string) => string }) {
+  return (
+    <div style={{ display: "flex", gap: 2, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: "var(--r-lg)", padding: 2 }}>
+      {options.map((o) => {
+        const active = value === o;
+        return (
+          <button
+            key={o}
+            onClick={() => onChange(o)}
+            className="mono"
+            style={{ padding: "5px 9px", border: "none", borderRadius: "var(--r-md)", cursor: "pointer", font: "inherit", fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", background: active ? "var(--surface)" : "transparent", color: active ? (colorFor ? colorFor(o) : "var(--text)") : "var(--text-3)" }}
+          >
+            {o}
+          </button>
+        );
+      })}
+    </div>
+  );
+}

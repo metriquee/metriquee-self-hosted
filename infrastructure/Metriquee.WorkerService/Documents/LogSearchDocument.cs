@@ -29,6 +29,10 @@ public sealed class LogSearchDocument
     public string? HealthCategory { get; set; }
     public string? HealthStatus { get; set; }
 
+    // Log fields
+    public string? Level { get; set; }
+    public string? Category { get; set; }
+
     // Metrics fields
     public double? CpuPercent { get; set; }
     public long? MemoryBytes { get; set; }

@@ -260,7 +260,7 @@ export interface ExceptionGroupDetail {
 }
 
 // ---- Search (M3, Elasticsearch full-text over the log-events index) ----
-export type SearchEventType = "http" | "exception" | "metrics" | "health" | string;
+export type SearchEventType = "http" | "exception" | "metrics" | "health" | "log" | string;
 
 export interface SearchHit {
   id: string;
@@ -277,6 +277,8 @@ export interface SearchHit {
   release: string | null;
   host: string | null;
   highlights: string[]; // HTML-marked (<em>…</em>) snippets from the matched text
+  level?: string | null;
+  category?: string | null;
 }
 
 // ---- Traces ----
@@ -530,4 +532,26 @@ export interface DeadLetterQueue {
   queue: string; // e.g. "batch-logs.dlq"
   source: string; // the work queue it came from, e.g. "batch-logs"
   messages: number;
+}
+
+// ---- Logs ----
+export type LogLevel = "Trace" | "Debug" | "Information" | "Warning" | "Error" | "Critical";
+
+export interface LogEntry {
+  id: string;
+  timestamp: string;
+  level: LogLevel | string;
+  category: string;
+  message: string;
+  messageTemplate?: string | null;
+  eventId?: number | null;
+  eventName?: string | null;
+  properties?: Record<string, string | null> | null;
+  exceptionType?: string | null;
+  exception?: string | null;
+  traceId?: string | null;
+  spanId?: string | null;
+  environment?: string | null;
+  release?: string | null;
+  host?: string | null;
 }

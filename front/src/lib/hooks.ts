@@ -32,6 +32,7 @@ import type {
   HttpDetail,
   HttpListItem,
   IngestKey,
+  LogEntry,
   IssueView,
   Me,
   MetricsResponse,
@@ -464,6 +465,61 @@ export function useHealth(appId: string) {
       return api.get<HealthResponse>(`/api/apps/${appId}/health`, { from, to, env, release, limit: 200 }, signal);
     },
     enabled: !!appId,
+  });
+}
+
+export interface LogFilters {
+  minLevel?: string;
+  category?: string;
+  q?: string;
+  traceId?: string;
+  prop?: string; // name=value
+}
+
+// The app's ILogger entries, newest first. In live mode the first page is refetched every 3 s; the
+// window is recomputed at fetch time, so it moves with the clock.
+export function useLogs(
+  appId: string,
+  filters: LogFilters,
+  live = false,
+): UseInfiniteQueryResult<{ pages: Paged<LogEntry>[] }, Error> {
+  const { range, env, release } = useApp();
+  return useInfiniteQuery({
+    queryKey: ["logs", appId, range, env, release, filters],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) => {
+      const { from, to } = rangeToFromTo(range);
+      const q: Query = {
+        from,
+        to,
+        env,
+        release,
+        minLevel: filters.minLevel,
+        category: filters.category,
+        q: filters.q,
+        traceId: filters.traceId,
+        prop: filters.prop,
+        cursor: pageParam,
+        limit: 100,
+      };
+      return api.get<Paged<LogEntry>>(`/api/apps/${appId}/logs`, q, signal);
+    },
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    refetchInterval: live ? 3000 : false,
+    enabled: !!appId,
+  });
+}
+
+export function useLogCategories(appId: string) {
+  const { range } = useApp();
+  return useQuery({
+    queryKey: ["logCategories", appId, range],
+    queryFn: ({ signal }) => {
+      const { from, to } = rangeToFromTo(range);
+      return api.get<string[]>(`/api/apps/${appId}/logs/categories`, { from, to }, signal);
+    },
+    enabled: !!appId,
+    staleTime: 60_000,
   });
 }
 

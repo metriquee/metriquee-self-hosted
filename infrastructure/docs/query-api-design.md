@@ -114,6 +114,7 @@ Database `logging` (from worker config). Collections written by the worker:
 | `metrics_events` | `ApiKey, Timestamp, CpuProcessPercent, WorkingSetBytes, ManagedHeapBytes, Gen0/1/2Collections, ThreadPool*, RequestsPerSecond` |
 | `health_events` | `ApiKey, Timestamp, Category, Status, Entries{status,description,exceptionMessage,data,duration}` |
 | `sdk_drops` | `AppId, Timestamp, Dropped, Environment, Release, Host`: one per batch that reported events the SDK dropped (queue full) |
+| `log_events` | `AppId, Timestamp, Level, Category, Message, MessageTemplate, EventId, EventName, Properties{}, ExceptionType, Exception, TraceId, SpanId`: the app's own `ILogger` entries |
 
 Bodies live in the Mongo `http_bodies` collection (`_id` = the http event id, `AppId`, `Timestamp`, `Request`, `Response`); list queries never touch it. ES index
 `log-events` holds the flattened `LogSearchDocument` for full-text/grouping.
@@ -130,6 +131,10 @@ exception_events:  { ApiKey:1, Timestamp:-1 }
 metrics_events:    { ApiKey:1, Timestamp:-1 }
 health_events:     { ApiKey:1, Timestamp:-1 }
 sdk_drops:         { AppId:1, Timestamp:-1 }
+log_events:        { AppId:1, Timestamp:-1 }
+                   { AppId:1, TraceId:1 }
+                   { AppId:1, Level:1, Timestamp:-1 }
+                   { AppId:1, Category:1, Timestamp:-1 }
 ```
 
 **Aggregation strategy.** Overview / endpoints / metrics-series / exception-groups are computed
@@ -220,6 +225,18 @@ Errors: `400` bad range, `401`, `404` unknown app, `503` storage.
 | GET | `/api/apps/{appId}/traces/{traceId}` | `{ traceId, httpEvents:[HttpListItem], exceptions:[ExceptionOccurrence] }` |
 
 Joins `http_events` + `exception_events` on `TraceId`. `404` if neither has the trace.
+
+### Logs
+| Method | Path | Query | Success `200` |
+|---|---|---|---|
+| GET | `/api/apps/{appId}/logs` | `from,to,level,minLevel,category,q,traceId,prop,env,release,limit,cursor` | `{ items:[LogEntry], nextCursor }` |
+| GET | `/api/apps/{appId}/logs/categories` | `from,to` | `[string]` (distinct categories, at most 500) |
+
+- Newest first, keyset cursor. `level` is an exact comma list (`Warning,Error`); `minLevel` keeps
+  that level and above. `category` is a prefix on whole segments (`Microsoft.AspNetCore`), `q` is a
+  case-insensitive substring of the message or exception, `prop` (repeatable) is `name=value`
+  on a structured property.
+- Log entries are also indexed in ES (`eventType: "log"`, with `level` and `category`), so Search finds them.
 
 ### Full-text search (Elasticsearch)
 | Method | Path | Query | Success `200` |
