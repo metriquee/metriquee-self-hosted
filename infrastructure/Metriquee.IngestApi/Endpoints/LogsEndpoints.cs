@@ -1,6 +1,5 @@
 using Metriquee.IngestApi.Auth;
 using Metriquee.IngestApi.Models;
-using Metriquee.Shared.Apps;
 using Metriquee.Shared.Contracts;
 using Metriquee.Shared.Services;
 
@@ -15,7 +14,7 @@ public static class LogsEndpoints
                 logger.LogInformation(
                     "Received batch from app {AppId} flushed at {FlushedAt}: " +
                     "{HttpCount} http, {ExceptionCount} exception, {MetricsCount} metrics, {HealthCount} health events",
-                    AppId.Compute(ApiKeyAuthFilter.GetApiKey(http)),
+                    ApiKeyAuthFilter.GetKey(http).AppId,
                     payload.FlushedAt,
                     payload.HttpEvents.Count,
                     payload.ExceptionEvents.Count,
@@ -33,9 +32,8 @@ public static class LogsEndpoints
                 ILogger<Program> logger) =>
             {
                 // The app is identified only by the key the filter validated, never by the body.
-                // Logs carry the non-secret appId, never the key itself.
-                var apiKey = ApiKeyAuthFilter.GetApiKey(http);
-                var appId = AppId.Compute(apiKey);
+                var key = ApiKeyAuthFilter.GetKey(http);
+                var appId = key.AppId;
 
                 logger.LogInformation(
                     "Received batch from app {AppId} flushed at {FlushedAt}: " +
@@ -49,7 +47,8 @@ public static class LogsEndpoints
 
                 await publisher.PublishAsync(new BatchLogReceived
                 {
-                    ApiKey = apiKey,
+                    AppId = key.AppId,
+                    KeyId = key.KeyId,
                     FlushedAt = payload.FlushedAt,
                     ReceivedAt = DateTimeOffset.UtcNow,
                     Environment = payload.Environment,

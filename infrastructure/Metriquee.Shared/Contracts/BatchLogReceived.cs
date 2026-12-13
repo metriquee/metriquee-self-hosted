@@ -2,7 +2,12 @@ namespace Metriquee.Shared.Contracts;
 
 public sealed record BatchLogReceived
 {
-    public required string ApiKey { get; init; }
+    /// <summary>The app the batch belongs to, from the ingest key that authenticated it. The key itself never travels.</summary>
+    public required string AppId { get; init; }
+
+    /// <summary>Which of the app's ingest keys sent the batch.</summary>
+    public required string KeyId { get; init; }
+
     public required DateTimeOffset FlushedAt { get; init; }
     public required DateTimeOffset ReceivedAt { get; init; }
 

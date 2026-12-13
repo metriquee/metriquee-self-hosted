@@ -1,3 +1,4 @@
+using Metriquee.IngestApi.Auth;
 using Metriquee.IngestApi.Endpoints;
 using Metriquee.Shared.Extensions;
 using Metriquee.Shared.Hosting;
@@ -19,6 +20,9 @@ builder.Services.AddRabbitMq(builder.Configuration);
 // reload the cache at once, so a new key works (and a deleted one stops working) immediately.
 builder.Services.AddAppRegistry(builder.Configuration);
 builder.Services.AddAppRegistryChangeListener();
+// Each key's "last used" time, written to the registry at most once a minute per key.
+builder.Services.AddSingleton<KeyUsageTracker>();
+builder.Services.AddHostedService<KeyUsageFlushService>();
 builder.Services.AddHealthChecks();
 
 // Behind nginx (TLS terminated at the proxy). Honor X-Forwarded-* so scheme/client IP are correct.
