@@ -50,6 +50,44 @@ public sealed class SearchMaintenance(IHttpClientFactory httpClientFactory, ILog
     public Task<long> DeleteAppAsync(string appId, CancellationToken ct) =>
         DeleteByQueryAsync(new JsonObject { ["bool"] = new JsonObject { ["filter"] = new JsonArray { AppFilter(appId) } } }, ct);
 
+    /// <summary>
+    ///     Deletes the stream's older backing indices that no longer hold any document (everything in them
+    ///     expired). The write index is never touched. Returns the names deleted.
+    /// </summary>
+    public async Task<List<string>> DeleteEmptyBackingIndicesAsync(CancellationToken ct)
+    {
+        var client = httpClientFactory.CreateClient(HttpClientName);
+        using var stream = await client.GetAsync($"_data_stream/{ElasticIndexInitializer.DataStream}", ct);
+        if (stream.StatusCode == System.Net.HttpStatusCode.NotFound) return [];
+        stream.EnsureSuccessStatusCode();
+
+        using var streamJson = JsonDocument.Parse(await stream.Content.ReadAsStringAsync(ct));
+        var indices = streamJson.RootElement.GetProperty("data_streams")[0].GetProperty("indices")
+            .EnumerateArray().Select(i => i.GetProperty("index_name").GetString()!).ToList();
+        if (indices.Count < 2) return [];
+        var older = indices.Take(indices.Count - 1).ToList(); // the last one is the write index
+
+        // Deleted documents are only gone from the count once a refresh has run.
+        await client.PostAsync($"{ElasticIndexInitializer.DataStream}/_refresh", null, ct);
+        using var cat = await client.GetAsync($"_cat/indices/{string.Join(",", older)}?format=json&h=index,docs.count", ct);
+        cat.EnsureSuccessStatusCode();
+        using var catJson = JsonDocument.Parse(await cat.Content.ReadAsStringAsync(ct));
+        var empty = catJson.RootElement.EnumerateArray()
+            .Where(i => i.GetProperty("docs.count").GetString() == "0")
+            .Select(i => i.GetProperty("index").GetString()!)
+            .ToList();
+
+        foreach (var index in empty)
+        {
+            using var response = await client.DeleteAsync(index, ct);
+            if (!response.IsSuccessStatusCode)
+                logger.LogWarning("Could not delete empty backing index {Index} (HTTP {Status})", index,
+                    (int)response.StatusCode);
+        }
+
+        return empty;
+    }
+
     private static JsonObject AppFilter(string appId) =>
         new() { ["term"] = new JsonObject { ["appId"] = appId } };
 

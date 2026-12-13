@@ -1,13 +1,12 @@
-using System.Net.Http.Headers;
 using System.Text;
-using Metriquee.WorkerService.Configuration;
-using Microsoft.Extensions.Options;
 
 namespace Metriquee.WorkerService.Search;
 
 /// <summary>
-///     Ensures the index template behind the <c>log-events</c> data stream exists before the consumer starts
-///     indexing. Every app writes to this one data stream; the <c>appId</c> keyword field scopes each query to
+///     Ensures the ILM policy and index template behind the <c>log-events</c> data stream exist before the
+///     consumer starts indexing. The policy only rolls the stream over daily (or at 50 GB a shard); it never
+///     deletes, because apps keep their data for different times: <see cref="Jobs.SearchRetentionService" />
+///     deletes each app's expired documents nightly, and a day's backing index stays small to delete from. Every app writes to this one data stream; the <c>appId</c> keyword field scopes each query to
 ///     its app. The data stream itself is created by Elasticsearch on the first write. Explicit field types:
 ///     <c>searchText</c> analyzed <c>text</c>; <c>@timestamp</c> a <c>date</c>; numerics for status/duration;
 ///     <c>appId</c> and <c>id</c> plain keywords; every other filterable string <c>text</c> + a <c>keyword</c>
@@ -18,10 +17,26 @@ namespace Metriquee.WorkerService.Search;
 ///     logged but never blocks the worker.
 /// </summary>
 public sealed class ElasticIndexInitializer(
-    IOptions<ElasticSearchSettings> settings, ILogger<ElasticIndexInitializer> logger) : IHostedService
+    IHttpClientFactory httpClientFactory, ILogger<ElasticIndexInitializer> logger) : IHostedService
 {
     public const string DataStream = "log-events";
     private const string TemplateName = "log-events";
+    private const string PolicyName = "log-events";
+
+    private static string PolicyBody =>
+        """
+        {
+          "policy": {
+            "phases": {
+              "hot": {
+                "actions": {
+                  "rollover": { "max_age": "1d", "max_primary_shard_size": "50gb" }
+                }
+              }
+            }
+          }
+        }
+        """;
 
     // Field names are camelCase to match how the Elasticsearch .NET client serializes LogSearchDocument
     // (its default field-name inference lowercases the first letter; the timestamp is renamed to
@@ -34,6 +49,9 @@ public sealed class ElasticIndexInitializer(
           "data_stream": {},
           "priority": 200,
           "template": {
+            "settings": {
+              "index.lifecycle.name": "log-events"
+            },
             "mappings": {
               "properties": {
                 "@timestamp":       { "type": "date" },
@@ -65,30 +83,29 @@ public sealed class ElasticIndexInitializer(
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        var cfg = settings.Value;
+        var http = httpClientFactory.CreateClient(SearchMaintenance.HttpClientName);
+        await PutAsync(http, $"_ilm/policy/{PolicyName}", PolicyBody, "ILM policy", cancellationToken);
+        await PutAsync(http, $"_index_template/{TemplateName}", TemplateBody, "index template", cancellationToken);
+    }
+
+    private async Task PutAsync(HttpClient http, string path, string body, string what, CancellationToken ct)
+    {
         try
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            var token = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{cfg.Username}:{cfg.Password}"));
-            http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", token);
-
-            var url = $"{cfg.Url.TrimEnd('/')}/_index_template/{TemplateName}";
-            using var content = new StringContent(TemplateBody, Encoding.UTF8, "application/json");
-            using var response = await http.PutAsync(url, content, cancellationToken);
+            using var content = new StringContent(body, Encoding.UTF8, "application/json");
+            using var response = await http.PutAsync(path, content, ct);
 
             if (response.IsSuccessStatusCode)
-                logger.LogInformation("Elasticsearch index template '{Template}' ensured for data stream '{Stream}'",
-                    TemplateName, DataStream);
+                logger.LogInformation("Elasticsearch {What} '{Path}' ensured for data stream '{Stream}'", what, path,
+                    DataStream);
             else
-                logger.LogWarning(
-                    "Failed to ensure Elasticsearch index template '{Template}' ({Status}); search indexing " +
-                    "will fail until it exists", TemplateName, (int)response.StatusCode);
+                logger.LogWarning("Failed to ensure Elasticsearch {What} '{Path}' ({Status}): {Body}", what, path,
+                    (int)response.StatusCode, await response.Content.ReadAsStringAsync(ct));
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex,
-                "Could not create Elasticsearch index template '{Template}'; search indexing will fail until it exists",
-                TemplateName);
+            logger.LogWarning(ex, "Could not ensure Elasticsearch {What} '{Path}'; search indexing may fail until it exists",
+                what, path);
         }
     }
 

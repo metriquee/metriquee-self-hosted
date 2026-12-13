@@ -124,6 +124,12 @@ apps start from the defaults in `platform_settings` (7 / 30 / 7 / 7 / 7 days). C
 retention queues a `retention-apply` job (`jobs` collection) that a worker runs: it recomputes
 `ExpireAt` of everything the app stored and deletes expired search documents.
 
+Elasticsearch has no per-document TTL. All apps share the `log-events` data stream, whose ILM policy
+(`log-events`) only rolls it over daily or at 50 GB a primary shard and deletes nothing. Once a day
+after 03:00 UTC one worker (claimed through `scheduled_runs`) deletes each app's search documents
+older than its retention with `_delete_by_query` (unlimited kinds are skipped), then deletes older
+backing indices left empty.
+
 Bodies live in the Mongo `http_bodies` collection (`_id` = the http event id, `AppId`, `Timestamp`, `Request`, `Response`); list queries never touch it. ES index
 `log-events` holds the flattened `LogSearchDocument` for full-text/grouping.
 

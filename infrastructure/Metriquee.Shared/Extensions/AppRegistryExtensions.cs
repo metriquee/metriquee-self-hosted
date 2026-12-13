@@ -35,6 +35,7 @@ public static class AppRegistryExtensions
         // Instance settings and the background job queue live in the registry's database.
         services.AddSingleton(sp => new PlatformSettingsStore(sp.GetRequiredService<RegisteredAppStore>().Database));
         services.AddSingleton(sp => new JobStore(sp.GetRequiredService<RegisteredAppStore>().Database));
+        services.AddSingleton(sp => new ScheduledRunStore(sp.GetRequiredService<RegisteredAppStore>().Database));
         services.AddHostedService<RegisteredAppRefreshService>();
         return services;
     }

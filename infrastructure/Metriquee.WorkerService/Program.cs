@@ -7,6 +7,7 @@ using Metriquee.WorkerService.Diagnostics;
 using Metriquee.WorkerService.Extensions;
 using Metriquee.WorkerService.Jobs;
 using Metriquee.WorkerService.Search;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using MongoDB.Driver;
 
@@ -42,6 +43,8 @@ builder.Services.AddSingleton<SearchMaintenance>();
 builder.Services.AddSingleton<IJobHandler, RetentionApplyJob>();
 builder.Services.AddSingleton<JobRunnerService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<JobRunnerService>());
+builder.Services.TryAddSingleton(TimeProvider.System);
+builder.Services.AddHostedService<SearchRetentionService>();
 
 // Threshold rule evaluation + alert delivery.
 builder.Services.AddHostedService<AlertEvaluatorService>();
