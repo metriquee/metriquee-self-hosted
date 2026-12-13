@@ -76,6 +76,8 @@ public static class AuthEndpoints
             // which emails exist, which is the main enumeration concern.
             if (user is null || !PasswordHasher.Verify(request.Password, user.PasswordHash))
                 return ApiResults.Unauthorized("Invalid email or password.");
+            if (user.Disabled)
+                return ApiResults.Forbidden("This account is deactivated. Ask a superadmin to reactivate it.");
 
             var (token, expiresAt) = await sessions.CreateAsync(email, ct);
             return Results.Ok(new AuthResponse(token, email, expiresAt));
@@ -87,6 +89,37 @@ public static class AuthEndpoints
             var op = http.RequireOperator();
             return Results.Ok(new MeResponse(op.Email, op.Role));
         }).AddEndpointFilter<OperatorAuthFilter>();
+
+        // An invite link: the dashboard shows who it is for before asking for a password.
+        auth.MapGet("/invites/{token}", async Task<IResult> (
+            string token, OperatorInviteStore invites, CancellationToken ct) =>
+        {
+            var invite = await invites.FindOpenAsync(token, ct);
+            return invite is null
+                ? ApiResults.NotFound("This link is invalid, was already used, or has expired.")
+                : Results.Ok(new InviteInfoResponse(invite.Kind, invite.Email, invite.Role, invite.ExpiresAt));
+        });
+
+        // Accepting an invite creates the account with the invited role and signs it in. The link works once.
+        auth.MapPost("/invites/{token}/accept", async Task<IResult> (
+            string token, AcceptInviteRequest? request, OperatorInviteStore invites, OperatorUserStore users,
+            OperatorSessionStore sessions, CancellationToken ct) =>
+        {
+            if (PasswordRules.Check(request?.Password) is { } problem)
+                return ApiResults.BadRequest(problem);
+
+            var invite = await invites.FindOpenAsync(token, ct);
+            if (invite is null || invite.Kind != OperatorInviteKinds.Invite)
+                return ApiResults.NotFound("This link is invalid, was already used, or has expired.");
+            if (await users.ExistsAsync(invite.Email, ct))
+                return ApiResults.Conflict("An account with this email already exists.");
+            if (!await invites.ConsumeAsync(token, ct))
+                return ApiResults.NotFound("This link is invalid, was already used, or has expired.");
+
+            await users.CreateAsync(invite.Email, PasswordHasher.Hash(request!.Password), invite.Role, ct);
+            var (sessionToken, expiresAt) = await sessions.CreateAsync(invite.Email, ct);
+            return Results.Ok(new AuthResponse(sessionToken, invite.Email, expiresAt));
+        });
 
         auth.MapPost("/logout", async Task<IResult> (
             HttpContext http, OperatorSessionStore sessions, CancellationToken ct) =>
@@ -120,9 +153,9 @@ public static class AuthEndpoints
             return false;
         }
 
-        if (password.Length < 8)
+        if (PasswordRules.Check(password) is { } problem)
         {
-            error = ApiResults.BadRequest("Password must be at least 8 characters.");
+            error = ApiResults.BadRequest(problem);
             return false;
         }
 

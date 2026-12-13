@@ -50,11 +50,32 @@ public sealed record DimensionsResponse(
 // Login/register request body for POST /api/auth/{login,register}.
 public sealed record AuthRequest(string Email, string Password);
 
+public sealed record AcceptInviteRequest(string Password);
+
+public sealed record CreateInviteRequest(string Email, string Role);
+
+/// <summary>Either field may be left out to keep its current value.</summary>
+public sealed record UpdateUserRequest(string? Role, bool? Disabled);
+
 // Issued on successful login/register. The token is an opaque bearer credential, returned once.
 public sealed record AuthResponse(string Token, string Email, DateTimeOffset ExpiresAt);
 
 // GET /api/auth/me
 public sealed record MeResponse(string Email, string Role);
+
+/// <summary>What an invite or password-reset link is for, shown before the password is set.</summary>
+public sealed record InviteInfoResponse(string Kind, string Email, string Role, DateTime ExpiresAt);
+
+public sealed record OperatorUserView(string Email, string Role, bool Disabled, DateTime CreatedAt);
+
+public sealed record PendingInviteView(string Id, string Email, string Role, string CreatedBy, DateTime CreatedAt,
+    DateTime ExpiresAt);
+
+public sealed record UsersResponse(IReadOnlyList<OperatorUserView> Users, IReadOnlyList<PendingInviteView> Invites);
+
+/// <summary>A new link. The token is returned only here; the dashboard builds the URL from it.</summary>
+public sealed record CreatedLinkResponse(string Id, string Kind, string Email, string Role, DateTime ExpiresAt,
+    string Token);
 
 /// <summary>Whether the sign-in screen may offer registration, and whether this is first-run setup.</summary>
 public sealed record AuthStatusResponse(bool RegistrationOpen, bool SetupRequired);

@@ -15,6 +15,7 @@ import { TracePage } from "./pages/TracePage";
 import { AppsPage } from "./pages/AppsPage";
 import { AlertsPage } from "./pages/AlertsPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { LinkPage, linkTokenFromLocation } from "./pages/LinkPage";
 
 function RootRedirect() {
   const { data: apps } = useApps();
@@ -24,6 +25,9 @@ function RootRedirect() {
 
 export function App() {
   const token = useToken();
+  // A one-time invite or reset link wins over everything, signed in or not.
+  const linkToken = linkTokenFromLocation();
+  if (linkToken) return <LinkPage token={linkToken} />;
   if (!token) return <AuthGate />;
 
   return (

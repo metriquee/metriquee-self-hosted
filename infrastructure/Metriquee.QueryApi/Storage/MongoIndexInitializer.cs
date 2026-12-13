@@ -44,6 +44,11 @@ internal sealed class MongoIndexInitializer(MongoCollections collections, ILogge
             await CreateAsync(db, MongoCollections.HealthEvents, cancellationToken,
                 Asc("AppId", Desc("Timestamp")));
 
+            // Invite and password-reset links delete themselves once expired.
+            await db.GetCollection<BsonDocument>(Auth.OperatorInviteStore.CollectionName).Indexes.CreateOneAsync(
+                new CreateIndexModel<BsonDocument>(new BsonDocument("ExpiresAt", 1),
+                    new CreateIndexOptions { ExpireAfter = TimeSpan.Zero }), cancellationToken: cancellationToken);
+
             logger.LogInformation("Mongo indexes ensured for query API");
         }
         catch (Exception ex)

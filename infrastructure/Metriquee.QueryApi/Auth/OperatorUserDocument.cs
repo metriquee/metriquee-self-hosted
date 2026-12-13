@@ -13,6 +13,9 @@ public sealed class OperatorUserDocument
     public string PasswordHash { get; set; } = string.Empty;
     public string Role { get; set; } = OperatorRoles.Viewer;
     public DateTime CreatedAt { get; set; }
+
+    /// <summary>A deactivated account cannot sign in, and its sessions were ended when it was deactivated.</summary>
+    public bool Disabled { get; set; }
 }
 
 /// <summary>

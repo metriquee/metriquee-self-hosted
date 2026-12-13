@@ -48,6 +48,11 @@ import type {
   UpdateIssueRequest,
   UpdateRuleRequest,
   VersionResponse,
+  CreatedLink,
+  InviteInfo,
+  OperatorRole,
+  OperatorUser,
+  UsersResponse,
 } from "./types";
 
 // Subscribe to session-token presence (login / 401 logout) for the route gate.
@@ -105,6 +110,70 @@ export function useRole() {
     canEdit: role === "admin" || role === "superadmin",
     isSuperAdmin: role === "superadmin",
   };
+}
+
+// ---- One-time links (invite, password reset) ----
+export function useInviteInfo(token: string) {
+  return useQuery({
+    queryKey: ["invite", token],
+    queryFn: ({ signal }) => api.get<InviteInfo>(`/api/auth/invites/${encodeURIComponent(token)}`, undefined, signal),
+    retry: false,
+  });
+}
+
+// Accepting signs the new account in, like a login.
+export function useAcceptInvite(token: string) {
+  return useMutation({
+    mutationFn: (password: string) =>
+      api.post<AuthResponse>(`/api/auth/invites/${encodeURIComponent(token)}/accept`, { password }),
+    onSuccess: (data) => {
+      window.history.replaceState(null, "", "/");
+      setEmail(data.email);
+      setToken(data.token);
+    },
+  });
+}
+
+// ---- Users (superadmin) ----
+export function useUsers(enabled: boolean) {
+  return useQuery({
+    queryKey: ["users"],
+    queryFn: ({ signal }) => api.get<UsersResponse>("/api/users", undefined, signal),
+    enabled,
+  });
+}
+
+export function useCreateInvite() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { email: string; role: OperatorRole }) => api.post<CreatedLink>("/api/users/invites", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
+  });
+}
+
+export function useCancelInvite() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.del<void>(`/api/users/invites/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
+  });
+}
+
+export function useUpdateUser() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ email, ...body }: { email: string; role?: OperatorRole; disabled?: boolean }) =>
+      api.patch<OperatorUser>(`/api/users/${encodeURIComponent(email)}`, body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
+  });
+}
+
+export function useDeleteUser() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (email: string) => api.del<void>(`/api/users/${encodeURIComponent(email)}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
+  });
 }
 
 // Revoke the session server-side, then clear local credentials and cached data either way.

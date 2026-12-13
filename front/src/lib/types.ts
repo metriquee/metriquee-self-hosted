@@ -24,6 +24,47 @@ export interface Me {
   role: OperatorRole;
 }
 
+// ---- Users (superadmin) and one-time links ----
+export type LinkKind = "invite" | "password-reset";
+
+export interface InviteInfo {
+  kind: LinkKind;
+  email: string;
+  role: OperatorRole;
+  expiresAt: string;
+}
+
+export interface OperatorUser {
+  email: string;
+  role: OperatorRole;
+  disabled: boolean;
+  createdAt: string;
+}
+
+export interface PendingInvite {
+  id: string;
+  email: string;
+  role: OperatorRole;
+  createdBy: string;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface UsersResponse {
+  users: OperatorUser[];
+  invites: PendingInvite[];
+}
+
+// The token is returned only once; the dashboard turns it into a link.
+export interface CreatedLink {
+  id: string;
+  kind: LinkKind;
+  email: string;
+  role: OperatorRole;
+  expiresAt: string;
+  token: string;
+}
+
 export interface AuthStatus {
   registrationOpen: boolean;
   setupRequired: boolean;

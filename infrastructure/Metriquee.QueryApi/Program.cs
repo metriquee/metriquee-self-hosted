@@ -42,6 +42,7 @@ builder.Services.AddScoped<IngestBaseUrlResolver>();
 builder.Services.AddSingleton<OperatorUserStore>();
 builder.Services.AddSingleton<BodyStore>();
 builder.Services.AddSingleton<OperatorSessionStore>();
+builder.Services.AddSingleton<OperatorInviteStore>();
 
 // No CORS policy: the dashboard reaches this API same-origin, through its own
 // nginx in Docker and through the Vite proxy in dev. Browsers therefore never
@@ -91,6 +92,7 @@ if (app.Environment.IsDevelopment()) app.MapOpenApi();
 
 app.MapSelfHealthEndpoints();
 app.MapAuthEndpoints();
+app.MapUserEndpoints();
 app.MapQueryEndpoints();
 
 app.Run();

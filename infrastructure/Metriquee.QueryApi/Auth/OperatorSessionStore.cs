@@ -84,6 +84,14 @@ public sealed class OperatorSessionStore
         await _collection.DeleteOneAsync(s => s.TokenHash == hash, ct);
     }
 
+    /// <summary>Ends every session of one operator (deactivation, deletion, password change or reset).</summary>
+    public async Task RevokeAllForAsync(string email, CancellationToken ct)
+    {
+        foreach (var entry in _cache.Where(e => e.Value.Email == email).ToList())
+            _cache.TryRemove(entry.Key, out _);
+        await _collection.DeleteManyAsync(s => s.Email == email, ct);
+    }
+
     private static string HashToken(string token)
     {
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();

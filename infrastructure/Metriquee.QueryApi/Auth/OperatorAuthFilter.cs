@@ -23,7 +23,7 @@ public sealed class OperatorAuthFilter(OperatorSessionStore sessions, OperatorUs
 
         // Read the account on every request, so a role change or removal applies at once.
         var user = await users.FindAsync(email, context.HttpContext.RequestAborted);
-        if (user is null) return Results.Unauthorized();
+        if (user is null || user.Disabled) return Results.Unauthorized();
 
         // Surface the authenticated operator so handlers can attribute writes and check roles.
         context.HttpContext.Items[OperatorContext.ItemsKey] = new OperatorContext(user.Email, user.Role);

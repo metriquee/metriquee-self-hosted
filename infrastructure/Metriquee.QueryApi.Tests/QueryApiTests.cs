@@ -293,6 +293,57 @@ public class QueryApiTests(MongoFixture mongo)
             (await viewer.PostAsJsonAsync("/api/alerts/rules", new { name = "r" })).StatusCode);
     }
 
+    [SkippableFact]
+    public async Task Invite_link_creates_an_account_once_and_the_last_superadmin_is_protected()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var admin = await AuthedAsync(ctx); // operator@test.local, superadmin
+
+        var created = await admin.PostAsJsonAsync("/api/users/invites", new { email = "New@Test.local", role = "admin" });
+        Assert.Equal(HttpStatusCode.OK, created.StatusCode);
+        var link = (await created.Content.ReadFromJsonAsync<CreatedLinkResponse>(Json))!;
+        Assert.Equal("new@test.local", link.Email);
+
+        var anon = ctx.Factory.CreateClient();
+        var info = await anon.GetFromJsonAsync<InviteInfoResponse>($"/api/auth/invites/{link.Token}", Json);
+        Assert.Equal("admin", info!.Role);
+
+        var listed = await admin.GetFromJsonAsync<UsersResponse>("/api/users", Json);
+        Assert.Single(listed!.Invites);
+
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await anon.PostAsJsonAsync($"/api/auth/invites/{link.Token}/accept", new { password = "short" })).StatusCode);
+        var accepted = await anon.PostAsJsonAsync($"/api/auth/invites/{link.Token}/accept",
+            new { password = "new-password" });
+        Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await anon.PostAsJsonAsync($"/api/auth/invites/{link.Token}/accept", new { password = "new-password" }))
+            .StatusCode);
+        Assert.Equal("admin", (await ctx.UserAsync("new@test.local"))!.Role);
+
+        // An admin is not a superadmin: the user list is closed to them.
+        var newcomer = ctx.Factory.CreateClient();
+        newcomer.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
+            (await accepted.Content.ReadFromJsonAsync<AuthResponse>(Json))!.Token);
+        Assert.Equal(HttpStatusCode.Forbidden, (await newcomer.GetAsync("/api/users")).StatusCode);
+
+        // The only superadmin cannot demote or deactivate themself.
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PatchAsJsonAsync("/api/users/operator@test.local",
+            new { role = "admin" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PatchAsJsonAsync("/api/users/operator@test.local",
+            new { disabled = true })).StatusCode);
+
+        // Deactivating signs the account out at once; deleting removes it.
+        Assert.Equal(HttpStatusCode.OK,
+            (await admin.PatchAsJsonAsync("/api/users/new@test.local", new { disabled = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await newcomer.GetAsync("/api/apps")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await anon.PostAsJsonAsync("/api/auth/login",
+            new AuthRequest("new@test.local", "new-password"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync("/api/users/new@test.local")).StatusCode);
+        Assert.Null(await ctx.UserAsync("new@test.local"));
+    }
+
     // ---- helpers ----
 
     private TestContext NewContext(bool allowRegistration = false)
