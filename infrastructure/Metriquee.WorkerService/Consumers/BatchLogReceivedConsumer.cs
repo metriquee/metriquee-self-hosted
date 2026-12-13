@@ -6,6 +6,7 @@ using Metriquee.Shared.Contracts;
 using Metriquee.Shared.Exceptions;
 using Metriquee.WorkerService.Alerting;
 using Metriquee.WorkerService.Configuration;
+using Metriquee.WorkerService.Diagnostics;
 using Metriquee.WorkerService.Documents;
 using Metriquee.WorkerService.Search;
 using MongoDB.Bson;
@@ -17,6 +18,7 @@ public sealed class BatchLogReceivedConsumer(
     IMongoDatabase database,
     ElasticsearchClient elasticClient,
     AlertDetector alertDetector,
+    WorkerStats stats,
     ILogger<BatchLogReceivedConsumer> logger)
 {
     private const string HttpEventsCollection = "http_events";
@@ -465,19 +467,67 @@ public sealed class BatchLogReceivedConsumer(
         return new ObjectId(hash.AsSpan(0, 12).ToArray());
     }
 
+    private const int IndexAttempts = 3;
+
     // Data streams accept only "create": a redelivered batch hits 409 for documents already written,
-    // which means "already there", not a failure.
+    // which means "already there", not a failure. Every item of the bulk response is checked:
+    //  - 429 or 5xx (or the whole request failing): only those documents are sent again, up to
+    //    IndexAttempts times with backoff; still failing, the batch fails and RabbitMQ redelivers it
+    //    (and dead-letters it after the delivery limit). The Mongo writes are idempotent, so that is safe.
+    //  - any other error (a mapping or validation error): retrying cannot help, so the document is logged,
+    //    counted (WorkerStats) and skipped; the event itself is already stored in Mongo.
     private async Task IndexSearchDocuments(List<LogSearchDocument> docs, CancellationToken ct)
     {
-        var response = await elasticClient.BulkAsync(b => b
-            .Index(ElasticIndexInitializer.DataStream)
-            .CreateMany(docs, (op, d) => op.Id(d.Id)), ct);
+        var pending = docs;
+        for (var attempt = 1;; attempt++)
+        {
+            var response = await elasticClient.BulkAsync(b => b
+                .Index(ElasticIndexInitializer.DataStream)
+                .CreateMany(pending, (op, d) => op.Id(d.Id)), ct);
 
-        var failed = response.ItemsWithErrors.Where(i => i.Status != 409).ToList();
-        if (failed.Count > 0)
-            logger.LogWarning("Some Elasticsearch bulk create operations failed: {Errors}",
-                JsonSerializer.Serialize(failed.Select(i => i.Error)));
+            List<LogSearchDocument> retry;
+            string reason;
+            if (response.Items.Count == 0 && !response.IsValidResponse)
+            {
+                // The request as a whole failed (unreachable, overloaded, 5xx): everything is retried.
+                retry = pending;
+                reason = response.ApiCallDetails?.HttpStatusCode is { } code
+                    ? $"HTTP {code}"
+                    : response.ApiCallDetails?.OriginalException?.Message ?? "no response";
+            }
+            else
+            {
+                var failed = response.ItemsWithErrors.Where(i => i.Status != 409).ToList();
+                var retryIds = failed.Where(i => IsTransient(i.Status)).Select(i => i.Id).ToHashSet();
+                var rejected = failed.Where(i => !IsTransient(i.Status)).ToList();
+                if (rejected.Count > 0)
+                {
+                    stats.SearchRejected(rejected.Count);
+                    logger.LogError("Elasticsearch rejected {Count} search document(s); they are skipped: {Errors}",
+                        rejected.Count,
+                        JsonSerializer.Serialize(rejected.Take(5).Select(i => new { i.Id, i.Status, i.Error?.Type, i.Error?.Reason })));
+                }
+
+                retry = pending.Where(d => retryIds.Contains(d.Id)).ToList();
+                reason = retry.Count > 0
+                    ? $"HTTP {failed.First(i => IsTransient(i.Status)).Status}"
+                    : "";
+            }
+
+            if (retry.Count == 0) return;
+            if (attempt == IndexAttempts)
+                throw new InvalidOperationException(
+                    $"Elasticsearch did not take {retry.Count} search document(s) after {IndexAttempts} attempts ({reason}).");
+
+            var delay = TimeSpan.FromMilliseconds(500 * Math.Pow(2, attempt - 1) + Random.Shared.Next(0, 250));
+            logger.LogWarning("Elasticsearch did not take {Count} search document(s) ({Reason}); retrying in {Delay} ms",
+                retry.Count, reason, (int)delay.TotalMilliseconds);
+            await Task.Delay(delay, ct);
+            pending = retry;
+        }
     }
+
+    private static bool IsTransient(int status) => status is 429 or >= 500;
 
     // System.Text.Json materializes `object?` values as JsonElement, which the MongoDB driver
     // cannot serialize. Normalize to CLR primitives / List / Dictionary so inserts succeed.

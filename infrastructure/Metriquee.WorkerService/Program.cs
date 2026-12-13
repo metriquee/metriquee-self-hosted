@@ -2,6 +2,7 @@ using Metriquee.Shared.Extensions;
 using Metriquee.WorkerService.Alerting;
 using Metriquee.WorkerService.Configuration;
 using Metriquee.WorkerService.Consumers;
+using Metriquee.WorkerService.Diagnostics;
 using Metriquee.WorkerService.Extensions;
 using Metriquee.WorkerService.Search;
 
@@ -21,6 +22,7 @@ builder.Services.AddSingleton<IAlertPublisher, AlertPublisher>();
 builder.Services.AddSingleton<AlertSink>();
 builder.Services.AddSingleton<AlertDetector>();
 
+builder.Services.AddSingleton<WorkerStats>();
 builder.Services.AddScoped<BatchLogReceivedConsumer>();
 // Ensure the search index template exists before the consumer begins indexing.
 builder.Services.AddHostedService<ElasticIndexInitializer>();
