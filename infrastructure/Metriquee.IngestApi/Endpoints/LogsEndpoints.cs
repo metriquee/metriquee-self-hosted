@@ -14,7 +14,7 @@ public static class LogsEndpoints
                 logger.LogInformation(
                     "Received batch from app {AppId} flushed at {FlushedAt}: " +
                     "{HttpCount} http, {ExceptionCount} exception, {MetricsCount} metrics, {HealthCount} health events",
-                    ApiKeyAuthFilter.GetKey(http).AppId,
+                    IngestKeyMiddleware.GetKey(http).AppId,
                     payload.FlushedAt,
                     payload.HttpEvents.Count,
                     payload.ExceptionEvents.Count,
@@ -23,7 +23,6 @@ public static class LogsEndpoints
 
                 return Results.Ok();
             })
-            .AddEndpointFilter<ApiKeyAuthFilter>()
             .RequireRateLimiting(IngestRateLimiting.PolicyName);
 
         app.MapPost("/api/logs", async (
@@ -32,8 +31,8 @@ public static class LogsEndpoints
                 IRabbitMqPublisher publisher,
                 ILogger<Program> logger) =>
             {
-                // The app is identified only by the key the filter validated, never by the body.
-                var key = ApiKeyAuthFilter.GetKey(http);
+                // The app is identified only by the key the middleware validated, never by the body.
+                var key = IngestKeyMiddleware.GetKey(http);
                 var appId = key.AppId;
 
                 logger.LogInformation(
@@ -74,7 +73,6 @@ public static class LogsEndpoints
 
                 return Results.Accepted();
             })
-            .AddEndpointFilter<ApiKeyAuthFilter>()
             .RequireRateLimiting(IngestRateLimiting.PolicyName);
 
         return app;

@@ -37,6 +37,8 @@ builder.Services.AddTrustedForwardedHeaders(builder.Configuration);
 var app = builder.Build();
 
 app.UseForwardedHeaders();
+// Ingest order: key check (401, body unread) → per-key rate limit (429) → 10 MB limit (413) → JSON.
+app.UseMiddleware<IngestKeyMiddleware>();
 app.UseRateLimiter();
 
 if (app.Environment.IsDevelopment()) app.MapOpenApi();

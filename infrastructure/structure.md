@@ -33,7 +33,7 @@ Infrastructure/
 │  └─ Services/RabbitMqPublisher.cs          # gated single-channel publisher (IRabbitMqPublisher)
 │
 ├─ Metriquee.IngestApi/                      # ingestion API (thin/fast)
-│  ├─ Auth/ApiKeyAuthFilter.cs               # X-Api-Key endpoint filter
+│  ├─ Auth/IngestKeyMiddleware.cs            # X-Api-Key check before the body is read
 │  ├─ Endpoints/LogsEndpoints.cs             # POST /api/logs, /api/logs/console
 │  ├─ Models/BatchPayload.cs                 # wire payload
 │  └─ Program.cs · appsettings.json · Dockerfile
