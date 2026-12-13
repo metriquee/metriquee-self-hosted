@@ -7,10 +7,12 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <!-- The three services are ASP.NET Core apps; shared hosting pieces (health endpoints) build on it. -->
+        <FrameworkReference Include="Microsoft.AspNetCore.App"/>
+    </ItemGroup>
+
+    <ItemGroup>
         <PackageReference Include="RabbitMQ.Client" Version="7.3.0"/>
-        <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.16"/>
-        <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" Version="10.0.16"/>
-        <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.16"/>
         <PackageReference Include="MongoDB.Driver" Version="3.14.1"/>
     </ItemGroup>
 

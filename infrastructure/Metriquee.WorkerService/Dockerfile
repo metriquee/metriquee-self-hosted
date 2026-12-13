@@ -9,8 +9,9 @@ COPY . .
 WORKDIR "/src/Metriquee.WorkerService"
 RUN dotnet publish "./Metriquee.WorkerService.csproj" -c $BUILD_CONFIGURATION -o /app/publish --no-restore /p:UseAppHost=false
 
-# Chiseled Ubuntu: no shell, no package manager, runs as the non-root "app" user (uid 1654).
-FROM mcr.microsoft.com/dotnet/runtime:10.0-noble-chiseled AS final
+# Chiseled Ubuntu: no shell, no package manager, runs as the non-root "app" user (uid 1654). The ASP.NET
+# image, because the worker serves /health/live and /health/ready on the internal port 8080.
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled AS final
 
 # The build this image is, for `docker inspect`.
 # Defaults keep a local build honest about being unreleased.
@@ -21,4 +22,5 @@ ENV METRIQUEE_VERSION=${APP_VERSION} \
 
 WORKDIR /app
 COPY --from=build /app/publish .
+EXPOSE 8080
 ENTRYPOINT ["dotnet", "Metriquee.WorkerService.dll"]

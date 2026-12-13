@@ -216,6 +216,13 @@ services:
       # Alerting knobs (optional): disable the scheduled threshold evaluator or change its cadence.
       # Alerting__EvaluatorEnabled: "true"
       # Alerting__EvaluationIntervalSeconds: "60"
+    # Liveness only (/health/live); /health/ready also checks RabbitMQ, MongoDB, Elasticsearch and the
+    # queue consumers.
+    healthcheck:
+      test: ["CMD", "dotnet", "Metriquee.WorkerService.dll", "--healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   # -------------------------
   # Query API (reads Mongo, incl. bodies from http_bodies, and ES; serves the dashboard)

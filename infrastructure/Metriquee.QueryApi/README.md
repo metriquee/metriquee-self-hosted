@@ -16,7 +16,7 @@ Full endpoint contract and rationale: [`../docs/query-api-design.md`](../docs/qu
 
 Operators register / sign in with email + password (`POST /api/auth/register` | `/api/auth/login`),
 which sets the session cookie. Accounts and sessions live in Mongo (passwords PBKDF2-hashed, session
-tokens stored hashed). `/api/auth/*`, `/healthz` and `/readyz` are unauthenticated.
+tokens stored hashed). `/api/auth/*`, `/health/live` and `/health/ready` are unauthenticated.
 
 Apps are addressed by a fixed, non-secret `appId` (a GUID given at registration), created via
 `POST /api/apps` and stored in the shared `app_registry`. An app can have several ingest keys, stored
@@ -58,7 +58,7 @@ app reports as resource tags — see `GET .../dimensions`).
 | GET | `/api/apps/{appId}/alerts/history` | Fired / recovered alerts for an app, most-recent-first (`from`/`to`, `cursor`, `limit`). Each: `{ id, ruleName, conditionType, severity, summary, observed?, environment?, isRecovery, firedAt, deliveries[] }`; a delivery is `{ channelId, channelName, type, success, error? }`. |
 | GET | `/api/admin/retention` / `/api/admin/apps` | Read-only admin. |
 | GET | `/api/version` | Build this container is running (`version`, `revision`). Baked in at image build time; `0.0.0-dev` for source builds. Authenticated on purpose — an exact version is a targeting aid on a public instance. |
-| GET | `/healthz` / `/readyz` | Liveness / Mongo-readiness (unauthenticated). |
+| GET | `/health/live` / `/health/ready` | Liveness / readiness: MongoDB, Elasticsearch, RabbitMQ (unauthenticated, internal only). |
 
 Errors are RFC7807 `problem+json`: `400` (bad params), `401` (auth), `404` (unknown app/event/group),
 `503` (storage down — retryable; covers MongoDB **and** Elasticsearch outages). OpenAPI (Development):

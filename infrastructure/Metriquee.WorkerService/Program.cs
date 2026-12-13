@@ -1,12 +1,19 @@
 using Metriquee.Shared.Extensions;
+using Metriquee.Shared.Hosting;
 using Metriquee.WorkerService.Alerting;
 using Metriquee.WorkerService.Configuration;
 using Metriquee.WorkerService.Consumers;
 using Metriquee.WorkerService.Diagnostics;
 using Metriquee.WorkerService.Extensions;
 using Metriquee.WorkerService.Search;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using MongoDB.Driver;
 
-var builder = Host.CreateApplicationBuilder(args);
+if (HealthcheckCommand.TryRun(args, HealthEndpoints.LivePath) is { } healthcheckExitCode) return healthcheckExitCode;
+
+// A web host only for /health/live and /health/ready on the internal port 8080; the work itself is done by
+// the hosted services below.
+var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddMongo(builder.Configuration);
 builder.Services.AddRabbitMq(builder.Configuration);
@@ -26,11 +33,25 @@ builder.Services.AddSingleton<WorkerStats>();
 builder.Services.AddScoped<BatchLogReceivedConsumer>();
 // Ensure the search index template exists before the consumer begins indexing.
 builder.Services.AddHostedService<ElasticIndexInitializer>();
-builder.Services.AddHostedService<BatchLogConsumerService>();
+builder.Services.AddSingleton<BatchLogConsumerService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<BatchLogConsumerService>());
 
 // Threshold rule evaluation + alert delivery.
 builder.Services.AddHostedService<AlertEvaluatorService>();
-builder.Services.AddHostedService<AlertDeliveryConsumer>();
+builder.Services.AddSingleton<AlertDeliveryConsumer>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<AlertDeliveryConsumer>());
 
-var host = builder.Build();
-host.Run();
+// Ready: RabbitMQ (added by AddRabbitMq), MongoDB, Elasticsearch, both consumers, and whether Elasticsearch
+// rejected documents since the start (degraded, not failing).
+builder.Services.AddHealthChecks()
+    .Add(new HealthCheckRegistration("mongo",
+        sp => new MongoHealthCheck(() => sp.GetRequiredService<IMongoDatabase>()), null, null))
+    .AddCheck<ElasticsearchHealthCheck>("elasticsearch")
+    .AddCheck<ConsumerHealthCheck<BatchLogConsumerService>>("batch-consumer")
+    .AddCheck<ConsumerHealthCheck<AlertDeliveryConsumer>>("alert-consumer")
+    .AddCheck<SearchRejectionsHealthCheck>("search-rejections");
+
+var app = builder.Build();
+app.MapMetriqueeHealth();
+app.Run();
+return 0;

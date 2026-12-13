@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Metriquee.Shared.Configuration;
 using Metriquee.Shared.Services;
+using Metriquee.WorkerService.Diagnostics;
 using Metriquee.Shared.Contracts;
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
@@ -19,8 +20,13 @@ public sealed class BatchLogConsumerService(
     RabbitMqConnection rabbit,
     IServiceScopeFactory scopeFactory,
     IOptions<RabbitMqSettings> settings,
-    ILogger<BatchLogConsumerService> logger) : BackgroundService
+    ILogger<BatchLogConsumerService> logger) : BackgroundService, IConsumerState
 {
+    private IChannel? _channel;
+
+    /// <summary>True while the consumer's channel is open and consuming.</summary>
+    public bool IsConsuming => _channel is { IsOpen: true };
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var retryDelay = TimeSpan.FromMilliseconds(Math.Max(0, settings.Value.RetryDelayMs));
@@ -54,6 +60,7 @@ public sealed class BatchLogConsumerService(
                 consumer,
                 stoppingToken);
 
+            _channel = channel;
             logger.LogInformation("RabbitMQ consumer started on queue {Queue}", RabbitMqSettings.QueueName);
 
             // Keep the service alive until cancellation

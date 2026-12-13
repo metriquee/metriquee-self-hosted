@@ -1,11 +1,12 @@
 using Metriquee.IngestApi;
 using Metriquee.IngestApi.Auth;
 using Metriquee.IngestApi.Endpoints;
+using Metriquee.Shared.Apps;
 using Metriquee.Shared.Extensions;
 using Metriquee.Shared.Hosting;
-using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 
-if (HealthcheckCommand.TryRun(args, "/health/live") is { } healthcheckExitCode) return healthcheckExitCode;
+if (HealthcheckCommand.TryRun(args, HealthEndpoints.LivePath) is { } healthcheckExitCode) return healthcheckExitCode;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -25,7 +26,9 @@ builder.Services.AddAppRegistryChangeListener();
 builder.Services.AddSingleton<KeyUsageTracker>();
 builder.Services.AddHostedService<KeyUsageFlushService>();
 builder.Services.AddIngestRateLimiting(builder.Configuration);
-builder.Services.AddHealthChecks();
+// Ready: RabbitMQ (added by AddRabbitMq) and the app registry's MongoDB.
+builder.Services.AddHealthChecks().Add(new HealthCheckRegistration("mongo",
+    sp => new MongoHealthCheck(() => sp.GetRequiredService<RegisteredAppStore>().Database), null, null));
 
 // Behind nginx. X-Forwarded-* is honoured only from trusted proxies (own Docker network + TRUSTED_PROXIES),
 // so client IP (rate limits) and scheme cannot be faked by a client.
@@ -39,9 +42,7 @@ app.UseRateLimiter();
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 
 app.MapLogsEndpoints();
-// Live: the process answers (the container healthcheck). Ready: it can take batches (RabbitMQ connected).
-app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
-app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains(RabbitMqExtensions.ReadyTag) });
+app.MapMetriqueeHealth();
 
 app.Run();
 return 0;

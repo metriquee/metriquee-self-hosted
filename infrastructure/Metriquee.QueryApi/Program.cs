@@ -10,7 +10,7 @@ using Metriquee.Shared.Hosting;
 using Metriquee.Shared.Services;
 using MongoDB.Driver;
 
-if (HealthcheckCommand.TryRun(args, "/healthz") is { } healthcheckExitCode) return healthcheckExitCode;
+if (HealthcheckCommand.TryRun(args, HealthEndpoints.LivePath) is { } healthcheckExitCode) return healthcheckExitCode;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -30,6 +30,7 @@ builder.Services.AddSingleton<AppRegistry>();
 // App/key changes are announced on RabbitMQ so the ingest API and worker reload their key cache at once.
 builder.Services.AddRabbitMq(builder.Configuration);
 builder.Services.AddSingleton<DeadLetterQueues>();
+builder.Services.AddSelfHealthChecks();
 builder.Services.AddSingleton<AppRegistryEvents>();
 
 // Options.
@@ -105,7 +106,7 @@ app.UseMiddleware<OriginCheckMiddleware>();
 
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 
-app.MapSelfHealthEndpoints();
+app.MapMetriqueeHealth();
 app.MapAuthEndpoints();
 app.MapUserEndpoints();
 app.MapQueryEndpoints();

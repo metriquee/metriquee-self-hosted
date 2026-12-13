@@ -65,7 +65,7 @@ dev overlay also publishes it directly on `5001`.
   register / sign in with email + password (`POST /api/auth/register` | `/api/auth/login`), which sets
   it (accounts + hashed sessions live in Mongo). Missing/invalid → `401`. Writes whose `Origin` names
   another host → `403`. This is **separate** from the ingest
-  `X-Api-Key`; ingest keys cannot read the query API. `/api/auth/*`, `GET /healthz`,`/readyz` and
+  `X-Api-Key`; ingest keys cannot read the query API. `/api/auth/*`, `GET /health/live`, `/health/ready` and
   OpenAPI are unauthenticated.
 - **Tenancy / `appId`** — `appId` is a fixed GUID given at registration; it never changes, however
   many ingest keys the app has or rotates. `AppRegistry` maps `appId → { name, env }` from the shared
@@ -251,8 +251,8 @@ Errors: `400` (bad series/step), `401`, `404`, `503`.
 ### Ingest API self-health (unauthenticated)
 | Method | Path | Success |
 |---|---|---|
-| GET | `/healthz` | `200 {status:"ok"}` (liveness) |
-| GET | `/readyz` | `200` if Mongo reachable, else `503` (readiness) |
+| GET | `/health/live` | `200` while the process answers (liveness, the container healthcheck) |
+| GET | `/health/ready` | `200` when MongoDB, Elasticsearch and RabbitMQ are reachable, else `503`, with one line per check (readiness) |
 
 ### Admin (documented; minimal/stubbed)
 | Method | Path | Auth | Notes |

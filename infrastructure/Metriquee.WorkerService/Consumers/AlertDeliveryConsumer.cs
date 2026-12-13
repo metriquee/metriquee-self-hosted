@@ -4,6 +4,7 @@ using System.Text.Json;
 using Metriquee.Shared.Alerting;
 using Metriquee.Shared.Configuration;
 using Metriquee.Shared.Services;
+using Metriquee.WorkerService.Diagnostics;
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
@@ -24,8 +25,13 @@ public sealed class AlertDeliveryConsumer(
     AlertHistoryStore historyStore,
     NotificationDispatcher dispatcher,
     IOptions<RabbitMqSettings> settings,
-    ILogger<AlertDeliveryConsumer> logger) : BackgroundService
+    ILogger<AlertDeliveryConsumer> logger) : BackgroundService, IConsumerState
 {
+    private IChannel? _channel;
+
+    /// <summary>True while the consumer's channel is open and consuming.</summary>
+    public bool IsConsuming => _channel is { IsOpen: true };
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var retryDelay = TimeSpan.FromMilliseconds(Math.Max(0, settings.Value.RetryDelayMs));
@@ -54,6 +60,7 @@ public sealed class AlertDeliveryConsumer(
             consumer.ReceivedAsync += (_, ea) => HandleMessageAsync(channel, ea, retryDelay, stoppingToken);
 
             await channel.BasicConsumeAsync(RabbitMqSettings.AlertsQueueName, false, consumer, stoppingToken);
+            _channel = channel;
             logger.LogInformation("Alert delivery consumer started on queue {Queue}", RabbitMqSettings.AlertsQueueName);
 
             await Task.Delay(Timeout.Infinite, stoppingToken);

@@ -255,7 +255,7 @@ writes a `.env` with random ones.
 - **Dashboard loads but shows no data / network errors** → the dashboard calls the Query API
   same-origin (its nginx proxies `/api/` to the `query-api` container), so this is never a CORS
   problem. Check that the dashboard container can actually reach the API:
-  `docker compose exec dashboard wget -qO- http://query-api:8080/healthz`.
+  `docker compose exec dashboard wget -qO- http://query-api:8080/health/ready`.
 - **`docker pull` says `denied` / `manifest unknown`** → check `METRIQUEE_VERSION` in `.env` matches a
   published release, and that you're online. The images are public; no `docker login` is needed.
 - **Building from source can't find the dashboard** → run compose from `infrastructure/` with the

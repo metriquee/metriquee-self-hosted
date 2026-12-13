@@ -33,6 +33,9 @@ public sealed class RegisteredAppStore
 
     public IReadOnlyList<RegisteredAppDocument> Snapshot => _snapshot;
 
+    /// <summary>The registry's database, for the readiness check.</summary>
+    public IMongoDatabase Database => _collection.Database;
+
     /// <summary>Resolves a raw ingest key to its app and key id; false for an unknown or revoked key.</summary>
     public bool TryResolveKey(string rawKey, out IngestKeyRef key)
     {
