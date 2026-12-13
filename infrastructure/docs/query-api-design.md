@@ -227,11 +227,15 @@ Errors: `400` bad range, `401`, `404` unknown app, `503` storage.
 ### HTTP requests
 | Method | Path | Query | Success `200` |
 |---|---|---|---|
-| GET | `/api/apps/{appId}/http` | `from,to,path,method,status,minDuration,limit,cursor` | `{ items:[HttpListItem], nextCursor }` |
+| GET | `/api/apps/{appId}/http` | `from,to,path,route,method,status,minDuration,limit,cursor` | `{ items:[HttpListItem], nextCursor }` |
 | GET | `/api/apps/{appId}/http/{eventId}` | — | `HttpDetail` (incl. headers + request/response bodies read from `http_bodies`) |
-| GET | `/api/apps/{appId}/endpoints` | `from,to` | `[{ path, method, count, statusClasses, errorRatePct, latencyMs{p50,p95,p99}, throughputRps, avgResponseBytes }]` |
+| GET | `/api/apps/{appId}/endpoints` | `from,to` | `[{ route, method, count, statusClasses, errorRatePct, latencyMs{p50,p95,p99}, throughputRps, avgResponseBytes }]` |
 
-- `HttpListItem`: `{ id, timestamp, path, method, statusCode, durationMs, traceId }`.
+- `HttpListItem`: `{ id, timestamp, path, route, method, statusCode, durationMs, traceId }`.
+- `route` is what Endpoints groups by: the route template the SDK sent with the raw path
+  (`/orders/{id}`), or, when no routed endpoint handled the request, the path with id-like segments
+  (numbers, GUIDs, hex of 16+ characters) replaced by `{id}` (`Metriquee.Shared.Contracts.Routes`). The
+  `route` filter is exact; the `path` filter matches the start of the raw path.
 - `HttpDetail`: list item + `headers`, `requestSizeBytes`, `responseSizeBytes`, `requestBody`,
   `responseBody` (bodies `null` when the event has no `http_bodies` document), and per side
   `requestBodyStatus` / `responseBodyStatus` (`full`, `truncated`, `binary`, `too_large`,
@@ -253,7 +257,7 @@ Errors: `400` bad range, `401`, `404` unknown app, `503` storage.
   without a stack trace is told apart by its message, with numbers, GUIDs and quoted text replaced by
   `{…}`. The worker stores the key on each occurrence (`IssueKey`) and as the `_id` of its
   `exception_issues` row.
-- `ExceptionGroup`: `{ groupId, type, message, count, firstSeen, lastSeen, affectedEndpoints:[{path,method}] }`;
+- `ExceptionGroup`: `{ groupId, type, message, count, firstSeen, lastSeen, affectedEndpoints:[{route,method}] }`;
   `type` and `message` are the latest occurrence's (messages may differ within a group).
 - Group detail `occurrences`: recent `exception_events` with full `stackTrace` + recursive
   `innerException` chain + `traceId`.

@@ -20,6 +20,7 @@ export function RequestsPage() {
 
   const [pathInput, setPathInput] = useState(searchParams.get("path") ?? "");
   const [pathFilter, setPathFilter] = useState(searchParams.get("path") ?? "");
+  const route = searchParams.get("route") ?? "";
   const [method, setMethod] = useState(searchParams.get("method") ?? "all");
   const [status, setStatus] = useState("all");
   const [slowOnly, setSlowOnly] = useState(false);
@@ -34,6 +35,7 @@ export function RequestsPage() {
 
   const filters: HttpFilters = {
     path: pathFilter || undefined,
+    route: route || undefined,
     method: method === "all" ? undefined : method,
     status: status === "all" ? undefined : status,
     minDuration: slowOnly ? 1000 : undefined,
@@ -64,13 +66,15 @@ export function RequestsPage() {
   const openRow = (id: string) => setSearchParams((p) => { p.set("req", id); return p; }, { replace: false });
   const closeDrawer = () => setSearchParams((p) => { p.delete("req"); return p; }, { replace: false });
 
+  const clearRoute = () => setSearchParams((p) => { p.delete("route"); return p; }, { replace: true });
   const clearFilters = () => {
+    clearRoute();
     setPathInput("");
     setMethod("all");
     setStatus("all");
     setSlowOnly(false);
   };
-  const hasFilter = !!pathFilter || method !== "all" || status !== "all" || slowOnly;
+  const hasFilter = !!pathFilter || !!route || method !== "all" || status !== "all" || slowOnly;
 
   return (
     <div style={{ padding: "18px 22px 40px" }}>
@@ -86,6 +90,14 @@ export function RequestsPage() {
           <SearchIcon style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)" }} />
           <input value={pathInput} onChange={(e) => setPathInput(e.target.value)} placeholder="Filter by path…" className="mono" style={{ width: "100%", padding: "7px 10px 7px 31px", fontSize: "var(--fs-caption)" }} />
         </div>
+        {route && (
+          <span className="mono" style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "5px 6px 5px 10px", fontSize: "var(--fs-caption)", borderRadius: "var(--r-sm)", background: "var(--accent-soft)", color: "var(--accent-2)" }}>
+            route {route}
+            <button onClick={clearRoute} className="btn-ghost" aria-label="Remove the route filter" style={{ display: "inline-flex", padding: 2, color: "var(--accent-2)" }}>
+              <Icon name="close" size={12} strokeWidth={2.2} />
+            </button>
+          </span>
+        )}
         <Segmented options={METHODS} value={method} onChange={setMethod} colorFor={(m) => (m === "all" ? "var(--text)" : methodColor(m))} />
         <Segmented options={STATUSES} value={status} onChange={setStatus} />
         <button onClick={() => setSlowOnly((s) => !s)} className="btn" style={{ fontSize: "var(--fs-caption)", padding: "6px 10px", borderColor: slowOnly ? "var(--accent)" : "var(--border-2)", color: slowOnly ? "var(--accent-2)" : "var(--text-2)", background: slowOnly ? "var(--accent-soft)" : "var(--surface-2)" }}>

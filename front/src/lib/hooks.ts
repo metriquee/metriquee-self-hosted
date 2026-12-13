@@ -239,7 +239,8 @@ export function useLogout() {
 }
 
 export interface HttpFilters {
-  path?: string;
+  path?: string; // prefix of the raw path
+  route?: string; // exact route (from Endpoints)
   method?: string;
   status?: string;
   minDuration?: number;
@@ -293,6 +294,7 @@ export function useHttpList(
         env,
         release,
         path: filters.path,
+        route: filters.route,
         method: filters.method,
         status: filters.status,
         minDuration: filters.minDuration,

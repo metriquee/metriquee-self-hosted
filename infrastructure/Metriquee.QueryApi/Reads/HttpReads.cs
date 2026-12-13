@@ -9,7 +9,7 @@ namespace Metriquee.QueryApi.Reads;
 public sealed class HttpReads(MongoCollections collections, BodyStore bodies)
 {
     public async Task<Paged<HttpListItem>> ListAsync(
-        string appId, TimeRange range, string? path, string? method, StatusFilter? status,
+        string appId, TimeRange range, string? path, string? route, string? method, StatusFilter? status,
         long? minDuration, Cursor? cursor, int limit, CancellationToken ct,
         string? env = null, string? release = null)
     {
@@ -23,7 +23,10 @@ public sealed class HttpReads(MongoCollections collections, BodyStore bodies)
 
         if (!string.IsNullOrEmpty(env)) filters.Add(fb.Eq(x => x.Environment, env));
         if (!string.IsNullOrEmpty(release)) filters.Add(fb.Eq(x => x.Release, release));
-        if (!string.IsNullOrEmpty(path)) filters.Add(fb.Eq(x => x.Path, path));
+        // The path filter matches from the start ("/orders" finds "/orders/42"); the route filter is exact.
+        if (!string.IsNullOrEmpty(path))
+            filters.Add(fb.Regex(x => x.Path, new BsonRegularExpression("^" + System.Text.RegularExpressions.Regex.Escape(path))));
+        if (!string.IsNullOrEmpty(route)) filters.Add(fb.Eq(x => x.Route, route));
         if (!string.IsNullOrEmpty(method)) filters.Add(fb.Eq(x => x.Method, method.ToUpperInvariant()));
         if (status is { } s)
             filters.Add(fb.And(fb.Gte(x => x.StatusCode, s.Min), fb.Lte(x => x.StatusCode, s.Max)));
@@ -101,7 +104,7 @@ public sealed class HttpReads(MongoCollections collections, BodyStore bodies)
     public async Task<IReadOnlyList<EndpointAggregate>> EndpointsAsync(string appId, TimeRange range,
         CancellationToken ct, string? env = null, string? release = null)
     {
-        var groupId = new BsonDocument { { "path", "$Path" }, { "method", "$Method" } };
+        var groupId = new BsonDocument { { "route", "$Route" }, { "method", "$Method" } };
         var group = Agg.HttpStatsGroup(groupId);
         // $avg skips null / missing sizes, so older events without a size do not pull it down.
         group.Add("avgResponseBytes", new BsonDocument("$avg", "$ResponseSizeBytes"));
@@ -124,7 +127,7 @@ public sealed class HttpReads(MongoCollections collections, BodyStore bodies)
             var errors = classes.FourXx + classes.FiveXx;
 
             return new EndpointAggregate(
-                id.GetValue("path", "").AsString,
+                id.GetValue("route", "").AsString,
                 id.GetValue("method", "").AsString,
                 count,
                 classes,
@@ -137,7 +140,7 @@ public sealed class HttpReads(MongoCollections collections, BodyStore bodies)
 
     private static HttpListItem Map(HttpEventReadModel d)
     {
-        return new HttpListItem(d.Id.ToString(), d.Timestamp, d.Path, d.Method, d.StatusCode, d.DurationMs, d.TraceId,
+        return new HttpListItem(d.Id.ToString(), d.Timestamp, d.Path, d.Route, d.Method, d.StatusCode, d.DurationMs, d.TraceId,
             d.Environment, d.Release);
     }
 }

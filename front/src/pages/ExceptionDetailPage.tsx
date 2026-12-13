@@ -112,7 +112,7 @@ export function ExceptionDetailPage() {
           <span style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", fontWeight: "var(--fw-bold)" }}>Affected endpoints:</span>
           {group.affectedEndpoints.map((ep, i) => (
             <span key={i} className="mono" style={{ fontSize: "var(--fs-caption)", padding: "3px 8px", borderRadius: "var(--r-md)", background: "var(--surface-2)", border: "1px solid var(--border)", color: "var(--text-2)" }}>
-              {`${ep.method ?? ""} ${ep.path ?? ""}`.trim() || "—"}
+              {`${ep.method ?? ""} ${ep.route ?? ""}`.trim() || "—"}
             </span>
           ))}
         </div>

@@ -153,6 +153,7 @@ public sealed class BatchLogReceivedConsumer(
                 Host = tags.Host,
                 Timestamp = e.Timestamp,
                 Path = e.Path,
+                Route = Routes.Of(e.Route, e.Path),
                 Method = e.Method,
                 StatusCode = e.StatusCode,
                 DurationMs = e.DurationMs,
@@ -230,6 +231,7 @@ public sealed class BatchLogReceivedConsumer(
                 InnerException = MapInnerException(e.InnerException),
                 TraceId = e.TraceId,
                 Path = e.Path,
+                Route = e.Path is null ? null : Routes.Of(e.Route, e.Path),
                 Method = e.Method,
                 IssueKey = issueKey
             };

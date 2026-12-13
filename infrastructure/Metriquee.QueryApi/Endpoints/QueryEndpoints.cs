@@ -254,7 +254,7 @@ public static class QueryEndpoints
     private static void MapHttp(RouteGroupBuilder api)
     {
         api.MapGet("/apps/{appId}/http", async Task<IResult> (
-            string appId, string? from, string? to, string? path, string? method, string? status,
+            string appId, string? from, string? to, string? path, string? route, string? method, string? status,
             long? minDuration, string? env, string? release, string? cursor, int? limit,
             AppRegistry registry, HttpReads http, IOptions<QueryLimitsSettings> limits, CancellationToken ct) =>
         {
@@ -272,7 +272,7 @@ public static class QueryEndpoints
             Cursor? keyset = null;
             if (Cursor.TryDecode(cursor, out var c)) keyset = c;
 
-            var page = await http.ListAsync(resolved.AppId, range, path, method, statusFilter, minDuration,
+            var page = await http.ListAsync(resolved.AppId, range, path, route, method, statusFilter, minDuration,
                 keyset, ResolveLimit(limit, limits.Value), ct, env, release);
             return Results.Ok(page);
         });

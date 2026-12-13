@@ -19,6 +19,9 @@ public sealed class HttpEventDocument
 
     public required DateTimeOffset Timestamp { get; set; }
     public required string Path { get; set; }
+
+    /// <summary>What the request is grouped under on Endpoints: see <c>Metriquee.Shared.Contracts.Routes</c>.</summary>
+    public required string Route { get; set; }
     public required string Method { get; set; }
     public required int StatusCode { get; set; }
     public required long DurationMs { get; set; }

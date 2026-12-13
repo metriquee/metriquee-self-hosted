@@ -80,14 +80,14 @@ function series(values: number[], spanMs: number): SeriesPoint[] {
 // ---------------------------------------------------------------- catalogue
 
 const ROUTES = [
-  { method: "POST", path: "/api/v1/payments" },
-  { method: "GET", path: "/api/v1/payments/{id}" },
-  { method: "POST", path: "/api/v1/refunds" },
-  { method: "GET", path: "/api/v1/customers/{id}/methods" },
-  { method: "POST", path: "/api/v1/webhooks/stripe" },
-  { method: "GET", path: "/api/v1/balance" },
-  { method: "POST", path: "/api/v1/payouts" },
-  { method: "GET", path: "/api/v1/mandates" },
+  { method: "POST", route: "/api/v1/payments" },
+  { method: "GET", route: "/api/v1/payments/{id}" },
+  { method: "POST", route: "/api/v1/refunds" },
+  { method: "GET", route: "/api/v1/customers/{id}/methods" },
+  { method: "POST", route: "/api/v1/webhooks/stripe" },
+  { method: "GET", route: "/api/v1/balance" },
+  { method: "POST", route: "/api/v1/payouts" },
+  { method: "GET", route: "/api/v1/mandates" },
 ] as const;
 
 const ENVIRONMENTS = ["production", "staging"];
@@ -227,6 +227,7 @@ const FEATURED_REQUEST: HttpListItem = {
   id: FEATURED_EVENT,
   timestamp: iso(1000 * 60 * 4),
   path: "/api/v1/payments",
+  route: "/api/v1/payments",
   method: "POST",
   statusCode: 500,
   durationMs: 5_012,
@@ -246,7 +247,8 @@ function makeHttpList(count: number): HttpListItem[] {
     out.push({
       id: `01JQ7X${(900000 + i).toString(36).toUpperCase()}DR2VNPQZ3T8Y`,
       timestamp: iso(i * 7_400 + Math.floor(rng() * 3_000)),
-      path: route.path,
+      path: route.route.replace("{id}", `cus_${Math.floor(rng() * 1e6).toString(36)}`),
+      route: route.route,
       method: route.method,
       statusCode: status,
       durationMs: Number(duration.toFixed(1)),
@@ -305,14 +307,14 @@ export const httpDetail: HttpDetail = {
 // ---------------------------------------------------------------- endpoints
 
 export const endpoints: EndpointAggregate[] = [
-  { method: "POST", path: "/api/v1/payments", count: 418_204, errorRatePct: 0.61, throughputRps: 4.84, avgResponseBytes: 412, latencyMs: { p50: 41, p95: 143, p99: 487 }, statusClasses: { "1xx": 0, "2xx": 402_119, "3xx": 0, "4xx": 13_534, "5xx": 2_551 } },
-  { method: "GET", path: "/api/v1/payments/{id}", count: 361_882, errorRatePct: 0.08, throughputRps: 4.19, avgResponseBytes: 1840, latencyMs: { p50: 12, p95: 38, p99: 96 }, statusClasses: { "1xx": 0, "2xx": 356_402, "3xx": 4_180, "4xx": 1_010, "5xx": 290 } },
-  { method: "POST", path: "/api/v1/webhooks/stripe", count: 184_226, errorRatePct: 1.94, throughputRps: 2.13, avgResponseBytes: 96, latencyMs: { p50: 88, p95: 402, p99: 1_284 }, statusClasses: { "1xx": 0, "2xx": 176_118, "3xx": 0, "4xx": 4_534, "5xx": 3_574 } },
-  { method: "GET", path: "/api/v1/customers/{id}/methods", count: 121_744, errorRatePct: 0.03, throughputRps: 1.41, avgResponseBytes: 2210, latencyMs: { p50: 18, p95: 54, p99: 121 }, statusClasses: { "1xx": 0, "2xx": 120_982, "3xx": 720, "4xx": 6, "5xx": 36 } },
-  { method: "POST", path: "/api/v1/refunds", count: 96_318, errorRatePct: 0.44, throughputRps: 1.11, avgResponseBytes: 388, latencyMs: { p50: 62, p95: 198, p99: 640 }, statusClasses: { "1xx": 0, "2xx": 93_902, "3xx": 0, "4xx": 1_992, "5xx": 424 } },
-  { method: "GET", path: "/api/v1/balance", count: 58_431, errorRatePct: 0.01, throughputRps: 0.67, avgResponseBytes: 154, latencyMs: { p50: 9, p95: 24, p99: 61 }, statusClasses: { "1xx": 0, "2xx": 58_402, "3xx": 21, "4xx": 2, "5xx": 6 } },
-  { method: "POST", path: "/api/v1/payouts", count: 27_904, errorRatePct: 2.81, throughputRps: 0.32, avgResponseBytes: 604, latencyMs: { p50: 214, p95: 892, p99: 2_410 }, statusClasses: { "1xx": 0, "2xx": 26_820, "3xx": 0, "4xx": 300, "5xx": 784 } },
-  { method: "GET", path: "/api/v1/mandates", count: 15_954, errorRatePct: 0.11, throughputRps: 0.18, avgResponseBytes: 8920, latencyMs: { p50: 22, p95: 71, p99: 154 }, statusClasses: { "1xx": 0, "2xx": 15_920, "3xx": 16, "4xx": 0, "5xx": 18 } },
+  { method: "POST", route: "/api/v1/payments", count: 418_204, errorRatePct: 0.61, throughputRps: 4.84, avgResponseBytes: 412, latencyMs: { p50: 41, p95: 143, p99: 487 }, statusClasses: { "1xx": 0, "2xx": 402_119, "3xx": 0, "4xx": 13_534, "5xx": 2_551 } },
+  { method: "GET", route: "/api/v1/payments/{id}", count: 361_882, errorRatePct: 0.08, throughputRps: 4.19, avgResponseBytes: 1840, latencyMs: { p50: 12, p95: 38, p99: 96 }, statusClasses: { "1xx": 0, "2xx": 356_402, "3xx": 4_180, "4xx": 1_010, "5xx": 290 } },
+  { method: "POST", route: "/api/v1/webhooks/stripe", count: 184_226, errorRatePct: 1.94, throughputRps: 2.13, avgResponseBytes: 96, latencyMs: { p50: 88, p95: 402, p99: 1_284 }, statusClasses: { "1xx": 0, "2xx": 176_118, "3xx": 0, "4xx": 4_534, "5xx": 3_574 } },
+  { method: "GET", route: "/api/v1/customers/{id}/methods", count: 121_744, errorRatePct: 0.03, throughputRps: 1.41, avgResponseBytes: 2210, latencyMs: { p50: 18, p95: 54, p99: 121 }, statusClasses: { "1xx": 0, "2xx": 120_982, "3xx": 720, "4xx": 6, "5xx": 36 } },
+  { method: "POST", route: "/api/v1/refunds", count: 96_318, errorRatePct: 0.44, throughputRps: 1.11, avgResponseBytes: 388, latencyMs: { p50: 62, p95: 198, p99: 640 }, statusClasses: { "1xx": 0, "2xx": 93_902, "3xx": 0, "4xx": 1_992, "5xx": 424 } },
+  { method: "GET", route: "/api/v1/balance", count: 58_431, errorRatePct: 0.01, throughputRps: 0.67, avgResponseBytes: 154, latencyMs: { p50: 9, p95: 24, p99: 61 }, statusClasses: { "1xx": 0, "2xx": 58_402, "3xx": 21, "4xx": 2, "5xx": 6 } },
+  { method: "POST", route: "/api/v1/payouts", count: 27_904, errorRatePct: 2.81, throughputRps: 0.32, avgResponseBytes: 604, latencyMs: { p50: 214, p95: 892, p99: 2_410 }, statusClasses: { "1xx": 0, "2xx": 26_820, "3xx": 0, "4xx": 300, "5xx": 784 } },
+  { method: "GET", route: "/api/v1/mandates", count: 15_954, errorRatePct: 0.11, throughputRps: 0.18, avgResponseBytes: 8920, latencyMs: { p50: 22, p95: 71, p99: 154 }, statusClasses: { "1xx": 0, "2xx": 15_920, "3xx": 16, "4xx": 0, "5xx": 18 } },
 ];
 
 // ---------------------------------------------------------------- exceptions
@@ -334,8 +336,8 @@ export const exceptionGroups: ExceptionGroup[] = [
     firstSeen: iso(1000 * 60 * 60 * 19),
     lastSeen: iso(1000 * 60 * 4),
     affectedEndpoints: [
-      { method: "POST", path: "/api/v1/payments" },
-      { method: "POST", path: "/api/v1/payouts" },
+      { method: "POST", route: "/api/v1/payments" },
+      { method: "POST", route: "/api/v1/payouts" },
     ],
     status: "open",
     assigneeEmail: "operator@example.com",
@@ -348,7 +350,7 @@ export const exceptionGroups: ExceptionGroup[] = [
     count: 612,
     firstSeen: iso(1000 * 60 * 60 * 14),
     lastSeen: iso(1000 * 60 * 22),
-    affectedEndpoints: [{ method: "POST", path: "/api/v1/webhooks/stripe" }],
+    affectedEndpoints: [{ method: "POST", route: "/api/v1/webhooks/stripe" }],
     status: "regressed",
     regressedInRelease: "2026.8.1",
   },
@@ -359,7 +361,7 @@ export const exceptionGroups: ExceptionGroup[] = [
     count: 341,
     firstSeen: iso(1000 * 60 * 60 * 22),
     lastSeen: iso(1000 * 60 * 61),
-    affectedEndpoints: [{ method: "GET", path: "/api/v1/mandates" }],
+    affectedEndpoints: [{ method: "GET", route: "/api/v1/mandates" }],
     status: "open",
   },
   {
@@ -369,7 +371,7 @@ export const exceptionGroups: ExceptionGroup[] = [
     count: 208,
     firstSeen: iso(1000 * 60 * 60 * 20),
     lastSeen: iso(1000 * 60 * 96),
-    affectedEndpoints: [{ method: "POST", path: "/api/v1/payouts" }],
+    affectedEndpoints: [{ method: "POST", route: "/api/v1/payouts" }],
     status: "ignored",
     ignoredUntil: iso(-1000 * 60 * 60 * 72),
   },
@@ -380,7 +382,7 @@ export const exceptionGroups: ExceptionGroup[] = [
     count: 96,
     firstSeen: iso(1000 * 60 * 60 * 23),
     lastSeen: iso(1000 * 60 * 148),
-    affectedEndpoints: [{ method: "POST", path: "/api/v1/webhooks/stripe" }],
+    affectedEndpoints: [{ method: "POST", route: "/api/v1/webhooks/stripe" }],
     status: "resolved",
     resolvedInRelease: "2026.8.1",
   },
@@ -391,7 +393,7 @@ export const exceptionGroups: ExceptionGroup[] = [
     count: 74,
     firstSeen: iso(1000 * 60 * 60 * 12),
     lastSeen: iso(1000 * 60 * 210),
-    affectedEndpoints: [{ method: "GET", path: "/api/v1/balance" }],
+    affectedEndpoints: [{ method: "GET", route: "/api/v1/balance" }],
     status: "open",
   },
 ];
@@ -529,7 +531,8 @@ export const trace: TraceResponse = {
     {
       id: "01JQ8G4M4KDR2VNPQZ3T8YB6WZ",
       timestamp: iso(1000 * 60 * 4 + 40),
-      path: "/api/v1/customers/{id}/methods",
+      path: "/api/v1/customers/cus_8f2k1/methods",
+      route: "/api/v1/customers/{id}/methods",
       method: "GET",
       statusCode: 200,
       durationMs: 21.4,

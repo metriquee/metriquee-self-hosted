@@ -164,7 +164,7 @@ public sealed class ExceptionReads(MongoCollections collections)
             { "lastSeen", new BsonDocument("$max", "$Timestamp") },
             {
                 "endpoints", new BsonDocument("$addToSet",
-                    new BsonDocument { { "path", "$Path" }, { "method", "$Method" } })
+                    new BsonDocument { { "route", "$Route" }, { "method", "$Method" } })
             }
         };
     }
@@ -177,8 +177,8 @@ public sealed class ExceptionReads(MongoCollections collections)
 
         var endpoints = r.GetValue("endpoints", new BsonArray()).AsBsonArray
             .Select(e => e.AsBsonDocument)
-            .Select(e => new EndpointRef(NullableString(e, "path"), NullableString(e, "method")))
-            .Where(e => e.Path is not null || e.Method is not null)
+            .Select(e => new EndpointRef(NullableString(e, "route"), NullableString(e, "method")))
+            .Where(e => e.Route is not null || e.Method is not null)
             .ToList();
 
         var issue = r.TryGetValue("issue", out var iv) ? iv : null;

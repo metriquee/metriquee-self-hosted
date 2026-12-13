@@ -40,8 +40,7 @@ export function EndpointsPage() {
   const arrow = (c: SortCol) => (sortCol === c ? (dir === "desc" ? "↓" : "↑") : "");
 
   const drill = (e: EndpointAggregate) => {
-    const prefix = e.path.split("{")[0].replace(/\/$/, "") || e.path;
-    navigate(`/apps/${appId}/requests?path=${encodeURIComponent(prefix)}&method=${e.method}`);
+    navigate(`/apps/${appId}/requests?route=${encodeURIComponent(e.route)}&method=${e.method}`);
   };
 
   return (
@@ -71,10 +70,10 @@ export function EndpointsPage() {
           <EmptyState title="No endpoint activity in this range" />
         ) : (
           sorted.map((e) => (
-            <button key={`${e.method} ${e.path}`} onClick={() => drill(e)} className="row-hover" style={{ display: "grid", gridTemplateColumns: GRID, alignItems: "center", width: "100%", padding: "11px 16px", border: "none", borderBottom: "1px solid var(--border)", background: "none", color: "var(--text)", cursor: "pointer", textAlign: "left", font: "inherit" }}>
+            <button key={`${e.method} ${e.route}`} onClick={() => drill(e)} className="row-hover" style={{ display: "grid", gridTemplateColumns: GRID, alignItems: "center", width: "100%", padding: "11px 16px", border: "none", borderBottom: "1px solid var(--border)", background: "none", color: "var(--text)", cursor: "pointer", textAlign: "left", font: "inherit" }}>
               <span style={{ display: "flex", alignItems: "center", gap: 9, minWidth: 0 }}>
                 <span className="mono" style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", padding: "2px 6px", borderRadius: "var(--r-sm)", background: "var(--surface-3)", color: methodColor(e.method), flex: "none" }}>{e.method}</span>
-                <span className="mono" style={{ fontSize: "var(--fs-caption)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{e.path}</span>
+                <span className="mono" style={{ fontSize: "var(--fs-caption)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{e.route}</span>
               </span>
               <span className="mono" style={{ textAlign: "right", fontSize: "var(--fs-caption)", fontWeight: "var(--fw-medium)" }}>{fmtNum(e.count)}</span>
               <span className="mono" style={{ textAlign: "right", fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", color: e.errorRatePct >= 2 ? "var(--err)" : e.errorRatePct >= 0.5 ? "var(--warn)" : "var(--text-2)" }}>{fmtPct(e.errorRatePct)}</span>

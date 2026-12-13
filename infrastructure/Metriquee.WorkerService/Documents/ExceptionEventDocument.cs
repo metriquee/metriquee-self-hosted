@@ -24,6 +24,7 @@ public sealed class ExceptionEventDocument
     public InnerExceptionInfo? InnerException { get; set; }
     public required string TraceId { get; set; }
     public string? Path { get; set; }
+    public string? Route { get; set; }
     public string? Method { get; set; }
 
     /// <summary>Stable per-app grouping key (see <c>Metriquee.Shared.Exceptions.IssueKey</c>); links an

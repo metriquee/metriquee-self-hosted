@@ -67,12 +67,37 @@ public class QueryApiTests(MongoFixture mongo)
         resp.EnsureSuccessStatusCode();
 
         var aggregates = await resp.Content.ReadFromJsonAsync<List<EndpointAggregate>>(Json);
-        var a = Assert.Single(aggregates!, x => x.Path == "/a" && x.Method == "GET");
+        var a = Assert.Single(aggregates!, x => x.Route == "/a" && x.Method == "GET");
 
         Assert.Equal(10L, a.Count);
         Assert.Equal(2L, a.StatusClasses.FiveXx);
         Assert.Equal(8L, a.StatusClasses.TwoXx);
         Assert.Equal(20.0, a.ErrorRatePct, 3);
+    }
+
+    [SkippableFact]
+    public async Task Requests_group_by_route_and_filter_by_route_or_path_prefix()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var now = DateTimeOffset.UtcNow;
+        var templated = Http("/orders/41", "GET", 200, 5, now, "a");
+        templated.Route = "/orders/{orderId}";
+        await ctx.Http().InsertManyAsync(new[]
+        {
+            templated, Http("/files/6f1c2a6e0b8a4c559a51", "GET", 200, 5, now, "b"),
+            Http("/files/7a1c2a6e0b8a4c559a52", "GET", 404, 5, now, "c")
+        });
+
+        var client = await AuthedAsync(ctx);
+        var endpoints = await client.GetFromJsonAsync<List<EndpointAggregate>>($"/api/apps/{AppId}/endpoints{Window()}", Json);
+        Assert.Equal(["/files/{id}", "/orders/{orderId}"], endpoints!.Select(e => e.Route).Order());
+
+        var byRoute = await client.GetFromJsonAsync<Paged<HttpListItem>>(
+            $"/api/apps/{AppId}/http{Window()}&route={Uri.EscapeDataString("/files/{id}")}", Json);
+        Assert.Equal(2, byRoute!.Items.Count);
+        var byPath = await client.GetFromJsonAsync<Paged<HttpListItem>>($"/api/apps/{AppId}/http{Window()}&path=/ord", Json);
+        Assert.Equal("/orders/41", Assert.Single(byPath!.Items).Path);
     }
 
     [SkippableFact]
@@ -830,6 +855,7 @@ public class QueryApiTests(MongoFixture mongo)
             AppId = AppId,
             Timestamp = ts,
             Path = path,
+            Route = Metriquee.Shared.Contracts.Routes.NormalizePath(path),
             Method = method,
             StatusCode = status,
             DurationMs = durationMs,

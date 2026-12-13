@@ -144,6 +144,7 @@ export interface HttpListItem {
   id: string;
   timestamp: string;
   path: string;
+  route: string; // the route template ("/orders/{id}"), or the path with ids replaced by {id}
   method: string;
   statusCode: number;
   durationMs: number;
@@ -169,7 +170,7 @@ export interface HttpDetail extends HttpListItem {
 export type BodyStatus = "full" | "truncated" | "binary" | "too_large" | "unmaskable";
 
 export interface EndpointAggregate {
-  path: string;
+  route: string; // template ("/orders/{id}"), or the normalized path when no routed endpoint ran
   method: string;
   count: number;
   statusClasses: StatusClasses;
@@ -182,7 +183,7 @@ export interface EndpointAggregate {
 
 // ---- Exceptions ----
 export interface EndpointRef {
-  path: string | null;
+  route: string | null;
   method: string | null;
 }
 

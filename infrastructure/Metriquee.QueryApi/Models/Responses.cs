@@ -205,6 +205,7 @@ public record HttpListItem(
     string Id,
     DateTimeOffset Timestamp,
     string Path,
+    string Route,
     string Method,
     int StatusCode,
     long DurationMs,
@@ -234,8 +235,9 @@ public sealed record HttpDetail(
     string? RequestContentType = null,
     string? ResponseContentType = null);
 
+// One route (template, or the normalized path when no routed endpoint ran) and method.
 public sealed record EndpointAggregate(
-    string Path,
+    string Route,
     string Method,
     long Count,
     StatusClasses StatusClasses,
@@ -246,7 +248,7 @@ public sealed record EndpointAggregate(
     double? AvgResponseBytes = null);
 
 // ---- Exceptions ----
-public sealed record EndpointRef(string? Path, string? Method);
+public sealed record EndpointRef(string? Route, string? Method);
 
 public sealed record ExceptionGroup(
     string GroupId,

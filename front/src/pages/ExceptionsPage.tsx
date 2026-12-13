@@ -76,7 +76,7 @@ function endpointsLabel(e: ExceptionGroup): string {
   if (!e.affectedEndpoints.length) return "—";
   return e.affectedEndpoints
     .slice(0, 3)
-    .map((ep) => `${ep.method ?? ""} ${ep.path ?? ""}`.trim())
+    .map((ep) => `${ep.method ?? ""} ${ep.route ?? ""}`.trim())
     .join(", ");
 }
 

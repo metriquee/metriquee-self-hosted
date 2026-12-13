@@ -21,7 +21,8 @@ internal sealed class MongoIndexInitializer(MongoCollections collections, ILogge
             await CreateAsync(db, MongoCollections.HttpEvents, cancellationToken,
                 Asc("AppId", Desc("Timestamp")),
                 Asc("AppId", Asc("TraceId")),
-                Asc("AppId", Asc("Path"), Asc("Method"), Desc("Timestamp")),
+                Asc("AppId", Asc("Route"), Asc("Method"), Desc("Timestamp")),
+                Asc("AppId", Asc("Path"), Desc("Timestamp")),
                 Asc("AppId", Asc("Environment"), Desc("Timestamp")));
 
             // Bodies are read by _id (+ AppId); this index serves app-scoped cleanup.

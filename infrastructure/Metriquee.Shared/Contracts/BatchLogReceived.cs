@@ -40,6 +40,10 @@ public sealed record HttpEventDto
 
     public required DateTimeOffset Timestamp { get; init; }
     public required string Path { get; init; }
+
+    /// <summary>The route template that handled the request ("/orders/{id}"); null when no routed endpoint ran.</summary>
+    public string? Route { get; init; }
+
     public required string Method { get; init; }
     public required int StatusCode { get; init; }
     public required long DurationMs { get; init; }
@@ -97,6 +101,7 @@ public sealed record ExceptionEventDto
     public InnerExceptionInfoDto? InnerException { get; init; }
     public required string TraceId { get; init; }
     public string? Path { get; init; }
+    public string? Route { get; init; }
     public string? Method { get; init; }
 }
 
