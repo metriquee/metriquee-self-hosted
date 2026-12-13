@@ -25,6 +25,9 @@ public sealed class HttpEventDocument
     public required string Method { get; set; }
     public required int StatusCode { get; set; }
     public required double DurationMs { get; set; }
+
+    /// <summary>True once the request is counted in the minute and hour rollups; a redelivered batch is not counted again.</summary>
+    public bool RolledUp { get; set; }
     public required Dictionary<string, string?[]> Headers { get; set; }
     public long? RequestSizeBytes { get; set; }
     public long? ResponseSizeBytes { get; set; }

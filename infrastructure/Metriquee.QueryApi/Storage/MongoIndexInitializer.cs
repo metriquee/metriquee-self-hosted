@@ -1,3 +1,4 @@
+using Metriquee.Shared.Rollups;
 using Metriquee.Shared.Retention;
 using MongoDB.Bson;
 using MongoDB.Driver;
@@ -50,6 +51,10 @@ internal sealed class MongoIndexInitializer(MongoCollections collections, ILogge
                 Asc("AppId", Asc("TraceId")),
                 Asc("AppId", Asc("Level"), Desc("Timestamp")),
                 Asc("AppId", Asc("Category"), Desc("Timestamp")));
+
+            // Rollups are read per app and time range.
+            await CreateAsync(db, HttpRollups.Minute, cancellationToken, Asc("AppId", Asc("T")));
+            await CreateAsync(db, HttpRollups.Hour, cancellationToken, Asc("AppId", Asc("T")));
 
             await CreateAsync(db, MongoCollections.SdkDrops, cancellationToken,
                 Asc("AppId", Desc("Timestamp")));

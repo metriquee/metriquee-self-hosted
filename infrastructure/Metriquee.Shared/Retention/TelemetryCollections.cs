@@ -1,4 +1,17 @@
+using Metriquee.Shared.Rollups;
+
 namespace Metriquee.Shared.Retention;
+
+/// <summary>
+///     A collection of app telemetry: its retention kind and the time field <c>ExpireAt</c> is computed from.
+///     <see cref="FixedDays" /> overrides the app's days for that kind (minute rollups are always kept 30 days).
+/// </summary>
+public sealed record TelemetryCollection(string Collection, RetentionKind Kind, string TimeField)
+{
+    public int? FixedDays { get; init; }
+
+    public int? DaysFor(RetentionPolicy retention) => FixedDays ?? retention.DaysFor(Kind);
+}
 
 /// <summary>
 ///     The Mongo collections the worker writes an app's telemetry to, with the retention kind and the
@@ -19,16 +32,18 @@ public static class TelemetryCollections
     /// <summary>The field every expiring document carries (TTL index, expireAfterSeconds 0).</summary>
     public const string ExpireAtField = "ExpireAt";
 
-    public static IReadOnlyList<(string Collection, RetentionKind Kind, string TimeField)> All { get; } =
+    public static IReadOnlyList<TelemetryCollection> All { get; } =
     [
-        (HttpEvents, RetentionKind.Http, "Timestamp"),
-        (HttpBodies, RetentionKind.Http, "Timestamp"),
-        (ExceptionEvents, RetentionKind.Exceptions, "Timestamp"),
-        (ExceptionIssues, RetentionKind.Exceptions, "LastSeen"),
-        (MetricsEvents, RetentionKind.Metrics, "Timestamp"),
-        (SdkDrops, RetentionKind.Metrics, "Timestamp"),
-        (HealthEvents, RetentionKind.Health, "Timestamp"),
-        (LogEvents, RetentionKind.Logs, "Timestamp")
+        new(HttpEvents, RetentionKind.Http, "Timestamp"),
+        new(HttpBodies, RetentionKind.Http, "Timestamp"),
+        new(HttpRollups.Minute, RetentionKind.Http, "T") { FixedDays = HttpRollups.MinuteDays },
+        new(HttpRollups.Hour, RetentionKind.Http, "T"),
+        new(ExceptionEvents, RetentionKind.Exceptions, "Timestamp"),
+        new(ExceptionIssues, RetentionKind.Exceptions, "LastSeen"),
+        new(MetricsEvents, RetentionKind.Metrics, "Timestamp"),
+        new(SdkDrops, RetentionKind.Metrics, "Timestamp"),
+        new(HealthEvents, RetentionKind.Health, "Timestamp"),
+        new(LogEvents, RetentionKind.Logs, "Timestamp")
     ];
 
     /// <summary>The <c>eventType</c> of a kind's documents in the Elasticsearch <c>log-events</c> data stream.</summary>

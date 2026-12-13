@@ -8,6 +8,7 @@ using Metriquee.QueryApi.Models;
 using Metriquee.QueryApi.Storage;
 using Metriquee.Shared.Apps;
 using Metriquee.Shared.Exceptions;
+using Metriquee.Shared.Rollups;
 using Metriquee.Shared.Configuration;
 using Metriquee.Shared.Contracts;
 using Metriquee.Shared.Jobs;
@@ -129,6 +130,42 @@ public class QueryApiTests(MongoFixture mongo)
 
         Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(
             $"/api/apps/{AppId}/http/series?from={Uri.EscapeDataString(to.AddDays(-30).ToString("o"))}&to={Uri.EscapeDataString(to.ToString("o"))}&step=1s")).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Ranges_over_an_hour_are_read_from_the_rollups()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var to = DateTimeOffset.UtcNow;
+        var from = to.AddHours(-6);
+        var t = from.AddHours(2).UtcDateTime;
+        var requests = Enumerable.Range(0, 100)
+            .Select(i => new RollupInput("prod", "1.0", "/orders/{id}", "GET", i < 10 ? 500 : 200, t.AddSeconds(i), i + 1, 200))
+            .Append(new RollupInput("prod", "1.0", "/health", "GET", 200, t, 0.05, null))
+            .ToList();
+        var (minute, hour) = HttpRollups.Upserts(AppId, requests, Metriquee.Shared.Retention.RetentionPolicy.Defaults);
+        await ctx.Raw(HttpRollups.Minute).BulkWriteAsync(minute);
+        await ctx.Raw(HttpRollups.Hour).BulkWriteAsync(hour);
+
+        var client = await AuthedAsync(ctx);
+        var window = $"?from={Uri.EscapeDataString(from.ToString("o"))}&to={Uri.EscapeDataString(to.ToString("o"))}";
+        var overview = await client.GetFromJsonAsync<OverviewResponse>($"/api/apps/{AppId}/overview{window}", Json);
+        Assert.Equal(101, overview!.Http.Count);
+        Assert.Equal(10 / 101.0, overview.Http.ErrorRate5xx, 6);
+        Assert.InRange(overview.Http.LatencyMs.P50, 50 * 0.92, 50 * 1.08);
+        Assert.InRange(overview.Http.LatencyMs.P99, 99 * 0.92, 100 * 1.08);
+
+        var endpoints = await client.GetFromJsonAsync<List<EndpointAggregate>>($"/api/apps/{AppId}/endpoints{window}", Json);
+        var orders = Assert.Single(endpoints!, e => e.Route == "/orders/{id}");
+        Assert.Equal(100, orders.Count);
+        Assert.Equal(10, orders.StatusClasses.FiveXx);
+        Assert.Equal(200, orders.AvgResponseBytes);
+        Assert.Null(Assert.Single(endpoints!, e => e.Route == "/health").AvgResponseBytes);
+
+        var series = await client.GetFromJsonAsync<HttpSeriesResponse>($"/api/apps/{AppId}/http/series{window}&step=1h", Json);
+        Assert.Equal(101, series!.Points.Sum(p => p.Count));
+        Assert.Contains(series.Points, p => p is { Count: 0, P95: null });
     }
 
     [SkippableFact]
@@ -889,8 +926,8 @@ public class QueryApiTests(MongoFixture mongo)
 
     private static string Window()
     {
-        var from = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddHours(-1).ToString("o"));
-        var to = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddHours(1).ToString("o"));
+        var from = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddMinutes(-30).ToString("o"));
+        var to = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddMinutes(30).ToString("o"));
         return $"?from={from}&to={to}";
     }
 

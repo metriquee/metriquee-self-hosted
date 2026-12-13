@@ -6,6 +6,7 @@ using Metriquee.Shared.Apps;
 using Metriquee.Shared.Contracts;
 using Metriquee.Shared.Exceptions;
 using Metriquee.Shared.Retention;
+using Metriquee.Shared.Rollups;
 using Metriquee.WorkerService.Alerting;
 using Metriquee.WorkerService.Configuration;
 using Metriquee.WorkerService.Diagnostics;
@@ -192,6 +193,34 @@ public sealed class BatchLogReceivedConsumer(
 
         await InsertNewAsync(HttpBodiesCollection, bodies, d => d.Id, ct);
         await InsertNewAsync(HttpEventsCollection, documents, d => d.Id, ct);
+        await RollUpAsync(appId, tags, documents, ct);
+    }
+
+    // Adds requests not counted before to the minute and hour rollups, then marks them counted. Like the
+    // issue counts, a redelivered or resent batch finds its requests marked and adds nothing.
+    private async Task RollUpAsync(string appId, ResourceTags tags, List<HttpEventDocument> documents,
+        CancellationToken ct)
+    {
+        if (documents.Count == 0) return;
+        var collection = database.GetCollection<HttpEventDocument>(HttpEventsCollection);
+        var filter = Builders<HttpEventDocument>.Filter;
+        var pending = (await collection
+                .Find(filter.In(d => d.Id, documents.Select(d => d.Id)) & filter.Ne(d => d.RolledUp, true))
+                .Project(d => d.Id)
+                .ToListAsync(ct))
+            .ToHashSet();
+        if (pending.Count == 0) return;
+
+        var (minute, hour) = HttpRollups.Upserts(appId,
+            documents.Where(d => pending.Contains(d.Id)).Select(d => new RollupInput(d.Environment, d.Release,
+                d.Route, d.Method, d.StatusCode, d.Timestamp.UtcDateTime, d.DurationMs, d.ResponseSizeBytes)),
+            tags.Retention);
+        var unordered = new BulkWriteOptions { IsOrdered = false };
+        await database.GetCollection<BsonDocument>(HttpRollups.Minute).BulkWriteAsync(minute, unordered, ct);
+        await database.GetCollection<BsonDocument>(HttpRollups.Hour).BulkWriteAsync(hour, unordered, ct);
+
+        await collection.UpdateManyAsync(filter.In(d => d.Id, pending),
+            Builders<HttpEventDocument>.Update.Set(d => d.RolledUp, true), cancellationToken: ct);
     }
 
     private async Task<List<IssueTransition>> ProcessExceptionEvents(string appId, ResourceTags tags, string messageKey,

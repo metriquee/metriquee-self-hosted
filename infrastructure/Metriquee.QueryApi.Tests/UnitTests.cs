@@ -41,6 +41,19 @@ public class UnitTests
     }
 
     [Fact]
+    public void Latency_histogram_percentiles_stay_within_eight_percent()
+    {
+        foreach (var ms in new[] { 0.3, 1.0, 7.5, 42.0, 380.0, 12_000.0 })
+        {
+            var value = Metriquee.Shared.Rollups.LatencyHistogram.Value(Metriquee.Shared.Rollups.LatencyHistogram.Index(ms));
+            Assert.InRange(value, ms * 0.92, ms * 1.08);
+        }
+
+        Assert.Equal(0, Metriquee.Shared.Rollups.LatencyHistogram.Index(0.04));
+        Assert.Null(Metriquee.Shared.Rollups.LatencyHistogram.Percentile(new Dictionary<int, long>(), 0.5));
+    }
+
+    [Fact]
     public void Cursor_round_trips()
     {
         var id = ObjectId.GenerateNewId();

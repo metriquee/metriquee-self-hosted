@@ -1,6 +1,7 @@
 using Metriquee.QueryApi.Common;
 using Metriquee.QueryApi.Models;
 using Metriquee.QueryApi.Storage;
+using Metriquee.Shared.Rollups;
 using MongoDB.Bson;
 using MongoDB.Driver;
 
@@ -76,29 +77,36 @@ public sealed class HttpReads(MongoCollections collections, BodyStore bodies)
     public async Task<HttpOverview> OverviewAsync(string appId, TimeRange range, CancellationToken ct,
         string? env = null, string? release = null)
     {
-        var pipeline = new[]
+        var source = RollupSource.For(range);
+        HttpCell? cell;
+        if (source is null)
         {
-            new BsonDocument("$match", Agg.Match(appId, range, Agg.Dimensions(env, release))),
-            new BsonDocument("$group", Agg.HttpStatsGroup(BsonNull.Value))
-        };
+            var pipeline = new[]
+            {
+                new BsonDocument("$match", Agg.Match(appId, range, Agg.Dimensions(env, release))),
+                new BsonDocument("$group", Agg.HttpStatsGroup(BsonNull.Value))
+            };
+            var doc = (await collections.Http.Aggregate<BsonDocument>(pipeline, cancellationToken: ct).ToListAsync(ct))
+                .FirstOrDefault();
+            cell = doc is null ? null : HttpCell.FromRaw(doc);
+        }
+        else
+        {
+            cell = (await RollupCellsAsync(source, appId, range, BsonNull.Value, Agg.Dimensions(env, release), false, ct))
+                .Values.FirstOrDefault();
+        }
 
-        var doc = (await collections.Http.Aggregate<BsonDocument>(pipeline, cancellationToken: ct).ToListAsync(ct))
-            .FirstOrDefault();
-
-        if (doc is null)
+        if (cell is null)
             return new HttpOverview(0, 0, 0, 0, new Percentiles(0, 0, 0), new StatusClasses(0, 0, 0, 0, 0));
 
-        var count = doc.GetValue("count", 0).ToInt64();
-        var classes = Agg.ReadStatusClasses(doc);
-        var seconds = range.TotalSeconds;
-
+        var count = cell.Count;
         return new HttpOverview(
             count,
-            count / seconds,
-            count > 0 ? classes.FiveXx / (double)count : 0,
-            count > 0 ? classes.FourXx / (double)count : 0,
-            Agg.ReadPercentiles(doc.GetValue("p", BsonNull.Value)),
-            classes);
+            count / range.TotalSeconds,
+            count > 0 ? cell.Classes.FiveXx / (double)count : 0,
+            count > 0 ? cell.Classes.FourXx / (double)count : 0,
+            cell.Latency ?? new Percentiles(0, 0, 0),
+            cell.Classes);
     }
 
     /// <summary>
@@ -112,21 +120,30 @@ public sealed class HttpReads(MongoCollections collections, BodyStore bodies)
         if (!string.IsNullOrEmpty(route)) extra.Add(new BsonElement("Route", route));
         if (!string.IsNullOrEmpty(method)) extra.Add(new BsonElement("Method", method.ToUpperInvariant()));
 
-        var pipeline = new[]
+        Dictionary<DateTime, HttpCell> buckets;
+        var source = RollupSource.For(range, step.Size);
+        if (source is null)
         {
-            new BsonDocument("$match", Agg.Match(appId, range, extra.ToArray())),
-            new BsonDocument("$group", Agg.HttpStatsGroup(step.Trunc()))
-        };
-        var buckets = (await collections.Http.Aggregate<BsonDocument>(pipeline, cancellationToken: ct).ToListAsync(ct))
-            .ToDictionary(b => b["_id"].ToUniversalTime());
+            var pipeline = new[]
+            {
+                new BsonDocument("$match", Agg.Match(appId, range, extra.ToArray())),
+                new BsonDocument("$group", Agg.HttpStatsGroup(step.Trunc()))
+            };
+            buckets = (await collections.Http.Aggregate<BsonDocument>(pipeline, cancellationToken: ct).ToListAsync(ct))
+                .ToDictionary(b => b["_id"].ToUniversalTime(), HttpCell.FromRaw);
+        }
+        else
+        {
+            buckets = (await RollupCellsAsync(source, appId, range, step.Trunc("$T"), extra.ToArray(), false, ct))
+                .ToDictionary(c => c.Key.ToUniversalTime(), c => c.Value);
+        }
 
         var points = step.Buckets(range).Select(t =>
         {
-            if (!buckets.TryGetValue(t, out var b)) return new HttpSeriesPoint(new DateTimeOffset(t), 0, 0, 0, null, null, null);
-            var classes = Agg.ReadStatusClasses(b);
-            var p = Agg.ReadPercentiles(b.GetValue("p", BsonNull.Value));
-            return new HttpSeriesPoint(new DateTimeOffset(t), b.GetValue("count", 0).ToInt64(), classes.FourXx,
-                classes.FiveXx, p.P50, p.P95, p.P99);
+            if (!buckets.TryGetValue(t, out var b) || b.Count == 0)
+                return new HttpSeriesPoint(new DateTimeOffset(t), 0, 0, 0, null, null, null);
+            return new HttpSeriesPoint(new DateTimeOffset(t), b.Count, b.Classes.FourXx, b.Classes.FiveXx,
+                b.Latency?.P50, b.Latency?.P95, b.Latency?.P99);
         }).ToList();
 
         return new HttpSeriesResponse(step.Label, points);
@@ -136,37 +153,159 @@ public sealed class HttpReads(MongoCollections collections, BodyStore bodies)
         CancellationToken ct, string? env = null, string? release = null)
     {
         var groupId = new BsonDocument { { "route", "$Route" }, { "method", "$Method" } };
-        var group = Agg.HttpStatsGroup(groupId);
-        // $avg skips null / missing sizes, so older events without a size do not pull it down.
-        group.Add("avgResponseBytes", new BsonDocument("$avg", "$ResponseSizeBytes"));
+        IEnumerable<KeyValuePair<BsonValue, HttpCell>> cells;
+        var source = RollupSource.For(range);
+        if (source is null)
+        {
+            var group = Agg.HttpStatsGroup(groupId);
+            // $avg skips null / missing sizes, so events without a size do not pull it down.
+            group.Add("avgResponseBytes", new BsonDocument("$avg", "$ResponseSizeBytes"));
+            var pipeline = new[]
+            {
+                new BsonDocument("$match", Agg.Match(appId, range, Agg.Dimensions(env, release))),
+                new BsonDocument("$group", group)
+            };
+            cells = (await collections.Http.Aggregate<BsonDocument>(pipeline, cancellationToken: ct).ToListAsync(ct))
+                .Select(r => KeyValuePair.Create(r["_id"], HttpCell.FromRaw(r)));
+        }
+        else
+        {
+            cells = await RollupCellsAsync(source, appId, range, groupId, Agg.Dimensions(env, release), true, ct);
+        }
+
+        var seconds = range.TotalSeconds;
+        return cells
+            .OrderByDescending(c => c.Value.Count)
+            .Take(500)
+            .Select(c =>
+            {
+                var id = c.Key.AsBsonDocument;
+                var cell = c.Value;
+                var errors = cell.Classes.FourXx + cell.Classes.FiveXx;
+                return new EndpointAggregate(
+                    id.GetValue("route", "").AsString,
+                    id.GetValue("method", "").AsString,
+                    cell.Count,
+                    cell.Classes,
+                    cell.Count > 0 ? errors / (double)cell.Count * 100 : 0,
+                    cell.Latency ?? new Percentiles(0, 0, 0),
+                    cell.Count / seconds,
+                    cell.AvgResponseBytes);
+            }).ToList();
+    }
+
+    /// <summary>
+    ///     Counts, status classes and latency percentiles per group from the minute or hour rollups (see
+    ///     <see cref="HttpRollups" />): histograms of all rollup documents in a group are merged, then read.
+    /// </summary>
+    private async Task<Dictionary<BsonValue, HttpCell>> RollupCellsAsync(string collection, string appId,
+        TimeRange range, BsonValue group, BsonElement[] extra, bool withSizes, CancellationToken ct)
+    {
+        var rollups = collections.Database.GetCollection<BsonDocument>(collection);
+        var unit = collection == HttpRollups.Minute ? TimeSpan.TicksPerMinute : TimeSpan.TicksPerHour;
+        var fromTicks = range.From.UtcDateTime.Ticks;
+        var match = new BsonDocument
+        {
+            { "AppId", appId },
+            {
+                "T", new BsonDocument
+                {
+                    { "$gte", new BsonDateTime(new DateTime(fromTicks - fromTicks % unit, DateTimeKind.Utc)) },
+                    { "$lte", new BsonDateTime(range.To.UtcDateTime) }
+                }
+            }
+        };
+        foreach (var e in extra) match.Add(e.Name, e.Value);
+
         var pipeline = new[]
         {
-            new BsonDocument("$match", Agg.Match(appId, range, Agg.Dimensions(env, release))),
-            new BsonDocument("$group", group),
-            new BsonDocument("$sort", new BsonDocument("count", -1)),
-            new BsonDocument("$limit", 500)
+            new BsonDocument("$match", match),
+            new BsonDocument("$project", new BsonDocument
+            {
+                { "g", group }, { "c", "$StatusClass" }, { "h", new BsonDocument("$objectToArray", "$H") }
+            }),
+            new BsonDocument("$unwind", "$h"),
+            new BsonDocument("$group", new BsonDocument
+            {
+                { "_id", new BsonDocument { { "g", "$g" }, { "c", "$c" }, { "i", "$h.k" } } },
+                { "n", new BsonDocument("$sum", "$h.v") }
+            }),
+            new BsonDocument("$group", new BsonDocument
+            {
+                { "_id", "$_id.g" },
+                { "cells", new BsonDocument("$push", new BsonDocument { { "c", "$_id.c" }, { "i", "$_id.i" }, { "n", "$n" } }) }
+            })
         };
 
-        var results = await collections.Http.Aggregate<BsonDocument>(pipeline, cancellationToken: ct).ToListAsync(ct);
-        var seconds = range.TotalSeconds;
-
-        return results.Select(r =>
+        var result = new Dictionary<BsonValue, HttpCell>();
+        foreach (var doc in await rollups.Aggregate<BsonDocument>(pipeline, cancellationToken: ct).ToListAsync(ct))
         {
-            var id = r["_id"].AsBsonDocument;
-            var count = r.GetValue("count", 0).ToInt64();
-            var classes = Agg.ReadStatusClasses(r);
-            var errors = classes.FourXx + classes.FiveXx;
+            var classes = new long[6];
+            var histogram = new Dictionary<int, long>();
+            foreach (var cell in doc["cells"].AsBsonArray.Select(c => c.AsBsonDocument))
+            {
+                var n = cell["n"].ToInt64();
+                classes[Math.Clamp(cell["c"].ToInt32(), 1, 5)] += n;
+                var index = int.Parse(cell["i"].AsString);
+                histogram[index] = histogram.GetValueOrDefault(index) + n;
+            }
 
-            return new EndpointAggregate(
-                id.GetValue("route", "").AsString,
-                id.GetValue("method", "").AsString,
-                count,
-                classes,
-                count > 0 ? errors / (double)count * 100 : 0,
-                Agg.ReadPercentiles(r.GetValue("p", BsonNull.Value)),
-                count / seconds,
-                r.GetValue("avgResponseBytes", BsonNull.Value) is { IsNumeric: true } avg ? avg.ToDouble() : null);
-        }).ToList();
+            var count = classes.Sum();
+            Percentiles? latency = count == 0
+                ? null
+                : new Percentiles(LatencyHistogram.Percentile(histogram, 0.5)!.Value,
+                    LatencyHistogram.Percentile(histogram, 0.95)!.Value, LatencyHistogram.Percentile(histogram, 0.99)!.Value);
+            result[doc["_id"]] = new HttpCell(count,
+                new StatusClasses(classes[1], classes[2], classes[3], classes[4], classes[5]), latency, null);
+        }
+
+        if (withSizes && result.Count > 0)
+        {
+            var sizes = new[]
+            {
+                new BsonDocument("$match", match),
+                new BsonDocument("$group", new BsonDocument
+                {
+                    { "_id", group }, { "b", new BsonDocument("$sum", "$B") }, { "bn", new BsonDocument("$sum", "$BN") }
+                })
+            };
+            foreach (var doc in await rollups.Aggregate<BsonDocument>(sizes, cancellationToken: ct).ToListAsync(ct))
+                if (result.TryGetValue(doc["_id"], out var cell) && doc["bn"].ToInt64() > 0)
+                    result[doc["_id"]] = cell with { AvgResponseBytes = doc["b"].ToDouble() / doc["bn"].ToInt64() };
+        }
+
+        return result;
+    }
+
+    /// <summary>One group's requests: from a raw <c>$group</c> (see <see cref="Agg.HttpStatsGroup" />) or from rollups.</summary>
+    private sealed record HttpCell(long Count, StatusClasses Classes, Percentiles? Latency, double? AvgResponseBytes)
+    {
+        public static HttpCell FromRaw(BsonDocument doc)
+        {
+            var count = doc.GetValue("count", 0).ToInt64();
+            return new HttpCell(count, Agg.ReadStatusClasses(doc),
+                count > 0 ? Agg.ReadPercentiles(doc.GetValue("p", BsonNull.Value)) : null,
+                doc.GetValue("avgResponseBytes", BsonNull.Value) is { IsNumeric: true } avg ? avg.ToDouble() : null);
+        }
+    }
+
+    /// <summary>
+    ///     Where request statistics for a range come from: requests themselves up to an hour, minute rollups up
+    ///     to two days (while they are kept), hour rollups beyond. Raw requests are kept only as long as the
+    ///     app's HTTP retention, the rollups longer, and they are much cheaper to read over long ranges.
+    /// </summary>
+    private static class RollupSource
+    {
+        /// <param name="step">For a series: buckets finer than a rollup's unit cannot be read from it.</param>
+        public static string? For(TimeRange range, TimeSpan? step = null)
+        {
+            var span = range.To - range.From;
+            // A minute of slack: "the last hour" computed from two clock reads is a hair over an hour.
+            if (span <= TimeSpan.FromMinutes(61) || step < TimeSpan.FromMinutes(1)) return null;
+            var minutesKept = range.From >= DateTimeOffset.UtcNow.AddDays(-HttpRollups.MinuteDays);
+            if (step < TimeSpan.FromHours(1)) return minutesKept ? HttpRollups.Minute : null;
+            return span <= TimeSpan.FromDays(2) && minutesKept ? HttpRollups.Minute : HttpRollups.Hour;
+        }
     }
 
     private static HttpListItem Map(HttpEventReadModel d)

@@ -113,12 +113,13 @@ Database `logging` (from worker config). Collections written by the worker:
 | `exception_events` | `ApiKey, Timestamp, Type, Message, StackTrace, InnerException, TraceId, Path, Method` |
 | `metrics_events` | `ApiKey, Timestamp, CpuProcessPercent, WorkingSetBytes, ManagedHeapBytes, Gen0/1/2Collections, ThreadPool*, RequestsPerSecond` |
 | `health_events` | `ApiKey, Timestamp, Category, Status, Entries{status,description,exceptionMessage,data,duration}` |
+| `http_rollups_minute`, `http_rollups_hour` | `AppId, Environment, Release, Route, Method, StatusClass, T, Count, H{bucket:count}, B, BN`: request counts and latency histograms per minute / hour |
 | `sdk_drops` | `AppId, Timestamp, Dropped, Environment, Release, Host`: one per batch that reported events the SDK dropped (queue full) |
 | `log_events` | `AppId, Timestamp, Level, Category, Message, MessageTemplate, EventId, EventName, Properties{}, ExceptionType, Exception, TraceId, SpanId`: the app's own `ILogger` entries |
 
 **Retention.** Every telemetry document carries `ExpireAt` = its timestamp + the app's days for its
-kind (HTTP + bodies, exceptions, metrics + `sdk_drops`, health, logs; an exception issue uses its
-`LastSeen`), and a TTL index (`expireAfterSeconds: 0`) on `ExpireAt` in each collection removes it
+kind (HTTP + bodies + hourly rollups, exceptions, metrics + `sdk_drops`, health, logs; an exception issue uses its
+`LastSeen`; minute rollups always 30 days), and a TTL index (`expireAfterSeconds: 0`) on `ExpireAt` in each collection removes it
 then. "Unlimited" stores no `ExpireAt`. The app's retention lives on its `app_registry` document; new
 apps start from the defaults in `platform_settings` (7 / 30 / 7 / 7 / 7 days). Changing an app's
 retention queues a `retention-apply` job (`jobs` collection) that a worker runs: it recomputes
@@ -144,6 +145,7 @@ exception_events:  { ApiKey:1, Timestamp:-1 }
                    { ApiKey:1, Type:1, Message:1 }                // grouping
 metrics_events:    { ApiKey:1, Timestamp:-1 }
 health_events:     { ApiKey:1, Timestamp:-1 }
+http_rollups_*:    { AppId:1, T:1 }
 sdk_drops:         { AppId:1, Timestamp:-1 }
 log_events:        { AppId:1, Timestamp:-1 }
                    { AppId:1, TraceId:1 }
@@ -246,6 +248,13 @@ Errors: `400` bad range, `401`, `404` unknown app, `503` storage.
   fields are the real body sizes the SDK counted, also when the body itself was cut or not sent.
 - `status` filter accepts an exact code (`503`) or a class (`5xx`). `eventId` is the Mongo `_id`.
 - `durationMs` and latencies are milliseconds with 0.1 ms precision.
+- Request statistics (`/overview`, `/endpoints`, `/http/series`) over more than an hour are read from
+  rollups: `http_rollups_minute` (up to 2 days back within the last 30 days, or a step under 1 h) and
+  `http_rollups_hour` (beyond). Each rollup holds a count and a log-scale latency histogram (15 % buckets)
+  per app, environment, release, route, method, status class and minute or hour; the worker adds a
+  request to both when it first stores it. Percentiles read from rollups are within about 7 % of the
+  exact value. Minute rollups are kept 30 days, hourly ones as long as the app keeps requests; app
+  deletion and retention changes cover them like the other telemetry collections.
 - Series (`/http/series`, `/metrics`) have a point for every `step` bucket of the range (`step` as for
   metrics; at most 2000 points, a smaller step is `400`). In a bucket with no requests `count` is `0`
   and `p50`/`p95`/`p99` are `null`: no data, drawn as a gap rather than a latency of 0. Metric values

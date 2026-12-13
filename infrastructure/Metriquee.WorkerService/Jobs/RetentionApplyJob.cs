@@ -30,10 +30,11 @@ public sealed class RetentionApplyJob(
         var retention = app.Retention;
         var steps = TelemetryCollections.All.Count + 1;
         var done = 0;
-        foreach (var (collection, kind, timeField) in TelemetryCollections.All)
+        foreach (var telemetry in TelemetryCollections.All)
         {
+            var collection = telemetry.Collection;
             await progress.StepAsync(done, steps, collection, ct);
-            var update = new PipelineUpdateDefinition<BsonDocument>(new[] { ExpireAtStage(retention.DaysFor(kind), timeField) });
+            var update = new PipelineUpdateDefinition<BsonDocument>(new[] { ExpireAtStage(telemetry.DaysFor(retention), telemetry.TimeField) });
             var result = await database.GetCollection<BsonDocument>(collection)
                 .UpdateManyAsync(new BsonDocument("AppId", app.AppId), update, cancellationToken: ct);
             logger.LogInformation("Retention of app {AppId}: {Count} {Collection} document(s) updated", app.AppId,
