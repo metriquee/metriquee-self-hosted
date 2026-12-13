@@ -243,7 +243,7 @@ writes a `.env` with random ones.
 
 - Two separate credentials by design: apps ingest with an **`X-Api-Key`**; operators use an
   **email/password → bearer session**. No secrets in config.
-- Apps are addressed by a non-secret `appId = SHA-256(apiKey)[..16]`; the raw key never appears in URLs.
+- Apps are addressed by a fixed, non-secret `appId` (a GUID); ingest keys are stored hashed and shown once.
 - Alerting secrets live in Mongo and are write-only over the API; webhooks are HMAC-signed.
 
 ## Troubleshooting

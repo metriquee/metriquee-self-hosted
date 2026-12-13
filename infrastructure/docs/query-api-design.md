@@ -67,10 +67,11 @@ the ingest API on `/`. (Routing both behind one nginx vhost remains a future opt
   another host → `403`. This is **separate** from the ingest
   `X-Api-Key`; ingest keys cannot read the query API. `/api/auth/*`, `GET /healthz`,`/readyz` and
   OpenAPI are unauthenticated.
-- **Tenancy / `appId`** — `appId = hex(SHA256(apiKey))[..16]`. `AppRegistry` maps `appId → { apiKey,
-  name }` entirely from the shared Mongo `app_registry`, where apps are created at runtime via
-  `POST /api/apps` (see the Apps table in §6). There is no static app/key config. Every `{appId}`
-  route resolves to the raw key for Mongo/ES filters; unknown `appId` → `404`.
+- **Tenancy / `appId`** — `appId` is a fixed GUID given at registration; it never changes, however
+  many ingest keys the app has or rotates. `AppRegistry` maps `appId → { name, env }` from the shared
+  Mongo `app_registry`, where apps are created at runtime via `POST /api/apps` (see the Apps table in
+  §6). Keys are stored there only as SHA-256 hashes. Telemetry is stored and filtered by `AppId`;
+  unknown `appId` → `404`.
 - **Time range** — `from`/`to` are ISO-8601 UTC. Defaults: `to = now`, `from = to − 1h`. `to < from`
   or range > a configurable max (default 31d) → `400`.
 - **Pagination** — opaque cursor: base64url of `{ ts, id }` of the last row; sort is

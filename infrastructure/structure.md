@@ -20,7 +20,7 @@ Infrastructure/
 │
 ├─ Metriquee.Shared/                         # cross-service library
 │  ├─ Apps/                                   # shared app registry (ingest api, worker, query api)
-│  │  ├─ AppId.cs                             # appId = SHA-256(apiKey)[..16]
+│  │  ├─ AppId.cs                             # AppId (fixed GUID) + ingest key generate/hash
 │  │  ├─ RegisteredAppDocument.cs             # Mongo app_registry write model
 │  │  ├─ RegisteredAppStore.cs                # register/validate keys (cached)
 │  │  ├─ RegisteredAppRefreshService.cs       # load at startup + 5-min fallback reload (IHostedService)

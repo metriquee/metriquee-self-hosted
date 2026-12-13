@@ -18,8 +18,9 @@ Operators register / sign in with email + password (`POST /api/auth/register` | 
 which sets the session cookie. Accounts and sessions live in Mongo (passwords PBKDF2-hashed, session
 tokens stored hashed). `/api/auth/*`, `/healthz` and `/readyz` are unauthenticated.
 
-Apps are addressed by a non-secret `appId` = `SHA-256(apiKey)[..16]`, created via `POST /api/apps` and
-stored in the shared `app_registry`. The raw ingest key never appears in URLs.
+Apps are addressed by a fixed, non-secret `appId` (a GUID given at registration), created via
+`POST /api/apps` and stored in the shared `app_registry`. An app can have several ingest keys, stored
+hashed; a raw key is shown once and never appears in URLs.
 
 ## Endpoints
 

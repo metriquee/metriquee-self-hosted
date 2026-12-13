@@ -172,8 +172,8 @@ Two independent credentials by design:
   Only the first account can self-register (it becomes the superadmin); registration then closes
   unless `OperatorAuth__AllowRegistration=true`.
 
-Apps are addressed by a non-secret `appId` = `SHA-256(apiKey)[..16]`; the raw key never appears in
-query URLs.
+Apps are addressed by a fixed, non-secret `appId` (a GUID given at registration); keys are stored
+hashed and a raw key never appears in query URLs.
 
 ---
 
