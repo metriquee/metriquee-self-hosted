@@ -48,16 +48,7 @@ public sealed class AlertDeliveryConsumer(
         var channel = await connection.CreateChannelAsync(cancellationToken: stoppingToken);
         try
         {
-            await channel.ExchangeDeclareAsync(
-                RabbitMqSettings.AlertsExchangeName, ExchangeType.Fanout, true, false,
-                cancellationToken: stoppingToken);
-
-            await channel.QueueDeclareAsync(
-                RabbitMqSettings.AlertsQueueName, true, false, false, cancellationToken: stoppingToken);
-
-            await channel.QueueBindAsync(
-                RabbitMqSettings.AlertsQueueName, RabbitMqSettings.AlertsExchangeName, string.Empty,
-                cancellationToken: stoppingToken);
+            await RabbitMqTopology.DeclareAsync(channel, RabbitMqSettings.AlertsExchangeName, stoppingToken);
 
             await channel.BasicQosAsync(0, 1, false, stoppingToken);
 

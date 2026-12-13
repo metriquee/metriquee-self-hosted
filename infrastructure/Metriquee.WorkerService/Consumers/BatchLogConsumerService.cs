@@ -40,25 +40,7 @@ public sealed class BatchLogConsumerService(
         var channel = await connection.CreateChannelAsync(cancellationToken: stoppingToken);
         try
         {
-            await channel.ExchangeDeclareAsync(
-                RabbitMqSettings.ExchangeName,
-                ExchangeType.Fanout,
-                true,
-                false,
-                cancellationToken: stoppingToken);
-
-            await channel.QueueDeclareAsync(
-                RabbitMqSettings.QueueName,
-                true,
-                false,
-                false,
-                cancellationToken: stoppingToken);
-
-            await channel.QueueBindAsync(
-                RabbitMqSettings.QueueName,
-                RabbitMqSettings.ExchangeName,
-                string.Empty,
-                cancellationToken: stoppingToken);
+            await RabbitMqTopology.DeclareAsync(channel, RabbitMqSettings.ExchangeName, stoppingToken);
 
             await channel.BasicQosAsync(0, 1, false, stoppingToken);
 
