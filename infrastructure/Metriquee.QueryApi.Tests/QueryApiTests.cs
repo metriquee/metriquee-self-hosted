@@ -532,8 +532,8 @@ public class QueryApiTests(MongoFixture mongo)
         var app = await client.PostAsJsonAsync("/api/apps", new { name = new string('a', 101), env = "prod" });
         Assert.Equal(HttpStatusCode.BadRequest, app.StatusCode);
         var problem = await app.Content.ReadFromJsonAsync<JsonElement>(Json);
-        Assert.True(problem.GetProperty("errors").EnumerateObject()
-            .Any(e => e.Name.Equals("Name", StringComparison.OrdinalIgnoreCase)));
+        Assert.Contains(problem.GetProperty("errors").EnumerateObject(),
+            e => e.Name.Equals("Name", StringComparison.OrdinalIgnoreCase));
 
         Assert.Equal(HttpStatusCode.Created,
             (await client.PostAsJsonAsync("/api/apps", new { name = new string('a', 100), env = "prod" })).StatusCode);
