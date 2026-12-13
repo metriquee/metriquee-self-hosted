@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Elastic.Clients.Elasticsearch;
+using Metriquee.Shared.Apps;
 using Metriquee.Shared.Contracts;
 using Metriquee.Shared.Exceptions;
 using Metriquee.WorkerService.Alerting;
@@ -36,9 +37,11 @@ public sealed class BatchLogReceivedConsumer(
     // a partial failure overwrites the rows it already wrote instead of inserting duplicates.
     public async Task ProcessAsync(BatchLogReceived batch, string messageKey, CancellationToken ct)
     {
+        // Logs carry the non-secret appId, never the ingest key itself.
+        var appId = AppId.Compute(batch.ApiKey);
         logger.LogInformation(
-            "Processing batch from {ApiKey}: {Http} http, {Exception} exception, {Metrics} metrics, {Health} health",
-            batch.ApiKey,
+            "Processing batch from app {AppId}: {Http} http, {Exception} exception, {Metrics} metrics, {Health} health",
+            appId,
             batch.HttpEvents.Count,
             batch.ExceptionEvents.Count,
             batch.MetricsEvents.Count,
@@ -73,11 +76,11 @@ public sealed class BatchLogReceivedConsumer(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Alert detection failed for batch from {ApiKey}; telemetry already persisted",
-                batch.ApiKey);
+            logger.LogWarning(ex, "Alert detection failed for batch from app {AppId}; telemetry already persisted",
+                appId);
         }
 
-        logger.LogInformation("Batch from {ApiKey} processed successfully", batch.ApiKey);
+        logger.LogInformation("Batch from app {AppId} processed successfully", appId);
     }
 
     private async Task ProcessHttpEvents(string apiKey, ResourceTags tags, string messageKey,

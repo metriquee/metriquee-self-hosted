@@ -1,5 +1,6 @@
 using Metriquee.IngestApi.Auth;
 using Metriquee.IngestApi.Models;
+using Metriquee.Shared.Apps;
 using Metriquee.Shared.Contracts;
 using Metriquee.Shared.Services;
 
@@ -12,9 +13,9 @@ public static class LogsEndpoints
         app.MapPost("/api/logs/console", (BatchPayload payload, HttpContext http, ILogger<Program> logger) =>
             {
                 logger.LogInformation(
-                    "Received batch from {ApiKey} flushed at {FlushedAt}: " +
+                    "Received batch from app {AppId} flushed at {FlushedAt}: " +
                     "{HttpCount} http, {ExceptionCount} exception, {MetricsCount} metrics, {HealthCount} health events",
-                    ApiKeyAuthFilter.GetApiKey(http),
+                    AppId.Compute(ApiKeyAuthFilter.GetApiKey(http)),
                     payload.FlushedAt,
                     payload.HttpEvents.Count,
                     payload.ExceptionEvents.Count,
@@ -32,12 +33,14 @@ public static class LogsEndpoints
                 ILogger<Program> logger) =>
             {
                 // The app is identified only by the key the filter validated, never by the body.
+                // Logs carry the non-secret appId, never the key itself.
                 var apiKey = ApiKeyAuthFilter.GetApiKey(http);
+                var appId = AppId.Compute(apiKey);
 
                 logger.LogInformation(
-                    "Received batch from {ApiKey} flushed at {FlushedAt}: " +
+                    "Received batch from app {AppId} flushed at {FlushedAt}: " +
                     "{HttpCount} http, {ExceptionCount} exception, {MetricsCount} metrics, {HealthCount} health events",
-                    apiKey,
+                    appId,
                     payload.FlushedAt,
                     payload.HttpEvents.Count,
                     payload.ExceptionEvents.Count,
@@ -58,7 +61,7 @@ public static class LogsEndpoints
                     HealthEvents = payload.HealthEvents
                 });
 
-                logger.LogInformation("Published batch from {ApiKey} to RabbitMQ", apiKey);
+                logger.LogInformation("Published batch from app {AppId} to RabbitMQ", appId);
 
                 return Results.Accepted();
             })
