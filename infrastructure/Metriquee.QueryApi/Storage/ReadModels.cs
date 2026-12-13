@@ -20,7 +20,7 @@ public sealed class HttpEventReadModel
     public string Route { get; set; } = "";
     public string Method { get; set; } = "";
     public int StatusCode { get; set; }
-    public long DurationMs { get; set; }
+    public double DurationMs { get; set; }
     public Dictionary<string, string?[]>? Headers { get; set; }
     public long? RequestSizeBytes { get; set; }
     public long? ResponseSizeBytes { get; set; }

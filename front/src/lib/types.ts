@@ -619,3 +619,20 @@ export interface StorageResponse {
 export interface SearchSettings {
   includeBodies: boolean;
 }
+
+// GET /api/apps/{appId}/http/series: a point for every step bucket. Latency is null where there
+// were no requests (drawn as a gap, not as 0).
+export interface HttpSeriesPoint {
+  t: string;
+  count: number;
+  errors4xx: number;
+  errors5xx: number;
+  p50: number | null;
+  p95: number | null;
+  p99: number | null;
+}
+
+export interface HttpSeriesResponse {
+  step: string;
+  points: HttpSeriesPoint[];
+}

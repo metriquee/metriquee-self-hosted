@@ -7,7 +7,7 @@ interface KpiTileProps {
   unit?: string;
   delta?: string;
   deltaColor?: string;
-  spark?: number[];
+  spark?: (number | null)[];
   sparkColor?: string;
 }
 

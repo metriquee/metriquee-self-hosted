@@ -21,6 +21,7 @@ import type {
   HealthResponse,
   HttpDetail,
   HttpListItem,
+  HttpSeriesResponse,
   LogEntry,
   LogLevelsConfig,
   MetricsResponse,
@@ -200,6 +201,24 @@ export const metrics: MetricsResponse = {
     threadpoolAvailableWorker: series(wander(707, N, { start: 48, min: 12, max: 64, drift: 6 }).map(Math.round), DAY),
     threadpoolAvailableIo: series(wander(808, N, { start: 58, min: 30, max: 64, drift: 4 }).map(Math.round), DAY),
   },
+};
+
+/** Requests per 30 min with latency percentiles; two quiet buckets show the "no data" gap. */
+export const httpSeries: HttpSeriesResponse = {
+  step: "30m",
+  points: wander(909, N, { start: 26_000, min: 9_000, max: 55_000, drift: 5_000 }).map((count, i) => {
+    const quiet = i === 9 || i === 10;
+    const p50 = 30 + (i % 7) * 2.5;
+    return {
+      t: iso(DAY - i * (DAY / N)),
+      count: quiet ? 0 : Math.round(count),
+      errors4xx: quiet ? 0 : Math.round(count * 0.012),
+      errors5xx: quiet ? 0 : Math.round(count * (i === 31 ? 0.03 : 0.004)),
+      p50: quiet ? null : p50,
+      p95: quiet ? null : p50 * 3.4,
+      p99: quiet ? null : p50 * (i === 31 ? 14 : 9.5),
+    };
+  }),
 };
 
 // ---------------------------------------------------------------- http
@@ -919,6 +938,7 @@ export function resolveFixture(method: string, path: string): unknown {
     if (rest === "/health") return health;
     if (rest === "/endpoints") return endpoints;
     if (rest === "/http") return paged(httpList);
+    if (rest === "/http/series") return httpSeries;
     if (rest === "/exceptions") return paged(exceptionGroups);
     if (rest === "/search") return paged(searchHits);
     if (rest === "/alerts/history") return paged(alertHistory);

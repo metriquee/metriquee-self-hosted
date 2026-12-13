@@ -19,7 +19,7 @@ public sealed class LogSearchDocument
     public string? Path { get; set; }
     public string? Method { get; set; }
     public int? StatusCode { get; set; }
-    public long? DurationMs { get; set; }
+    public double? DurationMs { get; set; }
 
     // Exception fields
     public string? ExceptionType { get; set; }

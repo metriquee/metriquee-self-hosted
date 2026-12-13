@@ -1,9 +1,9 @@
 import { useParams, useNavigate } from "react-router-dom";
 import { useApp, usePalette } from "../lib/appContext";
-import { useApps, useExceptions, useMetrics, useOverview } from "../lib/hooks";
+import { useApps, useExceptions, useHttpSeries, useMetrics, useOverview } from "../lib/hooks";
 import { rangePreset } from "../lib/time";
 import { fmtNum, fmtPct, fmtMs, healthMeta, relTime, exceptionLevelColor, bytesToMb } from "../lib/format";
-import { multiSeries, pointsToXY, sparkY } from "../lib/series";
+import { httpCounts, httpLatency, multiSeries, sparkY } from "../lib/series";
 import { Chart } from "../components/Chart";
 import { Icon } from "../components/Icon";
 import { KpiTile } from "../components/KpiTile";
@@ -17,6 +17,7 @@ export function OverviewPage() {
 
   const overview = useOverview(appId);
   const metrics = useMetrics(appId, ["rps", "cpu", "memory"]);
+  const httpSeries = useHttpSeries(appId);
   const exceptions = useExceptions(appId);
   const { data: apps } = useApps();
   const app = apps?.find((a) => a.appId === appId);
@@ -29,7 +30,9 @@ export function OverviewPage() {
   const sc = o.http.statusClasses;
   const recent = exceptions.data?.pages[0]?.items.slice(0, 4) ?? [];
 
-  const rpsData = pointsToXY(metrics.data?.series.rps);
+  const requests = httpCounts(httpSeries.data?.points);
+  const latency = httpLatency(httpSeries.data?.points, { p50: pal.info, p95: pal.warn, p99: pal.err });
+  const noRequests = o.http.count === 0;
   const cpuMem = multiSeries(metrics.data?.series.cpu, [
     { points: metrics.data?.series.cpu, name: "CPU %", color: pal.accent2 },
     { points: metrics.data?.series.memory, name: "WS MB", color: pal.info, transform: bytesToMb },
@@ -62,19 +65,19 @@ export function OverviewPage() {
       )}
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 12, marginBottom: 14 }}>
-        <KpiTile label="Requests" value={fmtNum(o.http.count)} unit="total" spark={sparkY(metrics.data?.series.rps)} sparkColor={pal.accent} />
+        <KpiTile label="Requests" value={fmtNum(o.http.count)} unit="total" spark={requests.y} sparkColor={pal.accent} />
         <KpiTile label="Throughput" value={o.http.rps.toFixed(2)} unit="req/s" spark={sparkY(metrics.data?.series.rps)} sparkColor={pal.info} />
         <KpiTile label="5xx error rate" value={fmtPct(o.http.errorRate5xx * 100, 2)} deltaColor={o.http.errorRate5xx > 0.01 ? "var(--err)" : "var(--ok)"} delta={`${fmtPct(o.http.errorRate4xx * 100, 2)} 4xx`} />
-        <KpiTile label="Latency p95" value={fmtMs(o.http.latencyMs.p95)} delta={`p99 ${fmtMs(o.http.latencyMs.p99)}`} />
+        <KpiTile label="Latency p95" value={noRequests ? "no data" : fmtMs(o.http.latencyMs.p95)} delta={noRequests ? undefined : `p99 ${fmtMs(o.http.latencyMs.p99)}`} />
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr", gap: 12, marginBottom: 14 }}>
         <Card style={{ padding: "14px 16px 8px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-            <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>Requests / second</span>
-            <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>step {metrics.data?.step ?? "—"}</span>
+            <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>Requests</span>
+            <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>per {httpSeries.data?.step ?? "—"}</span>
           </div>
-          {metrics.isLoading ? <Skeleton height={180} /> : <Chart kind="area" height={180} line={pal.accent} theme={theme} data={rpsData} />}
+          {httpSeries.isLoading ? <Skeleton height={180} /> : <Chart kind="area" height={180} line={pal.accent} theme={theme} data={requests} />}
         </Card>
         <Card style={{ padding: "14px 16px 8px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
@@ -97,19 +100,15 @@ export function OverviewPage() {
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 14 }}>
         <Card style={{ padding: "14px 16px 8px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-            <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>Latency percentiles</span>
-            <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>current · ms</span>
+            <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>Latency</span>
+            <div className="mono" style={{ display: "flex", gap: 12, fontSize: "var(--fs-caption)" }}>
+              <span style={{ color: "var(--info)" }}>● p50</span>
+              <span style={{ color: "var(--warn)" }}>● p95</span>
+              <span style={{ color: "var(--err)" }}>● p99</span>
+              <span style={{ color: "var(--text-3)" }}>ms · gaps: no requests</span>
+            </div>
           </div>
-          <Chart
-            kind="bar"
-            height={180}
-            theme={theme}
-            data={{
-              labels: ["p50", "p95", "p99"],
-              values: [o.http.latencyMs.p50, o.http.latencyMs.p95, o.http.latencyMs.p99],
-              colors: [pal.info, pal.warn, pal.err],
-            }}
-          />
+          {httpSeries.isLoading ? <Skeleton height={180} /> : <Chart kind="multiline" height={180} theme={theme} unit=" ms" data={latency} />}
         </Card>
         <Card style={{ padding: "14px 16px 8px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>

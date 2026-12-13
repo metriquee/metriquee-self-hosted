@@ -37,6 +37,7 @@ import type {
   LogLevelsConfig,
   AppRetention,
   JobView,
+  HttpSeriesResponse,
   SearchSettings,
   Retention,
   IssueView,
@@ -461,6 +462,23 @@ export function useMetrics(appId: string, series: MetricSeriesName[]) {
       return api.get<MetricsResponse>(
         `/api/apps/${appId}/metrics`,
         { from, to, env, release, series: series.join(","), step: suggestStep(range) },
+        signal,
+      );
+    },
+    enabled: !!appId,
+  });
+}
+
+// Requests over time (count, errors, latency percentiles per step), optionally for one route.
+export function useHttpSeries(appId: string, filter: { route?: string; method?: string } = {}) {
+  const { range, env, release } = useApp();
+  return useQuery({
+    queryKey: ["httpSeries", appId, range, env, release, filter],
+    queryFn: ({ signal }) => {
+      const { from, to } = rangeToFromTo(range);
+      return api.get<HttpSeriesResponse>(
+        `/api/apps/${appId}/http/series`,
+        { from, to, env, release, route: filter.route, method: filter.method, step: suggestStep(range) },
         signal,
       );
     },

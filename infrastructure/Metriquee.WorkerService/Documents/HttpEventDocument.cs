@@ -24,7 +24,7 @@ public sealed class HttpEventDocument
     public required string Route { get; set; }
     public required string Method { get; set; }
     public required int StatusCode { get; set; }
-    public required long DurationMs { get; set; }
+    public required double DurationMs { get; set; }
     public required Dictionary<string, string?[]> Headers { get; set; }
     public long? RequestSizeBytes { get; set; }
     public long? ResponseSizeBytes { get; set; }

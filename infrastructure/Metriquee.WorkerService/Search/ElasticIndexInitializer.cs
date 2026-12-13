@@ -58,7 +58,7 @@ public sealed class ElasticIndexInitializer(
                 "searchText":       { "type": "text" },
                 "exceptionMessage": { "type": "text" },
                 "statusCode":       { "type": "integer" },
-                "durationMs":       { "type": "long" },
+                "durationMs":       { "type": "double" },
                 "memoryBytes":      { "type": "long" },
                 "cpuPercent":       { "type": "double" },
                 "id":             { "type": "keyword" },

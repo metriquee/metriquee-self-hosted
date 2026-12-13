@@ -208,7 +208,7 @@ public record HttpListItem(
     string Route,
     string Method,
     int StatusCode,
-    long DurationMs,
+    double DurationMs,
     string TraceId,
     string? Environment = null,
     string? Release = null);
@@ -219,7 +219,7 @@ public sealed record HttpDetail(
     string Path,
     string Method,
     int StatusCode,
-    long DurationMs,
+    double DurationMs,
     string TraceId,
     IReadOnlyDictionary<string, string?[]> Headers,
     long? RequestSizeBytes,
@@ -330,7 +330,7 @@ public sealed record SearchHit(
     string? Path,
     string? Method,
     int? StatusCode,
-    long? DurationMs,
+    double? DurationMs,
     string? ExceptionType,
     string? ExceptionMessage,
     string? Environment,
@@ -348,6 +348,12 @@ public sealed record TraceResponse(
 
 // ---- Metrics ----
 public sealed record SeriesPoint(DateTimeOffset T, double? V);
+
+// GET /api/apps/{appId}/http/series: one point per step bucket. Latency is null in a bucket without requests.
+public sealed record HttpSeriesPoint(
+    DateTimeOffset T, long Count, long Errors4xx, long Errors5xx, double? P50, double? P95, double? P99);
+
+public sealed record HttpSeriesResponse(string Step, IReadOnlyList<HttpSeriesPoint> Points);
 
 public sealed record MetricsResponse(
     string Step,

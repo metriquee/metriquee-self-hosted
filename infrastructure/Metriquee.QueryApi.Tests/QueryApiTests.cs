@@ -101,6 +101,37 @@ public class QueryApiTests(MongoFixture mongo)
     }
 
     [SkippableFact]
+    public async Task Http_series_has_a_point_per_bucket_and_no_latency_where_there_were_no_requests()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var to = new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
+        var from = to.AddMinutes(-10);
+        await ctx.Http().InsertManyAsync(new[]
+        {
+            Http("/a", "GET", 200, 0.4, from.AddMinutes(1).AddSeconds(5), "a"),
+            Http("/a", "GET", 500, 12.5, from.AddMinutes(1).AddSeconds(20), "b"),
+            Http("/a", "GET", 200, 3, from.AddMinutes(7), "c")
+        });
+
+        var client = await AuthedAsync(ctx);
+        var series = await client.GetFromJsonAsync<HttpSeriesResponse>(
+            $"/api/apps/{AppId}/http/series?from={Uri.EscapeDataString(from.ToString("o"))}&to={Uri.EscapeDataString(to.ToString("o"))}&step=1m", Json);
+
+        Assert.Equal(11, series!.Points.Count);
+        var busy = series.Points.Single(p => p.T == from.AddMinutes(1));
+        Assert.Equal(2, busy.Count);
+        Assert.Equal(1, busy.Errors5xx);
+        Assert.NotNull(busy.P50);
+        var empty = series.Points.Single(p => p.T == from.AddMinutes(3));
+        Assert.Equal(0, empty.Count);
+        Assert.Null(empty.P95);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(
+            $"/api/apps/{AppId}/http/series?from={Uri.EscapeDataString(to.AddDays(-30).ToString("o"))}&to={Uri.EscapeDataString(to.ToString("o"))}&step=1s")).StatusCode);
+    }
+
+    [SkippableFact]
     public async Task Trace_correlation_returns_http_and_exception()
     {
         Skip.IfNot(mongo.Available, "Docker is not available.");
@@ -863,7 +894,7 @@ public class QueryApiTests(MongoFixture mongo)
         return $"?from={from}&to={to}";
     }
 
-    private static HttpEventReadModel Http(string path, string method, int status, long durationMs,
+    private static HttpEventReadModel Http(string path, string method, int status, double durationMs,
         DateTimeOffset ts, string traceId)
     {
         return new HttpEventReadModel

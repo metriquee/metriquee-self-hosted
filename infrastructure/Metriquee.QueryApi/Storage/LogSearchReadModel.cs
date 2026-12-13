@@ -22,7 +22,7 @@ public sealed class LogSearchReadModel
     public string? Path { get; set; }
     public string? Method { get; set; }
     public int? StatusCode { get; set; }
-    public long? DurationMs { get; set; }
+    public double? DurationMs { get; set; }
 
     public string? ExceptionType { get; set; }
     public string? ExceptionMessage { get; set; }

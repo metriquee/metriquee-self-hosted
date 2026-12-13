@@ -230,6 +230,7 @@ Errors: `400` bad range, `401`, `404` unknown app, `503` storage.
 | Method | Path | Query | Success `200` |
 |---|---|---|---|
 | GET | `/api/apps/{appId}/http` | `from,to,path,route,method,status,minDuration,limit,cursor` | `{ items:[HttpListItem], nextCursor }` |
+| GET | `/api/apps/{appId}/http/series` | `from,to,step,route,method` | `{ step, points:[{ t, count, errors4xx, errors5xx, p50, p95, p99 }] }` |
 | GET | `/api/apps/{appId}/http/{eventId}` | — | `HttpDetail` (incl. headers + request/response bodies read from `http_bodies`) |
 | GET | `/api/apps/{appId}/endpoints` | `from,to` | `[{ route, method, count, statusClasses, errorRatePct, latencyMs{p50,p95,p99}, throughputRps, avgResponseBytes }]` |
 
@@ -244,6 +245,11 @@ Errors: `400` bad range, `401`, `404` unknown app, `503` storage.
   `unmaskable`; `null` from older SDKs) and `requestContentType` / `responseContentType`. The size
   fields are the real body sizes the SDK counted, also when the body itself was cut or not sent.
 - `status` filter accepts an exact code (`503`) or a class (`5xx`). `eventId` is the Mongo `_id`.
+- `durationMs` and latencies are milliseconds with 0.1 ms precision.
+- Series (`/http/series`, `/metrics`) have a point for every `step` bucket of the range (`step` as for
+  metrics; at most 2000 points, a smaller step is `400`). In a bucket with no requests `count` is `0`
+  and `p50`/`p95`/`p99` are `null`: no data, drawn as a gap rather than a latency of 0. Metric values
+  are `null` in buckets without metrics.
 - Errors: `400`, `401`, `404` (unknown app or eventId), `503`.
 
 ### Exceptions (Sentry-style groups)

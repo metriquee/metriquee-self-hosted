@@ -272,7 +272,7 @@ public static class QueryEndpoints
     {
         api.MapGet("/apps/{appId}/http", async Task<IResult> (
             string appId, string? from, string? to, string? path, string? route, string? method, string? status,
-            long? minDuration, string? env, string? release, string? cursor, int? limit,
+            double? minDuration, string? env, string? release, string? cursor, int? limit,
             AppRegistry registry, HttpReads http, IOptions<QueryLimitsSettings> limits, CancellationToken ct) =>
         {
             if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
@@ -292,6 +292,19 @@ public static class QueryEndpoints
             var page = await http.ListAsync(resolved.AppId, range, path, route, method, statusFilter, minDuration,
                 keyset, ResolveLimit(limit, limits.Value), ct, env, release);
             return Results.Ok(page);
+        });
+
+        api.MapGet("/apps/{appId}/http/series", async Task<IResult> (
+            string appId, string? from, string? to, string? step, string? route, string? method, string? env,
+            string? release, AppRegistry registry, HttpReads http, IOptions<QueryLimitsSettings> limits,
+            CancellationToken ct) =>
+        {
+            if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
+            if (!TryRange(from, to, limits.Value, out var range, out var rangeError)) return rangeError;
+            if (!StepSpec.TryParse(step, range, out var stepSpec, out var stepError))
+                return ApiResults.BadRequest(stepError!);
+
+            return Results.Ok(await http.SeriesAsync(resolved.AppId, range, stepSpec, route, method, ct, env, release));
         });
 
         api.MapGet("/apps/{appId}/http/{eventId}", async Task<IResult> (

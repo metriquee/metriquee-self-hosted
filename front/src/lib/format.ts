@@ -16,10 +16,13 @@ export function fmtPct(n: number, dp = 1): string {
   return n.toFixed(dp) + "%";
 }
 
-export function fmtMs(ms: number): string {
+// Durations arrive with 0.1 ms precision: "<0.1 ms", "0.4 ms", "12 ms", "1.20 s"; "—" when there is no value.
+export function fmtMs(ms: number | null | undefined): string {
   if (ms == null || !isFinite(ms)) return "—";
-  if (ms >= 1000) return (ms / 1000).toFixed(2) + "s";
-  return Math.round(ms) + "ms";
+  if (ms >= 1000) return (ms / 1000).toFixed(2) + " s";
+  if (ms < 0.1) return "<0.1 ms";
+  if (ms < 10) return ms.toFixed(1) + " ms";
+  return Math.round(ms) + " ms";
 }
 
 export function fmtBytes(bytes: number | null | undefined): string {

@@ -10,7 +10,7 @@ public sealed class HttpReads(MongoCollections collections, BodyStore bodies)
 {
     public async Task<Paged<HttpListItem>> ListAsync(
         string appId, TimeRange range, string? path, string? route, string? method, StatusFilter? status,
-        long? minDuration, Cursor? cursor, int limit, CancellationToken ct,
+        double? minDuration, Cursor? cursor, int limit, CancellationToken ct,
         string? env = null, string? release = null)
     {
         var fb = Builders<HttpEventReadModel>.Filter;
@@ -99,6 +99,37 @@ public sealed class HttpReads(MongoCollections collections, BodyStore bodies)
             count > 0 ? classes.FourXx / (double)count : 0,
             Agg.ReadPercentiles(doc.GetValue("p", BsonNull.Value)),
             classes);
+    }
+
+    /// <summary>
+    ///     Requests over time: one point per step bucket of the range. A bucket without requests has count 0
+    ///     and no latency (null, drawn as a gap), never a latency of 0.
+    /// </summary>
+    public async Task<HttpSeriesResponse> SeriesAsync(string appId, TimeRange range, StepSpec step,
+        string? route, string? method, CancellationToken ct, string? env = null, string? release = null)
+    {
+        var extra = new List<BsonElement>(Agg.Dimensions(env, release));
+        if (!string.IsNullOrEmpty(route)) extra.Add(new BsonElement("Route", route));
+        if (!string.IsNullOrEmpty(method)) extra.Add(new BsonElement("Method", method.ToUpperInvariant()));
+
+        var pipeline = new[]
+        {
+            new BsonDocument("$match", Agg.Match(appId, range, extra.ToArray())),
+            new BsonDocument("$group", Agg.HttpStatsGroup(step.Trunc()))
+        };
+        var buckets = (await collections.Http.Aggregate<BsonDocument>(pipeline, cancellationToken: ct).ToListAsync(ct))
+            .ToDictionary(b => b["_id"].ToUniversalTime());
+
+        var points = step.Buckets(range).Select(t =>
+        {
+            if (!buckets.TryGetValue(t, out var b)) return new HttpSeriesPoint(new DateTimeOffset(t), 0, 0, 0, null, null, null);
+            var classes = Agg.ReadStatusClasses(b);
+            var p = Agg.ReadPercentiles(b.GetValue("p", BsonNull.Value));
+            return new HttpSeriesPoint(new DateTimeOffset(t), b.GetValue("count", 0).ToInt64(), classes.FourXx,
+                classes.FiveXx, p.P50, p.P95, p.P99);
+        }).ToList();
+
+        return new HttpSeriesResponse(step.Label, points);
     }
 
     public async Task<IReadOnlyList<EndpointAggregate>> EndpointsAsync(string appId, TimeRange range,

@@ -46,7 +46,8 @@ public sealed record HttpEventDto
 
     public required string Method { get; init; }
     public required int StatusCode { get; init; }
-    public required long DurationMs { get; init; }
+    /// <summary>Milliseconds, 0.1 ms precision.</summary>
+    public required double DurationMs { get; init; }
     public required IReadOnlyDictionary<string, string?[]> Headers { get; init; }
     /// <summary>Real size of the request / response body in bytes (counted, not only Content-Length).</summary>
     public long? RequestSizeBytes { get; init; }
