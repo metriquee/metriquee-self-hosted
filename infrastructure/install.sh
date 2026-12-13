@@ -171,10 +171,10 @@ choose CRED_CHOICE "How should credentials be set?" 1 \
 
 MONGO_USER=root
 RABBITMQ_USER=admin
-ES_APP_USER=metriquee
 MONGO_EXPRESS_USER=admin
 MONGO_PASSWORD="$(gen_pass)"; RABBITMQ_PASSWORD="$(gen_pass)"
-ELASTIC_PASSWORD="$(gen_pass)"; ES_APP_PASSWORD="$(gen_pass)"; KIBANA_PASSWORD="$(gen_pass)"
+ELASTIC_PASSWORD="$(gen_pass)"; KIBANA_PASSWORD="$(gen_pass)"
+ES_WRITER_PASSWORD="$(gen_pass)"; ES_READER_PASSWORD="$(gen_pass)"
 MONGO_EXPRESS_PASSWORD="$(gen_pass)"
 # Encrypts stored alert secrets; never asked for, always generated.
 if command -v openssl >/dev/null 2>&1; then SECRETS_ENCRYPTION_KEY="$(openssl rand -hex 32)"
@@ -187,7 +187,8 @@ case "$CRED_CHOICE" in
     ask RABBITMQ_USER    "RabbitMQ username"       "$RABBITMQ_USER"
     ask RABBITMQ_PASSWORD "RabbitMQ password"      "$RABBITMQ_PASSWORD"
     ask ELASTIC_PASSWORD "Elasticsearch 'elastic' password" "$ELASTIC_PASSWORD"
-    ask ES_APP_PASSWORD  "Elasticsearch app-user password"  "$ES_APP_PASSWORD"
+    ask ES_WRITER_PASSWORD "Elasticsearch metriquee_writer password" "$ES_WRITER_PASSWORD"
+    ask ES_READER_PASSWORD "Elasticsearch metriquee_reader password" "$ES_READER_PASSWORD"
     ;;
   *)
     ok "Generated strong random passwords."
@@ -233,8 +234,8 @@ MONGO_PASSWORD=${MONGO_PASSWORD}
 RABBITMQ_USER=${RABBITMQ_USER}
 RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD}
 ELASTIC_PASSWORD=${ELASTIC_PASSWORD}
-ES_APP_USER=${ES_APP_USER}
-ES_APP_PASSWORD=${ES_APP_PASSWORD}
+ES_WRITER_PASSWORD=${ES_WRITER_PASSWORD}
+ES_READER_PASSWORD=${ES_READER_PASSWORD}
 # Encrypts stored alert secrets. Back it up with the data: without it they cannot be read.
 SECRETS_ENCRYPTION_KEY=${SECRETS_ENCRYPTION_KEY}
 ES_JAVA_OPTS=-Xms512m -Xmx512m

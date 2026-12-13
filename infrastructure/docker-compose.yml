@@ -67,7 +67,11 @@ services:
       retries: 10
 
   # -------------------------
-  # Create the application user in Elasticsearch
+  # Create the two least-privilege Elasticsearch users the services use. Only
+  # this init container ever sees the `elastic` superuser password.
+  #   metriquee_writer (worker):    create documents + the log-events data
+  #                                 stream, manage its index template
+  #   metriquee_reader (query API): read log-events only
   # (the Kibana system user is created by docker-compose.dev.yml instead)
   # -------------------------
   elasticsearch-init:
@@ -81,16 +85,22 @@ services:
       - /bin/sh
       - -c
       - |
+        set -e
+        ES=http://elasticsearch:9200
+        AUTH="elastic:${ELASTIC_PASSWORD:?set it in .env}"
         echo 'Waiting for Elasticsearch to be ready...'
-        until curl -fsS -u elastic:${ELASTIC_PASSWORD:?set it in .env} http://elasticsearch:9200/_cluster/health?wait_for_status=yellow\&timeout=10s > /dev/null 2>&1; do
+        until curl -fsS -u "$$AUTH" "$$ES/_cluster/health?wait_for_status=yellow&timeout=10s" > /dev/null 2>&1; do
           echo 'Elasticsearch not ready yet, retrying in 5s...'
           sleep 5
         done
-        echo 'Elasticsearch is ready!'
-        curl -fsS -u elastic:${ELASTIC_PASSWORD:?set it in .env} -X POST http://elasticsearch:9200/_security/user/${ES_APP_USER:-metriquee} \
-          -H 'Content-Type: application/json' \
-          -d '{"password":"${ES_APP_PASSWORD:?set it in .env}","roles":["superuser"]}' \
-        && echo ' => App user ${ES_APP_USER:-metriquee} created'
+        put() { curl -fsS -u "$$AUTH" -X PUT "$$ES/$$1" -H 'Content-Type: application/json' -d "$$2" > /dev/null; }
+        put _security/role/metriquee_writer '{"cluster":["monitor","manage_index_templates"],"indices":[{"names":["log-events*"],"privileges":["create_doc","create_index","auto_configure","view_index_metadata"]}]}'
+        put _security/role/metriquee_reader '{"cluster":["monitor"],"indices":[{"names":["log-events*"],"privileges":["read","view_index_metadata"]}]}'
+        put _security/user/metriquee_writer '{"password":"${ES_WRITER_PASSWORD:?set it in .env}","roles":["metriquee_writer"]}'
+        put _security/user/metriquee_reader '{"password":"${ES_READER_PASSWORD:?set it in .env}","roles":["metriquee_reader"]}'
+        # Earlier releases gave the services one superuser account; remove it if it is still there.
+        curl -sS -u "$$AUTH" -X DELETE "$$ES/_security/user/metriquee" > /dev/null || true
+        echo ' => Elasticsearch users metriquee_writer and metriquee_reader ready'
 
   # -------------------------
   # RabbitMQ (queue)
@@ -178,15 +188,16 @@ services:
         condition: service_healthy
       elasticsearch:
         condition: service_healthy
-      # Needs the metriquee ES user to exist before its index template / bulk indexing can authenticate.
+      # Needs metriquee_writer to exist before its index template / bulk indexing can authenticate.
       elasticsearch-init:
         condition: service_completed_successfully
     environment:
       RabbitMQ__Username: "${RABBITMQ_USER:-admin}"
       RabbitMQ__Password: "${RABBITMQ_PASSWORD:?set it in .env}"
       Mongo__ConnectionString: "mongodb://${MONGO_USER:-root}:${MONGO_PASSWORD:?set it in .env}@mongo:27017/?authSource=admin"
-      ElasticSearch__Username: "${ES_APP_USER:-metriquee}"
-      ElasticSearch__Password: "${ES_APP_PASSWORD:?set it in .env}"
+      # Least-privilege user: writes log-events only.
+      ElasticSearch__Username: metriquee_writer
+      ElasticSearch__Password: "${ES_WRITER_PASSWORD:?set it in .env}"
       # Encrypts alert channel secrets at rest (AES-256-GCM).
       Secrets__EncryptionKey: "${SECRETS_ENCRYPTION_KEY:?set it in .env}"
       # Alerting knobs (optional): disable the scheduled threshold evaluator or change its cadence.
@@ -212,7 +223,7 @@ services:
         condition: service_healthy
       elasticsearch:
         condition: service_healthy
-      # Needs the metriquee ES user to exist before it can authenticate search queries.
+      # Needs metriquee_reader to exist before it can authenticate search queries.
       elasticsearch-init:
         condition: service_completed_successfully
     ports:
@@ -222,8 +233,9 @@ services:
       RabbitMQ__Username: "${RABBITMQ_USER:-admin}"
       RabbitMQ__Password: "${RABBITMQ_PASSWORD:?set it in .env}"
       Mongo__ConnectionString: "mongodb://${MONGO_USER:-root}:${MONGO_PASSWORD:?set it in .env}@mongo:27017/?authSource=admin"
-      ElasticSearch__Username: "${ES_APP_USER:-metriquee}"
-      ElasticSearch__Password: "${ES_APP_PASSWORD:?set it in .env}"
+      # Least-privilege user: reads log-events only.
+      ElasticSearch__Username: metriquee_reader
+      ElasticSearch__Password: "${ES_READER_PASSWORD:?set it in .env}"
       # Encrypts alert channel secrets at rest (AES-256-GCM).
       Secrets__EncryptionKey: "${SECRETS_ENCRYPTION_KEY:?set it in .env}"
       # Public ingest API URL embedded in the connection string handed to apps on registration.

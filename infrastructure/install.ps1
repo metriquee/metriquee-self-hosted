@@ -151,10 +151,9 @@ $credChoice = Read-Choice 'How should credentials be set?' 1 @(
 $cfg = [ordered]@{
   MONGO_USER = 'root'
   RABBITMQ_USER = 'admin'
-  ES_APP_USER = 'metriquee'
   MONGO_EXPRESS_USER = 'admin'
 }
-foreach ($k in @('MONGO_PASSWORD', 'RABBITMQ_PASSWORD', 'ELASTIC_PASSWORD', 'ES_APP_PASSWORD', 'KIBANA_PASSWORD', 'MONGO_EXPRESS_PASSWORD')) {
+foreach ($k in @('MONGO_PASSWORD', 'RABBITMQ_PASSWORD', 'ELASTIC_PASSWORD', 'ES_WRITER_PASSWORD', 'ES_READER_PASSWORD', 'KIBANA_PASSWORD', 'MONGO_EXPRESS_PASSWORD')) {
   $cfg[$k] = New-Pass
 }
 # Encrypts stored alert secrets; never asked for, always generated.
@@ -167,7 +166,8 @@ switch ($credChoice) {
     $cfg.RABBITMQ_USER    = Read-Default 'RabbitMQ username' $cfg.RABBITMQ_USER
     $cfg.RABBITMQ_PASSWORD = Read-Default 'RabbitMQ password' $cfg.RABBITMQ_PASSWORD
     $cfg.ELASTIC_PASSWORD = Read-Default "Elasticsearch 'elastic' password" $cfg.ELASTIC_PASSWORD
-    $cfg.ES_APP_PASSWORD  = Read-Default 'Elasticsearch app-user password' $cfg.ES_APP_PASSWORD
+    $cfg.ES_WRITER_PASSWORD = Read-Default 'Elasticsearch metriquee_writer password' $cfg.ES_WRITER_PASSWORD
+    $cfg.ES_READER_PASSWORD = Read-Default 'Elasticsearch metriquee_reader password' $cfg.ES_READER_PASSWORD
   }
   default { Ok 'Generated strong random passwords.' }
 }
@@ -214,8 +214,8 @@ if ($writeEnv) {
     "RABBITMQ_USER=$($cfg.RABBITMQ_USER)"
     "RABBITMQ_PASSWORD=$($cfg.RABBITMQ_PASSWORD)"
     "ELASTIC_PASSWORD=$($cfg.ELASTIC_PASSWORD)"
-    "ES_APP_USER=$($cfg.ES_APP_USER)"
-    "ES_APP_PASSWORD=$($cfg.ES_APP_PASSWORD)"
+    "ES_WRITER_PASSWORD=$($cfg.ES_WRITER_PASSWORD)"
+    "ES_READER_PASSWORD=$($cfg.ES_READER_PASSWORD)"
     "# Encrypts stored alert secrets. Back it up with the data: without it they cannot be read."
     "SECRETS_ENCRYPTION_KEY=$($cfg.SECRETS_ENCRYPTION_KEY)"
     "ES_JAVA_OPTS=-Xms512m -Xmx512m"
