@@ -200,8 +200,9 @@ pluggable — a new channel type is one `INotificationProvider` class + a DI reg
 `Metriquee.Shared/Alerting`. Use **Test** on a channel to verify a bot token / webhook before relying
 on it.
 
-- **Secrets** (Telegram `botToken`, webhook `secret`) live in Mongo and are **write-only** over the
-  API (reads return only a "configured" flag). Encryption-at-rest is a deployment concern.
+- **Secrets** (Telegram `botToken`, webhook `secret`, webhook headers) are encrypted in Mongo with
+  `SECRETS_ENCRYPTION_KEY` (AES-256-GCM). The API shows them masked (`••••` + last 4 characters);
+  admins reveal them with **Show secrets**. Back the key up with the data: without it they cannot be read.
 - **Webhooks** are signed `X-Metriquee-Signature: sha256=<hmac>` when a secret is set; only `http(s)`
   URLs are accepted. A hosted/SaaS deployment should add SSRF protection (block internal targets).
 
