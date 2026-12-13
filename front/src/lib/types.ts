@@ -97,7 +97,6 @@ export interface HttpDetail extends HttpListItem {
   responseSizeBytes: number | null;
   requestBody: string | null;
   responseBody: string | null;
-  bodyUnavailable: boolean;
   host?: string | null;
 }
 

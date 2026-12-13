@@ -151,11 +151,10 @@ $credChoice = Read-Choice 'How should credentials be set?' 1 @(
 $cfg = [ordered]@{
   MONGO_USER = 'root'
   RABBITMQ_USER = 'admin'
-  MINIO_USER = 'minioadmin'
   ES_APP_USER = 'metriquee'
   MONGO_EXPRESS_USER = 'admin'
 }
-foreach ($k in @('MONGO_PASSWORD', 'RABBITMQ_PASSWORD', 'MINIO_PASSWORD', 'ELASTIC_PASSWORD', 'ES_APP_PASSWORD', 'KIBANA_PASSWORD', 'MONGO_EXPRESS_PASSWORD')) {
+foreach ($k in @('MONGO_PASSWORD', 'RABBITMQ_PASSWORD', 'ELASTIC_PASSWORD', 'ES_APP_PASSWORD', 'KIBANA_PASSWORD', 'MONGO_EXPRESS_PASSWORD')) {
   $cfg[$k] = New-Pass
 }
 
@@ -165,8 +164,6 @@ switch ($credChoice) {
     $cfg.MONGO_PASSWORD   = Read-Default 'MongoDB password (URL-safe: letters/digits)' $cfg.MONGO_PASSWORD
     $cfg.RABBITMQ_USER    = Read-Default 'RabbitMQ username' $cfg.RABBITMQ_USER
     $cfg.RABBITMQ_PASSWORD = Read-Default 'RabbitMQ password' $cfg.RABBITMQ_PASSWORD
-    $cfg.MINIO_USER       = Read-Default 'MinIO username' $cfg.MINIO_USER
-    $cfg.MINIO_PASSWORD   = Read-Default 'MinIO password' $cfg.MINIO_PASSWORD
     $cfg.ELASTIC_PASSWORD = Read-Default "Elasticsearch 'elastic' password" $cfg.ELASTIC_PASSWORD
     $cfg.ES_APP_PASSWORD  = Read-Default 'Elasticsearch app-user password' $cfg.ES_APP_PASSWORD
   }
@@ -181,7 +178,6 @@ $ports = [ordered]@{
   INGEST_API_PORT = 5000; QUERY_API_PORT = 5001; DASHBOARD_PORT = 3000; INGEST_PORT = 8080
   ELASTIC_HTTP_PORT = 9200; ELASTIC_TRANSPORT_PORT = 9300
   RABBITMQ_AMQP_PORT = 5672; RABBITMQ_MGMT_PORT = 15672; MONGO_PORT = 27017
-  MINIO_API_PORT = 9000; MINIO_CONSOLE_PORT = 9001
   KIBANA_PORT = 5601; MONGO_EXPRESS_PORT = 8081; NPM_ADMIN_PORT = 81; NPM_HTTP_PORT = 8090; NPM_HTTPS_PORT = 443
 }
 $custom = Read-Default 'Customize host ports? (y/N)' 'N'
@@ -215,8 +211,6 @@ if ($writeEnv) {
     "MONGO_PASSWORD=$($cfg.MONGO_PASSWORD)"
     "RABBITMQ_USER=$($cfg.RABBITMQ_USER)"
     "RABBITMQ_PASSWORD=$($cfg.RABBITMQ_PASSWORD)"
-    "MINIO_USER=$($cfg.MINIO_USER)"
-    "MINIO_PASSWORD=$($cfg.MINIO_PASSWORD)"
     "ELASTIC_PASSWORD=$($cfg.ELASTIC_PASSWORD)"
     "ES_APP_USER=$($cfg.ES_APP_USER)"
     "ES_APP_PASSWORD=$($cfg.ES_APP_PASSWORD)"
@@ -231,8 +225,6 @@ if ($writeEnv) {
     "RABBITMQ_AMQP_PORT=$($ports.RABBITMQ_AMQP_PORT)"
     "RABBITMQ_MGMT_PORT=$($ports.RABBITMQ_MGMT_PORT)"
     "MONGO_PORT=$($ports.MONGO_PORT)"
-    "MINIO_API_PORT=$($ports.MINIO_API_PORT)"
-    "MINIO_CONSOLE_PORT=$($ports.MINIO_CONSOLE_PORT)"
     ""
     "KIBANA_PORT=$($ports.KIBANA_PORT)"
     "KIBANA_PASSWORD=$($cfg.KIBANA_PASSWORD)"
@@ -286,7 +278,6 @@ Write-Host ("   {0,-22} {1}" -f 'Ingest API',       "http://${publicHost}:$($por
 Write-Host ("   {0,-22} {1}" -f 'Query API',        "http://${publicHost}:$($ports.QUERY_API_PORT)")
 if ($mode -eq 'development') {
   Write-Host ("   {0,-22} {1}" -f 'RabbitMQ UI',   "http://${publicHost}:$($ports.RABBITMQ_MGMT_PORT) ($($cfg.RABBITMQ_USER))")
-  Write-Host ("   {0,-22} {1}" -f 'MinIO console', "http://${publicHost}:$($ports.MINIO_CONSOLE_PORT) ($($cfg.MINIO_USER))")
   Write-Host ("   {0,-22} {1}" -f 'nginx proxy',   "http://${publicHost}:$($ports.INGEST_PORT) -> ingest API")
   Write-Host ("   {0,-22} {1}" -f 'Kibana',        "http://${publicHost}:$($ports.KIBANA_PORT) (elastic)")
   Write-Host ("   {0,-22} {1}" -f 'mongo-express', "http://${publicHost}:$($ports.MONGO_EXPRESS_PORT) ($($cfg.MONGO_EXPRESS_USER))")

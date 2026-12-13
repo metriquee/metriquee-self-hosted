@@ -30,12 +30,10 @@ together with `docker compose`.
 flowchart LR
     Agent["Instrumented apps<br/>(Metriquee.NetCore)"] -->|"X-Api-Key"| Ingest["Ingest API :8080"]
     Ingest -->|"RabbitMQ"| Worker["Worker"]
-    Worker --> Mongo[("MongoDB")]
-    Worker --> MinIO[("MinIO bodies")]
+    Worker --> Mongo[("MongoDB<br/>events + http_bodies")]
     Worker --> ES[("Elasticsearch")]
     Dashboard["Dashboard / operators"] -->|"Bearer session"| Query["Query API :5001"]
     Query --> Mongo
-    Query --> MinIO
     Query --> ES
 ```
 
@@ -45,8 +43,8 @@ indexing happen asynchronously in the worker. The query API is read-only.
 | Component | Project | Responsibility |
 |---|---|---|
 | **Ingest API** | `Metriquee.IngestApi` | Authenticates the ingest `X-Api-Key`, accepts batches, publishes to RabbitMQ. |
-| **Worker Service** | `Metriquee.WorkerService` | Consumes batches; persists to Mongo, offloads bodies to MinIO, indexes to Elasticsearch. |
-| **Query API** | `Metriquee.QueryApi` | Operator-authenticated read API for the dashboard (Mongo aggregates, MinIO bodies, Elasticsearch full-text search). |
+| **Worker Service** | `Metriquee.WorkerService` | Consumes batches; persists events to Mongo (bodies in `http_bodies`), indexes to Elasticsearch. |
+| **Query API** | `Metriquee.QueryApi` | Operator-authenticated read API for the dashboard (Mongo aggregates and bodies, Elasticsearch full-text search). |
 
 ---
 
@@ -108,7 +106,7 @@ The stack is split into two compose files so production users only run the core 
 
 | File | Contents |
 |---|---|
-| `docker-compose.yml` | **Production** — Elasticsearch, RabbitMQ, MongoDB, MinIO, ingest/worker/query APIs, dashboard. |
+| `docker-compose.yml` | **Production** — Elasticsearch, RabbitMQ, MongoDB, ingest/worker/query APIs, dashboard. |
 | `docker-compose.dev.yml` | **Dev/admin tools** overlay — nginx reverse proxy, Kibana, mongo-express, Nginx Proxy Manager (data-inspection / ops UIs not needed in production). |
 | `docker-compose.build.yml` | **Build overlay** — swaps the published images for local source builds. |
 
@@ -148,7 +146,6 @@ dotnet run   --project Metriquee.QueryApi
 | http://localhost:5000 | Ingest API | production |
 | http://localhost:5001 | Query API | production |
 | http://localhost:15672 | RabbitMQ (`RABBITMQ_USER` / `RABBITMQ_PASSWORD`) | **dev only** |
-| http://localhost:9001 | MinIO console (`MINIO_USER` / `MINIO_PASSWORD`) | **dev only** |
 | localhost:27017 / :9200 / :5672 | MongoDB / Elasticsearch / AMQP | **dev only** |
 | http://localhost:8080 | nginx (reverse proxy → ingest API) | **dev only** |
 | http://localhost:5601 | Kibana (`elastic` / `ELASTIC_PASSWORD`) | **dev only** |
@@ -156,7 +153,7 @@ dotnet run   --project Metriquee.QueryApi
 | http://localhost:81 | Nginx Proxy Manager (`admin@example.com` / `changeme`) | **dev only** |
 
 Logins come from `.env`. In production the storage services
-(MongoDB, Elasticsearch, RabbitMQ, MinIO) publish no host ports; they are reachable only on the
+(MongoDB, Elasticsearch, RabbitMQ) publish no host ports; they are reachable only on the
 internal Docker network.
 
 ---
@@ -185,8 +182,8 @@ Everything is environment-overridable (`Section__Key` / `Section__Key__0`). The 
 | Setting | Where | Dev default |
 |---|---|---|
 | `OperatorAuth:SessionTtlHours` | Query API | `720` (30 days) |
-| `RabbitMQ` / `Mongo` / `MinIO` / `ElasticSearch` | Ingest API & Worker | container hostnames |
-| `Mongo` / `MinIO` / `ElasticSearch` | Query API | container hostnames (same cluster the worker writes) |
+| `RabbitMQ` / `Mongo` / `ElasticSearch` | Ingest API & Worker | container hostnames |
+| `Mongo` / `ElasticSearch` | Query API | container hostnames (same cluster the worker writes) |
 
 ---
 

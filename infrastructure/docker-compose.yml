@@ -16,8 +16,8 @@ name: metriquee-platform
 #
 # Development-only tools (nginx reverse proxy, Kibana, mongo-express, Nginx Proxy
 # Manager) live in docker-compose.dev.yml and are NOT started by the plain
-# `docker compose up`. The storage services (Elasticsearch, RabbitMQ, MongoDB,
-# MinIO) publish no host ports here: they are reachable only on the internal
+# `docker compose up`. The storage services (Elasticsearch, RabbitMQ, MongoDB)
+# publish no host ports here: they are reachable only on the internal
 # Docker network. docker-compose.dev.yml publishes them for local debugging. In production, apps ingest directly to the ingest API
 # (INGEST_API_PORT) or through your own ingress/TLS in front of it.
 #
@@ -42,7 +42,6 @@ networks:
 volumes:
   rabbitmq_data:
   mongo_data:
-  minio_data:
   elasticsearch_data:
 
 services:
@@ -132,42 +131,6 @@ services:
       retries: 10
 
   # -------------------------
-  # MinIO (object storage for bodies)
-  # -------------------------
-  minio:
-    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
-    container_name: minio
-    restart: unless-stopped
-    networks: [metriquee-net]
-    environment:
-      MINIO_ROOT_USER: "${MINIO_USER:-minioadmin}"
-      MINIO_ROOT_PASSWORD: "${MINIO_PASSWORD:?set it in .env}"
-    command: server /data --console-address ":9001"
-    volumes:
-      - minio_data:/data
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/minio/health/live > /dev/null || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-
-  # Create bucket + optional policy at startup
-  minio-init:
-    image: minio/mc:RELEASE.2025-08-13T08-35-41Z
-    container_name: minio-init
-    networks: [metriquee-net]
-    depends_on:
-      minio:
-        condition: service_healthy
-    entrypoint: >
-      /bin/sh -c "
-      mc alias set local http://minio:9000 ${MINIO_USER:-minioadmin} ${MINIO_PASSWORD:?set it in .env} &&
-      mc mb -p local/log-bodies || true &&
-      mc anonymous set none local/log-bodies || true &&
-      echo 'MinIO bucket ready: log-bodies'
-      "
-
-  # -------------------------
   # ASP.NET Core Ingest API
   # -------------------------
   ingest-api:
@@ -197,7 +160,7 @@ services:
 
   # -------------------------
   # Worker Service
-  # Consumes telemetry batches (Mongo/MinIO/ES) and also runs alerting: inline detection, the scheduled
+  # Consumes telemetry batches (Mongo incl. http_bodies, ES) and also runs alerting: inline detection, the scheduled
   # threshold evaluator, and the alerts-queue delivery consumer (Telegram/webhook). Reuses RabbitMQ + Mongo.
   # -------------------------
   worker-service:
@@ -210,8 +173,6 @@ services:
         condition: service_healthy
       mongo:
         condition: service_healthy
-      minio-init:
-        condition: service_completed_successfully
       elasticsearch:
         condition: service_healthy
       # Needs the metriquee ES user to exist before its index template / bulk indexing can authenticate.
@@ -221,8 +182,6 @@ services:
       RabbitMQ__Username: "${RABBITMQ_USER:-admin}"
       RabbitMQ__Password: "${RABBITMQ_PASSWORD:?set it in .env}"
       Mongo__ConnectionString: "mongodb://${MONGO_USER:-root}:${MONGO_PASSWORD:?set it in .env}@mongo:27017/?authSource=admin"
-      MinIO__AccessKey: "${MINIO_USER:-minioadmin}"
-      MinIO__SecretKey: "${MINIO_PASSWORD:?set it in .env}"
       ElasticSearch__Username: "${ES_APP_USER:-metriquee}"
       ElasticSearch__Password: "${ES_APP_PASSWORD:?set it in .env}"
       # Alerting knobs (optional): disable the scheduled threshold evaluator or change its cadence.
@@ -230,7 +189,7 @@ services:
       # Alerting__EvaluationIntervalSeconds: "60"
 
   # -------------------------
-  # Query API (reads Mongo + fetches bodies from MinIO; serves the dashboard)
+  # Query API (reads Mongo, incl. bodies from http_bodies, and ES; serves the dashboard)
   # Operator auth: sign in via POST /api/auth/login -> Authorization: Bearer <session-token>.
   # POST /api/auth/register only works while no account exists (the first one becomes superadmin);
   # set OperatorAuth__AllowRegistration: "true" below to keep it open.
@@ -243,8 +202,6 @@ services:
     depends_on:
       mongo:
         condition: service_healthy
-      minio-init:
-        condition: service_completed_successfully
       elasticsearch:
         condition: service_healthy
       # Needs the metriquee ES user to exist before it can authenticate search queries.
@@ -255,8 +212,6 @@ services:
     environment:
       ASPNETCORE_URLS: "http://+:8080"
       Mongo__ConnectionString: "mongodb://${MONGO_USER:-root}:${MONGO_PASSWORD:?set it in .env}@mongo:27017/?authSource=admin"
-      MinIO__AccessKey: "${MINIO_USER:-minioadmin}"
-      MinIO__SecretKey: "${MINIO_PASSWORD:?set it in .env}"
       ElasticSearch__Username: "${ES_APP_USER:-metriquee}"
       ElasticSearch__Password: "${ES_APP_PASSWORD:?set it in .env}"
       # Public ingest API URL embedded in the connection string handed to apps on registration.

@@ -32,12 +32,6 @@ services:
     ports:
       - "${MONGO_PORT:-27017}:27017"
 
-  minio:
-    # Console: http://localhost:9001
-    ports:
-      - "${MINIO_API_PORT:-9000}:9000"      # S3 API
-      - "${MINIO_CONSOLE_PORT:-9001}:9001"  # Console
-
   # -------------------------
   # Nginx (reverse proxy in front of the ingest API — convenience ingest entry
   # for local/dev use on ${INGEST_PORT}. Production fronts the ingest API with

@@ -128,6 +128,30 @@ public class QueryApiTests(MongoFixture mongo)
     }
 
     [SkippableFact]
+    public async Task Http_detail_reads_bodies_from_http_bodies()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var now = DateTimeOffset.UtcNow;
+        var withBody = Http("/b", "POST", 200, 5, now, "tb");
+        var withoutBody = Http("/n", "GET", 200, 5, now, "tn");
+        await ctx.Http().InsertManyAsync(new[] { withBody, withoutBody });
+        await ctx.Bodies().InsertOneAsync(new HttpBodyReadModel
+        {
+            Id = withBody.Id, AppId = AppId, Request = "{\"q\":1}", Response = "{\"ok\":true}"
+        });
+
+        var client = await AuthedAsync(ctx);
+        var detail = await client.GetFromJsonAsync<HttpDetail>($"/api/apps/{AppId}/http/{withBody.Id}", Json);
+        Assert.Equal("{\"q\":1}", detail!.RequestBody);
+        Assert.Equal("{\"ok\":true}", detail.ResponseBody);
+
+        var empty = await client.GetFromJsonAsync<HttpDetail>($"/api/apps/{AppId}/http/{withoutBody.Id}", Json);
+        Assert.Null(empty!.RequestBody);
+        Assert.Null(empty.ResponseBody);
+    }
+
+    [SkippableFact]
     public async Task Only_first_account_can_register_and_becomes_superadmin()
     {
         Skip.IfNot(mongo.Available, "Docker is not available.");
@@ -251,6 +275,11 @@ public class QueryApiTests(MongoFixture mongo)
         {
             return await Db.GetCollection<OperatorUserDocument>(OperatorUserStore.CollectionName)
                 .Find(u => u.Email == email).FirstOrDefaultAsync();
+        }
+
+        public IMongoCollection<HttpBodyReadModel> Bodies()
+        {
+            return Db.GetCollection<HttpBodyReadModel>(MongoCollections.HttpBodies);
         }
 
         public IMongoCollection<ExceptionEventReadModel> Exceptions()

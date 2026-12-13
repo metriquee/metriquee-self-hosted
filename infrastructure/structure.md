@@ -38,17 +38,17 @@ Infrastructure/
 │
 ├─ Metriquee.WorkerService/                  # async persistence
 │  ├─ Consumers/BatchLogConsumerService.cs   # BackgroundService: consume + retry/poison policy
-│  ├─ Consumers/BatchLogReceivedConsumer.cs  # map + persist to Mongo/MinIO/ES
+│  ├─ Consumers/BatchLogReceivedConsumer.cs  # map + persist to Mongo (incl. http_bodies) / ES
 │  ├─ Documents/*Document.cs                  # Mongo write models + LogSearchDocument (ES)
-│  ├─ Configuration/*Settings.cs              # Mongo / MinIO / ElasticSearch
-│  ├─ Extensions/*Extensions.cs              # DI + serializer + MinIO bucket initializer
+│  ├─ Configuration/*Settings.cs              # Mongo / ElasticSearch
+│  ├─ Extensions/*Extensions.cs              # DI + serializer
 │  └─ Program.cs · appsettings.json · Dockerfile
 │
 ├─ Metriquee.QueryApi/                        # operator read API (dashboard)
 │  ├─ Apps/AppRegistry.cs                     # appId ↔ apiKey/name (from the shared app_registry)
 │  ├─ Auth/OperatorAuthFilter.cs              # constant-time bearer token
 │  ├─ Common/                                 # Cursor, TimeRange, StatusFilter, Paged, Pager, ApiResults
-│  ├─ Configuration/                          # Mongo/MinIO/Operator/QueryLimits settings
+│  ├─ Configuration/                          # Mongo/Operator/QueryLimits settings
 │  ├─ Endpoints/                              # QueryEndpoints, SelfHealthEndpoints, EndpointHelpers
 │  ├─ Models/Responses.cs                     # response DTOs
 │  ├─ Reads/                                  # Agg + App/Http/Exception/Metrics/Health reads
@@ -99,10 +99,8 @@ graph TD
     ingest -->|publish| rabbitmq[("rabbitmq")]
     rabbitmq --> worker["worker-service"]
     worker --> mongo[("mongo")]
-    worker --> minio[("minio")]
     worker --> elasticsearch[("elasticsearch")]
     query --> mongo
-    query --> minio
 
     kibana["kibana"] --> elasticsearch
 
@@ -116,18 +114,15 @@ graph TD
 graph TD
     esinit["elasticsearch-init"] -.->|service_healthy| elasticsearch
     kibana -.->|healthy + init done| elasticsearch
-    minioinit["minio-init"] -.->|service_healthy| minio
     ingest["ingest-api"] -.->|service_healthy| rabbitmq
     nginx -.->|service_healthy| ingest
     query["query-api"] -.->|healthy| mongo
-    query -.->|completed| minioinit
     worker["worker-service"] -.->|healthy| rabbitmq
     worker -.->|healthy| mongo
-    worker -.->|completed| minioinit
     worker -.->|healthy| elasticsearch
 ```
 
-Health gates ensure ordering: backing stores become healthy, init jobs (ES users, MinIO bucket) run
+Health gates ensure ordering: backing stores become healthy, init jobs (ES users) run
 to completion, then the app services start.
 
 ---
@@ -144,7 +139,7 @@ flowchart TD
     READS --> COLL["MongoCollections<br/>typed read models"]
     READS --> BODY["BodyStore"]
     COLL --> MONGO[("MongoDB")]
-    BODY --> MINIO[("MinIO")]
+    BODY -->|"http_bodies"| MONGO
     IDX["MongoIndexInitializer<br/>(IHostedService, startup)"] --> MONGO
     ERR["503 middleware<br/>(MongoException → retryable)"] -.-> EP
 ```
@@ -162,13 +157,11 @@ flowchart TD
     Q[("RabbitMQ queue<br/>batch-log-received")] --> CONS["BatchLogConsumerService<br/>(BackgroundService, prefetch 1)"]
     CONS -->|"deserialize + retry/poison policy"| PROC["BatchLogReceivedConsumer.ProcessAsync"]
     PROC --> PH["ProcessHttpEvents"]
-    PH --> MINIO[("MinIO bodies")]
-    PH --> MONGO[("Mongo http_events")]
+    PH --> MONGO[("Mongo http_events + http_bodies")]
     PROC --> PX["ProcessExceptionEvents"] --> MONGO
     PROC --> PM["ProcessMetricsEvents"] --> MONGO
     PROC --> PHe["ProcessHealthEvents"] --> MONGO
     PROC --> ES[("Elasticsearch log-events")]
-    INIT["MinIoBucketInitializer<br/>(startup)"] --> MINIO
 ```
 
 The consumer holds its own channel, declares the durable exchange/queue/binding, and acks manually so

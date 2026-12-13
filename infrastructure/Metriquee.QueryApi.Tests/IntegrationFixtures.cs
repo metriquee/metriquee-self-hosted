@@ -71,12 +71,6 @@ public sealed class QueryApiFactory(string connectionString, string database, bo
                 ["OperatorAuth:AllowRegistration"] = allowRegistration ? "true" : "false",
                 // Apps are no longer configured statically — the test registers IngestKey into the
                 // shared app_registry (see QueryApiTests.RegisterTestAppAsync).
-                // MinIO is not exercised by these tests (seeded events carry no body keys).
-                ["MinIO:Endpoint"] = "localhost:9",
-                ["MinIO:AccessKey"] = "x",
-                ["MinIO:SecretKey"] = "y",
-                ["MinIO:Bucket"] = "log-bodies",
-                ["MinIO:Secure"] = "false"
             });
         });
     }

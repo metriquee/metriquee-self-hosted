@@ -164,15 +164,14 @@ Telemetry flows one way — thin/fast ingestion up front, all the heavy work don
 flowchart LR
     Agent["Your apps<br/>(Metriquee agent)"] -->|"X-Api-Key"| Ingest["Ingest API"]
     Ingest -->|"RabbitMQ"| Worker["Worker"]
-    Worker --> Mongo[("MongoDB")]
-    Worker --> MinIO[("MinIO bodies")]
+    Worker --> Mongo[("MongoDB<br/>events + http_bodies")]
     Worker --> ES[("Elasticsearch")]
     Dashboard["Dashboard"] -->|"Bearer session"| Query["Query API"]
-    Query --> Mongo & MinIO & ES
+    Query --> Mongo & ES
 ```
 
-The ingest API just validates the key and enqueues (`202`); the worker persists, offloads bodies, and
-indexes. The Query API is read-only. Full detail with diagrams:
+The ingest API just validates the key and enqueues (`202`); the worker persists (request/response
+bodies go to the Mongo `http_bodies` collection; there is no object storage) and indexes. The Query API is read-only. Full detail with diagrams:
 [instructions/02-architecture.md](instructions/02-architecture.md).
 
 ## What's in this repo
@@ -234,7 +233,7 @@ Component detail: [`front/README.md`](front/README.md) · [`infrastructure/READM
 | http://localhost:5000 | Ingest API |
 | http://localhost:5001 | Query API |
 
-MongoDB, Elasticsearch, RabbitMQ and MinIO publish no host ports in production. Their ports and the
+MongoDB, Elasticsearch and RabbitMQ publish no host ports in production. Their ports and the
 dev-only tools (RabbitMQ management, Kibana, mongo-express, Nginx Proxy Manager) come with the dev overlay — see
 [instructions/05-deployment.md](instructions/05-deployment.md). **There are no default passwords:** the
 installer generates them, and for local development `infrastructure/dev-env.sh` (or `dev-env.ps1`)

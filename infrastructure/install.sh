@@ -171,10 +171,9 @@ choose CRED_CHOICE "How should credentials be set?" 1 \
 
 MONGO_USER=root
 RABBITMQ_USER=admin
-MINIO_USER=minioadmin
 ES_APP_USER=metriquee
 MONGO_EXPRESS_USER=admin
-MONGO_PASSWORD="$(gen_pass)"; RABBITMQ_PASSWORD="$(gen_pass)"; MINIO_PASSWORD="$(gen_pass)"
+MONGO_PASSWORD="$(gen_pass)"; RABBITMQ_PASSWORD="$(gen_pass)"
 ELASTIC_PASSWORD="$(gen_pass)"; ES_APP_PASSWORD="$(gen_pass)"; KIBANA_PASSWORD="$(gen_pass)"
 MONGO_EXPRESS_PASSWORD="$(gen_pass)"
 
@@ -184,8 +183,6 @@ case "$CRED_CHOICE" in
     ask MONGO_PASSWORD   "MongoDB password (URL-safe: letters/digits)" "$MONGO_PASSWORD"
     ask RABBITMQ_USER    "RabbitMQ username"       "$RABBITMQ_USER"
     ask RABBITMQ_PASSWORD "RabbitMQ password"      "$RABBITMQ_PASSWORD"
-    ask MINIO_USER       "MinIO username"          "$MINIO_USER"
-    ask MINIO_PASSWORD   "MinIO password"          "$MINIO_PASSWORD"
     ask ELASTIC_PASSWORD "Elasticsearch 'elastic' password" "$ELASTIC_PASSWORD"
     ask ES_APP_PASSWORD  "Elasticsearch app-user password"  "$ES_APP_PASSWORD"
     ;;
@@ -201,7 +198,6 @@ ask PUBLIC_HOST "Public hostname/IP the browser will use to reach this server" "
 INGEST_API_PORT=5000; QUERY_API_PORT=5001; DASHBOARD_PORT=3000; INGEST_PORT=8080
 ELASTIC_HTTP_PORT=9200; ELASTIC_TRANSPORT_PORT=9300
 RABBITMQ_AMQP_PORT=5672; RABBITMQ_MGMT_PORT=15672; MONGO_PORT=27017
-MINIO_API_PORT=9000; MINIO_CONSOLE_PORT=9001
 KIBANA_PORT=5601; MONGO_EXPRESS_PORT=8081; NPM_ADMIN_PORT=81; NPM_HTTP_PORT=8090; NPM_HTTPS_PORT=443
 
 if ask _CUSTOM "Customize host ports? (y/N)" "N"; [ "${_CUSTOM:0:1}" = "y" ] || [ "${_CUSTOM:0:1}" = "Y" ]; then
@@ -233,8 +229,6 @@ MONGO_USER=${MONGO_USER}
 MONGO_PASSWORD=${MONGO_PASSWORD}
 RABBITMQ_USER=${RABBITMQ_USER}
 RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD}
-MINIO_USER=${MINIO_USER}
-MINIO_PASSWORD=${MINIO_PASSWORD}
 ELASTIC_PASSWORD=${ELASTIC_PASSWORD}
 ES_APP_USER=${ES_APP_USER}
 ES_APP_PASSWORD=${ES_APP_PASSWORD}
@@ -249,8 +243,6 @@ ELASTIC_TRANSPORT_PORT=${ELASTIC_TRANSPORT_PORT}
 RABBITMQ_AMQP_PORT=${RABBITMQ_AMQP_PORT}
 RABBITMQ_MGMT_PORT=${RABBITMQ_MGMT_PORT}
 MONGO_PORT=${MONGO_PORT}
-MINIO_API_PORT=${MINIO_API_PORT}
-MINIO_CONSOLE_PORT=${MINIO_CONSOLE_PORT}
 
 KIBANA_PORT=${KIBANA_PORT}
 KIBANA_PASSWORD=${KIBANA_PASSWORD}
@@ -295,7 +287,6 @@ printf '   %-22s %s\n' "Ingest API"       "http://${PUBLIC_HOST}:${INGEST_API_PO
 printf '   %-22s %s\n' "Query API"        "http://${PUBLIC_HOST}:${QUERY_API_PORT}"
 if [ "$MODE" = "development" ]; then
   printf '   %-22s %s\n' "RabbitMQ UI"   "http://${PUBLIC_HOST}:${RABBITMQ_MGMT_PORT} (${RABBITMQ_USER})"
-  printf '   %-22s %s\n' "MinIO console" "http://${PUBLIC_HOST}:${MINIO_CONSOLE_PORT} (${MINIO_USER})"
   printf '   %-22s %s\n' "nginx proxy"   "http://${PUBLIC_HOST}:${INGEST_PORT} -> ingest API"
   printf '   %-22s %s\n' "Kibana"        "http://${PUBLIC_HOST}:${KIBANA_PORT} (elastic)"
   printf '   %-22s %s\n' "mongo-express" "http://${PUBLIC_HOST}:${MONGO_EXPRESS_PORT} (${MONGO_EXPRESS_USER})"

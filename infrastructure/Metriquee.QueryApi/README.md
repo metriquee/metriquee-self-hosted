@@ -1,8 +1,8 @@
 # Metriquee.QueryApi
 
 The operator-facing **query API** for the self-hosted dashboard. It reads the telemetry that the
-ingest API → RabbitMQ → worker persists into **MongoDB** (events), **MinIO** (request/response
-bodies) and **Elasticsearch** (the `log-events` full-text index), and serves it as aggregated,
+ingest API → RabbitMQ → worker persists into **MongoDB** (events, and request/response bodies
+in `http_bodies`) and **Elasticsearch** (the `log-events` full-text index), and serves it as aggregated,
 paginated JSON.
 
 Full endpoint contract and rationale: [`../docs/query-api-design.md`](../docs/query-api-design.md).
@@ -82,7 +82,6 @@ Errors are RFC7807 `problem+json`: `400` (bad params), `401` (auth), `404` (unkn
 ```jsonc
 {
   "Mongo":   { "ConnectionString": "...", "Database": "logging" },
-  "MinIO":   { "Endpoint": "minio:9000", "AccessKey": "...", "SecretKey": "...", "Bucket": "log-bodies", "Secure": false },
   "ElasticSearch": { "Url": "http://elasticsearch:9200", "Username": "...", "Password": "...", "Index": "log-events" }, // same cluster the worker indexes into
   "OperatorAuth": { "SessionTtlHours": 720 },        // login session lifetime
   "Ingest":  { "BaseUrl": "", "Port": 5000 },        // ingest URL put into connection strings; empty = derive it from the request
@@ -91,8 +90,8 @@ Errors are RFC7807 `problem+json`: `400` (bad params), `401` (auth), `404` (unkn
 ```
 
 Apps/keys and operator accounts are **not** in config — they live in Mongo. The committed
-`appsettings.json` has no credentials; the Mongo connection string and the MinIO / Elasticsearch
-logins come from env vars (compose fills them from `.env`).
+`appsettings.json` has no credentials; the Mongo connection string and the Elasticsearch
+login come from env vars (compose fills them from `.env`).
 
 ## Run
 

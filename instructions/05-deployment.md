@@ -108,7 +108,7 @@ docker compose pull && docker compose up -d
 ```
 
 Rollback is the same operation with an older version. Data lives in the named volumes
-(`mongo_data`, `elasticsearch_data`, `minio_data`, `rabbitmq_data`) and is untouched by either.
+(`mongo_data`, `elasticsearch_data`, `rabbitmq_data`) and is untouched by either.
 
 > Downgrading across a release that changed a Mongo/Elasticsearch schema is not automatically safe —
 > check the release notes before rolling back over a migration.
@@ -119,7 +119,7 @@ The stack is split into compose files so production users only run the core plat
 
 | File | Contents |
 |---|---|
-| `docker-compose.yml` | **Production** — Elasticsearch, RabbitMQ, MongoDB, MinIO, ingest/worker/query APIs, dashboard. |
+| `docker-compose.yml` | **Production** — Elasticsearch, RabbitMQ, MongoDB, ingest/worker/query APIs, dashboard. |
 | `docker-compose.dev.yml` | **Dev/admin overlay** — nginx reverse proxy, Kibana, mongo-express, Nginx Proxy Manager. |
 | `docker-compose.build.yml` | **Build overlay** — replaces the four published images with local builds. |
 
@@ -154,10 +154,10 @@ Every long-running service carries `restart: unless-stopped`, so the stack comes
 a host reboot without anyone logging in. It's `unless-stopped` rather than `always` deliberately: a
 container you stopped on purpose stays stopped across a Docker daemon restart.
 
-The one-shot `elasticsearch-init` / `minio-init` / `kibana-init` containers intentionally have no
+The one-shot `elasticsearch-init` / `kibana-init` containers intentionally have no
 restart policy — other services depend on them with `service_completed_successfully`, which a
 perpetually restarting container would never satisfy. On a reboot they simply don't re-run; the ES
-user and MinIO bucket they create already live in the data volumes.
+users they create already live in the data volumes.
 
 ## Continuous integration
 

@@ -20,7 +20,7 @@ SelfHosted/
 │  ├─ Metriquee.Shared/       # contracts, RabbitMQ publisher, shared app registry
 │  ├─ Metriquee.IngestApi/    # thin/fast ingestion API (X-Api-Key)
 │  ├─ Metriquee.WorkerService/# async persistence + indexing + alert evaluation/delivery
-│  ├─ Metriquee.QueryApi/     # operator read API (Mongo aggregates, MinIO bodies, ES search)
+│  ├─ Metriquee.QueryApi/     # operator read API (Mongo aggregates and bodies, ES search)
 │  ├─ Metriquee.QueryApi.Tests/
 │  ├─ docker-compose.yml      # production stack (prebuilt GHCR images, pinned by METRIQUEE_VERSION)
 │  ├─ docker-compose.dev.yml  # dev/admin overlay (nginx, Kibana, mongo-express, NPM)

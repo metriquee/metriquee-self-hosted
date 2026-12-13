@@ -92,7 +92,6 @@ public sealed record HttpDetail(
     long? ResponseSizeBytes,
     string? RequestBody,
     string? ResponseBody,
-    bool BodyUnavailable,
     string? Environment = null,
     string? Release = null,
     string? Host = null);

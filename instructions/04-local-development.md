@@ -12,7 +12,7 @@ cd infrastructure
 docker compose up -d                 # pulls the release images, no compiling
 ```
 
-Runs Elasticsearch, RabbitMQ, MongoDB, MinIO, the ingest/worker/query APIs, and the dashboard. Open
+Runs Elasticsearch, RabbitMQ, MongoDB, the ingest/worker/query APIs, and the dashboard. Open
 **http://localhost:3000**.
 
 Add the dev/admin overlay (nginx proxy, Kibana, mongo-express, Nginx Proxy Manager) when you need it:
@@ -72,7 +72,6 @@ dotnet run   --project Metriquee.QueryApi
 | http://localhost:5000 | Ingest API | production |
 | http://localhost:5001 | Query API | production |
 | http://localhost:15672 | RabbitMQ management | dev only |
-| http://localhost:9001 | MinIO console | dev only |
 | localhost:27017 / :9200 / :5672 | MongoDB / Elasticsearch / AMQP | dev only |
 | http://localhost:8080 | nginx (reverse proxy → ingest API) | dev only |
 | http://localhost:5601 | Kibana | dev only |

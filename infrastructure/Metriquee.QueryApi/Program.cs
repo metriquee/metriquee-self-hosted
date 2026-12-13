@@ -13,7 +13,6 @@ builder.Services.AddOpenApi();
 
 // Storage backends (reused from the worker pipeline).
 builder.Services.AddMongo(builder.Configuration);
-builder.Services.AddMinio(builder.Configuration);
 builder.Services.AddElasticSearch(builder.Configuration);
 
 // Persisted app registry (shared with the ingest API) — the single source of truth for apps/keys.
@@ -35,6 +34,7 @@ builder.Services.AddScoped<IngestBaseUrlResolver>();
 
 // Email/password operator login: account store + session-token store (both Mongo-backed).
 builder.Services.AddSingleton<OperatorUserStore>();
+builder.Services.AddSingleton<BodyStore>();
 builder.Services.AddSingleton<OperatorSessionStore>();
 
 // No CORS policy: the dashboard reaches this API same-origin, through its own

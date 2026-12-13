@@ -8,7 +8,6 @@ using Metriquee.WorkerService.Search;
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.AddMongo(builder.Configuration);
-builder.Services.AddMinIo(builder.Configuration);
 builder.Services.AddRabbitMq(builder.Configuration);
 builder.Services.AddElasticSearch(builder.Configuration);
 
