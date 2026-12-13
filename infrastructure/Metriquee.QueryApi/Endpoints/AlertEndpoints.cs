@@ -85,7 +85,7 @@ internal static class AlertEndpoints
             string id, AlertChannelStore store, CancellationToken ct) =>
             await store.DeleteAsync(id, ct)
                 ? Results.NoContent()
-                : ApiResults.NotFound($"No alert channel '{id}'."));
+                : ApiResults.NotFound($"No alert channel '{id}'.")).RequireRole(OperatorRoles.Admin);
 
         // Send a one-off test message so the operator can verify a bot token / webhook before relying on it.
         // Works even for a disabled channel (you're verifying config).
@@ -121,7 +121,7 @@ internal static class AlertEndpoints
         {
             if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
             return Results.Ok((await store.ListForAppAsync(resolved.AppId, ct)).Select(MapRule).ToList());
-        }).RequireRole(OperatorRoles.Admin);
+        });
 
         // Create a global rule (AppId defaults to "*"; an explicit AppId must resolve).
         api.MapPost("/alerts/rules", async Task<IResult> (
@@ -177,7 +177,7 @@ internal static class AlertEndpoints
             string id, AlertRuleStore rules, CancellationToken ct) =>
             await rules.DeleteAsync(id, ct)
                 ? Results.NoContent()
-                : ApiResults.NotFound($"No alert rule '{id}'."));
+                : ApiResults.NotFound($"No alert rule '{id}'.")).RequireRole(OperatorRoles.Admin);
     }
 
     // ---------------- History ----------------

@@ -288,6 +288,9 @@ public class QueryApiTests(MongoFixture mongo)
         Assert.Equal(HttpStatusCode.Forbidden, (await viewer.DeleteAsync($"/api/apps/{AppId}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,
             (await viewer.PostAsJsonAsync("/api/alerts/rules", new { name = "r" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.DeleteAsync("/api/alerts/rules/x")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.DeleteAsync("/api/alerts/channels/x")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await viewer.GetAsync($"/api/apps/{AppId}/alerts/rules")).StatusCode);
     }
 
     [SkippableFact]
