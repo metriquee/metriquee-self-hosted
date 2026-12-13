@@ -77,6 +77,7 @@ public sealed class QueryApiFactory(string connectionString, string database, bo
             {
                 ["Mongo:ConnectionString"] = connectionString,
                 ["Mongo:Database"] = database,
+                ["Secrets:EncryptionKey"] = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
                 ["OperatorAuth:AllowRegistration"] = allowRegistration ? "true" : "false",
                 // Apps are no longer configured statically — the test registers IngestKey into the
                 // shared app_registry (see QueryApiTests.RegisterTestAppAsync).

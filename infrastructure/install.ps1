@@ -40,8 +40,8 @@ function Read-Choice([string]$Prompt, [int]$Default, [string[]]$Options) {
   $v = Read-Host "Choice [$Default]"
   if ([string]::IsNullOrWhiteSpace($v)) { return $Default } else { return [int]$v }
 }
-function New-Pass {
-  $bytes = New-Object 'System.Byte[]' 16
+function New-Pass([int]$Size = 16) {
+  $bytes = New-Object 'System.Byte[]' $Size
   [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
   return (($bytes | ForEach-Object { $_.ToString('x2') }) -join '')
 }
@@ -157,6 +157,8 @@ $cfg = [ordered]@{
 foreach ($k in @('MONGO_PASSWORD', 'RABBITMQ_PASSWORD', 'ELASTIC_PASSWORD', 'ES_APP_PASSWORD', 'KIBANA_PASSWORD', 'MONGO_EXPRESS_PASSWORD')) {
   $cfg[$k] = New-Pass
 }
+# Encrypts stored alert secrets; never asked for, always generated.
+$cfg.SECRETS_ENCRYPTION_KEY = New-Pass 32
 
 switch ($credChoice) {
   2 {
@@ -214,6 +216,8 @@ if ($writeEnv) {
     "ELASTIC_PASSWORD=$($cfg.ELASTIC_PASSWORD)"
     "ES_APP_USER=$($cfg.ES_APP_USER)"
     "ES_APP_PASSWORD=$($cfg.ES_APP_PASSWORD)"
+    "# Encrypts stored alert secrets. Back it up with the data: without it they cannot be read."
+    "SECRETS_ENCRYPTION_KEY=$($cfg.SECRETS_ENCRYPTION_KEY)"
     "ES_JAVA_OPTS=-Xms512m -Xmx512m"
     ""
     "INGEST_API_PORT=$($ports.INGEST_API_PORT)"

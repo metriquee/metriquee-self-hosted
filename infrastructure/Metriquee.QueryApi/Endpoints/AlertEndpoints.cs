@@ -5,6 +5,7 @@ using Metriquee.QueryApi.Common;
 using Metriquee.QueryApi.Configuration;
 using Metriquee.QueryApi.Models;
 using Metriquee.Shared.Alerting;
+using Metriquee.Shared.Security;
 using Microsoft.Extensions.Options;
 using static Metriquee.QueryApi.Endpoints.EndpointHelpers;
 
@@ -86,6 +87,17 @@ internal static class AlertEndpoints
             await store.DeleteAsync(id, ct)
                 ? Results.NoContent()
                 : ApiResults.NotFound($"No alert channel '{id}'.")).RequireRole(OperatorRoles.Admin);
+
+        // The full secret values behind the masked ones ("Show" in the dashboard). Admins only.
+        api.MapGet("/alerts/channels/{id}/secrets", async Task<IResult> (
+            string id, AlertChannelStore store, CancellationToken ct) =>
+        {
+            var channel = await store.GetAsync(id, ct);
+            return channel is null
+                ? ApiResults.NotFound($"No alert channel '{id}'.")
+                : Results.Ok(new ChannelSecretsView(channel.Config.BotToken, channel.Config.Secret,
+                    channel.Config.Headers));
+        }).RequireRole(OperatorRoles.Admin);
 
         // Send a one-off test message so the operator can verify a bot token / webhook before relying on it.
         // Works even for a disabled channel (you're verifying config).
@@ -278,7 +290,8 @@ internal static class AlertEndpoints
     }
 
     // Merge an incoming config patch over the existing one. Secret fields: null = keep, "" = clear,
-    // value = set. Non-secret fields: null = keep, value = set (send {} to clear headers).
+    // value = set. Non-secret fields: null = keep, value = set (send {} to clear headers). A value equal to
+    // the masked form of the current one (the dashboard sends back what it showed) keeps the current value.
     private static AlertChannelConfig BuildConfig(ChannelConfigRequest? patch, AlertChannelConfig current)
     {
         if (patch is null) return current;
@@ -288,12 +301,17 @@ internal static class AlertEndpoints
             Secret = MergeSecret(patch.Secret, current.Secret),
             ChatId = patch.ChatId ?? current.ChatId,
             Url = patch.Url ?? current.Url,
-            Headers = patch.Headers ?? current.Headers
+            Headers = patch.Headers?.ToDictionary(h => h.Key,
+                h => current.Headers?.TryGetValue(h.Key, out var old) == true && h.Value == SecretProtector.Mask(old)
+                    ? old
+                    : h.Value) ?? current.Headers
         };
     }
 
     private static string? MergeSecret(string? incoming, string? existing) =>
-        incoming is null ? existing : incoming.Length == 0 ? null : incoming;
+        incoming is null || incoming == SecretProtector.Mask(existing) ? existing
+        : incoming.Length == 0 ? null
+        : incoming;
 
     private static bool IsHttpUrl(string url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
@@ -302,9 +320,10 @@ internal static class AlertEndpoints
     private static ChannelView MapChannel(AlertChannelDocument c) => new(
         c.Id, c.Type, c.Name, c.Enabled,
         new ChannelConfigView(
-            c.Config.ChatId, c.Config.Url, c.Config.Headers,
-            BotTokenSet: !string.IsNullOrEmpty(c.Config.BotToken),
-            SecretSet: !string.IsNullOrEmpty(c.Config.Secret)),
+            c.Config.ChatId, c.Config.Url,
+            c.Config.Headers?.ToDictionary(h => h.Key, h => SecretProtector.Mask(h.Value) ?? string.Empty),
+            BotToken: SecretProtector.Mask(c.Config.BotToken),
+            Secret: SecretProtector.Mask(c.Config.Secret)),
         c.CreatedAt, c.UpdatedAt, c.UpdatedBy);
 
     private static RuleView MapRule(AlertRuleDocument r) => new(

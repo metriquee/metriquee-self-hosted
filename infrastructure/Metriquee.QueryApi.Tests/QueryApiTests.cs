@@ -478,6 +478,49 @@ public class QueryApiTests(MongoFixture mongo)
         Assert.Equal(HttpStatusCode.Unauthorized, (await anon.GetAsync("/api/apps")).StatusCode);
     }
 
+    [SkippableFact]
+    public async Task Channel_secrets_are_encrypted_at_rest_masked_by_default_and_shown_to_admins()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext(allowRegistration: true);
+        var admin = await AuthedAsync(ctx);
+
+        var created = await admin.PostAsJsonAsync("/api/alerts/channels", new
+        {
+            type = "webhook", name = "hook",
+            config = new
+            {
+                url = "https://example.com/hook", secret = "signing-secret-1234",
+                headers = new Dictionary<string, string> { ["Authorization"] = "Bearer header-token-9876" }
+            }
+        });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var channel = (await created.Content.ReadFromJsonAsync<ChannelView>(Json))!;
+        Assert.Equal("••••1234", channel.Config.Secret);
+        Assert.Equal("••••9876", channel.Config.Headers!["Authorization"]);
+
+        var raw = await ctx.Raw("alert_channels").Find(new BsonDocument("_id", channel.Id)).SingleAsync();
+        Assert.StartsWith("enc:v1:", raw["Config"]["Secret"].AsString);
+        Assert.StartsWith("enc:v1:", raw["Config"]["Headers"]["Authorization"].AsString);
+        Assert.DoesNotContain("signing-secret", raw.ToJson());
+
+        // Saving the form with the masked values unchanged keeps the real ones.
+        var renamed = await admin.PutAsJsonAsync($"/api/alerts/channels/{channel.Id}", new
+        {
+            name = "hook 2",
+            config = new { secret = "••••1234", headers = new Dictionary<string, string> { ["Authorization"] = "••••9876" } }
+        });
+        Assert.Equal(HttpStatusCode.OK, renamed.StatusCode);
+        var secrets = await admin.GetFromJsonAsync<ChannelSecretsView>($"/api/alerts/channels/{channel.Id}/secrets", Json);
+        Assert.Equal("signing-secret-1234", secrets!.Secret);
+        Assert.Equal("Bearer header-token-9876", secrets.Headers!["Authorization"]);
+
+        var viewer = ctx.Factory.CreateClient();
+        (await viewer.PostAsJsonAsync("/api/auth/register", new AuthRequest("viewer@test.local", "test-password")))
+            .EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync($"/api/alerts/channels/{channel.Id}/secrets")).StatusCode);
+    }
+
     // ---- helpers ----
 
     private TestContext NewContext(bool allowRegistration = false)
@@ -544,6 +587,11 @@ public class QueryApiTests(MongoFixture mongo)
         public IMongoCollection<HttpEventReadModel> Http()
         {
             return Db.GetCollection<HttpEventReadModel>(MongoCollections.HttpEvents);
+        }
+
+        public IMongoCollection<BsonDocument> Raw(string collection)
+        {
+            return Db.GetCollection<BsonDocument>(collection);
         }
 
         public IMongoCollection<OperatorUserDocument> Users()

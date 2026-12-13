@@ -47,6 +47,7 @@ import type {
   UpdateIssueRequest,
   UpdateRuleRequest,
   VersionResponse,
+  ChannelSecrets,
   CreatedLink,
   InviteInfo,
   OperatorRole,
@@ -499,6 +500,13 @@ export function useDeleteChannel() {
 }
 
 // Fires a test message; does not mutate cache. Returns the per-attempt result.
+// The full secret values behind the masked ones (admins only).
+export function useRevealChannelSecrets() {
+  return useMutation({
+    mutationFn: (id: string) => api.get<ChannelSecrets>(`/api/alerts/channels/${id}/secrets`),
+  });
+}
+
 export function useTestChannel() {
   return useMutation({
     mutationFn: (id: string) => api.post<TestChannelResult>(`/api/alerts/channels/${id}/test`),

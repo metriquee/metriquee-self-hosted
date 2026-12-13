@@ -15,7 +15,7 @@ builder.Services.AddElasticSearch(builder.Configuration);
 // domain (channel/rule/state/history stores, providers, dispatcher), and the worker-side detection/delivery.
 builder.Services.AddAppRegistry(builder.Configuration);
 builder.Services.AddAppRegistryChangeListener();
-builder.Services.AddAlerting();
+builder.Services.AddAlerting(builder.Configuration);
 builder.Services.Configure<AlertingWorkerSettings>(builder.Configuration.GetSection(AlertingWorkerSettings.SectionName));
 builder.Services.AddSingleton<IAlertPublisher, AlertPublisher>();
 builder.Services.AddSingleton<AlertSink>();

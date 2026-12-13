@@ -187,6 +187,8 @@ services:
       Mongo__ConnectionString: "mongodb://${MONGO_USER:-root}:${MONGO_PASSWORD:?set it in .env}@mongo:27017/?authSource=admin"
       ElasticSearch__Username: "${ES_APP_USER:-metriquee}"
       ElasticSearch__Password: "${ES_APP_PASSWORD:?set it in .env}"
+      # Encrypts alert channel secrets at rest (AES-256-GCM).
+      Secrets__EncryptionKey: "${SECRETS_ENCRYPTION_KEY:?set it in .env}"
       # Alerting knobs (optional): disable the scheduled threshold evaluator or change its cadence.
       # Alerting__EvaluatorEnabled: "true"
       # Alerting__EvaluationIntervalSeconds: "60"
@@ -222,6 +224,8 @@ services:
       Mongo__ConnectionString: "mongodb://${MONGO_USER:-root}:${MONGO_PASSWORD:?set it in .env}@mongo:27017/?authSource=admin"
       ElasticSearch__Username: "${ES_APP_USER:-metriquee}"
       ElasticSearch__Password: "${ES_APP_PASSWORD:?set it in .env}"
+      # Encrypts alert channel secrets at rest (AES-256-GCM).
+      Secrets__EncryptionKey: "${SECRETS_ENCRYPTION_KEY:?set it in .env}"
       # Public ingest API URL embedded in the connection string handed to apps on registration.
       # Empty by default: the URL is then derived from the host the operator reached the dashboard
       # on, so registering from http://<lan-ip>:3000 hands out http://<lan-ip>:${INGEST_API_PORT}

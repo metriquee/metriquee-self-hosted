@@ -18,14 +18,16 @@ if ((Test-Path '.env') -and -not $Force) {
   exit 1
 }
 
-function New-DevPassword {
-  $bytes = New-Object byte[] 16
+function New-DevPassword([int]$size = 16) {
+  $bytes = New-Object byte[] $size
   [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
   return [System.BitConverter]::ToString($bytes).Replace('-', '').ToLowerInvariant()
 }
 
 $lines = Get-Content '.env.example' | ForEach-Object {
-  if ($_ -cmatch '^([A-Z_]*PASSWORD)=$') { "$($Matches[1])=$(New-DevPassword)" } else { $_ }
+  if ($_ -cmatch '^([A-Z_]*PASSWORD)=$') { "$($Matches[1])=$(New-DevPassword)" }
+  elseif ($_ -cmatch '^([A-Z_]*_KEY)=$') { "$($Matches[1])=$(New-DevPassword 32)" }
+  else { $_ }
 }
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText((Join-Path (Get-Location) '.env'), ($lines -join "`n") + "`n", $utf8)

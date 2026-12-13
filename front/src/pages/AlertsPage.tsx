@@ -9,6 +9,7 @@ import {
   useDeleteRule,
   useRules,
   useTestChannel,
+  useRevealChannelSecrets,
   useUpdateChannel,
   useUpdateRule,
 } from "../lib/hooks";
@@ -171,8 +172,8 @@ function ChannelRow({ channel, onEdit }: { channel: AlertChannel; onEdit: () => 
         </div>
         <div className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", marginTop: 4, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
           {target || "—"}
-          {channel.config.botTokenSet && " · token set"}
-          {channel.config.secretSet && " · signed"}
+          {channel.config.botToken && ` · token ${channel.config.botToken}`}
+          {channel.config.secret && ` · signed ${channel.config.secret}`}
         </div>
         {test.data && (
           <div style={{ fontSize: "var(--fs-caption)", marginTop: 5, color: test.data.success ? "var(--ok)" : "var(--err)" }}>
@@ -260,7 +261,9 @@ function Toggle({ on, onChange, pending }: { on: boolean; onChange: (v: boolean)
 function ChannelModal({ edit, onClose }: { edit?: AlertChannel; onClose: () => void }) {
   const create = useCreateChannel();
   const update = useUpdateChannel();
+  const reveal = useRevealChannelSecrets();
   const isEdit = !!edit;
+  const [shown, setShown] = useState(false);
 
   const [type, setType] = useState(edit?.type ?? "telegram");
   const [name, setName] = useState(edit?.name ?? "");
@@ -273,7 +276,23 @@ function ChannelModal({ edit, onClose }: { edit?: AlertChannel; onClose: () => v
   );
 
   const pending = create.isPending || update.isPending;
-  const error = create.error || update.error;
+  const error = create.error || update.error || reveal.error;
+
+  // "Show": put the real values in the fields. Untouched masked values are kept by the server anyway.
+  const showSecrets = () =>
+    reveal.mutate(edit!.id, {
+      onSuccess: (s) => {
+        setBotToken(s.botToken ?? "");
+        setSecret(s.secret ?? "");
+        setHeaders(s.headers ? Object.entries(s.headers).map(([k, v]) => `${k}: ${v}`).join("\n") : "");
+        setShown(true);
+      },
+    });
+  const showButton = isEdit && !shown && (edit!.config.botToken || edit!.config.secret || edit!.config.headers) && (
+    <button type="button" className="btn-ghost" onClick={showSecrets} disabled={reveal.isPending} style={{ fontSize: "var(--fs-caption)", color: "var(--accent-2)", marginBottom: 10 }}>
+      {reveal.isPending ? "Loading…" : "Show secrets"}
+    </button>
+  );
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -314,18 +333,20 @@ function ChannelModal({ edit, onClose }: { edit?: AlertChannel; onClose: () => v
         {type === "telegram" ? (
           <>
             <label style={labelStyle}>Bot token</label>
-            <input value={botToken} onChange={(e) => setBotToken(e.target.value)} type="password" placeholder={isEdit && edit!.config.botTokenSet ? "•••••• (leave blank to keep)" : "123456:ABC-DEF…"} style={inputStyle} />
+            <input value={botToken} onChange={(e) => setBotToken(e.target.value)} type={shown ? "text" : "password"} placeholder={isEdit && edit!.config.botToken ? `${edit!.config.botToken} (leave blank to keep)` : "123456:ABC-DEF…"} style={inputStyle} />
             <label style={labelStyle}>Chat ID</label>
             <input value={chatId} onChange={(e) => setChatId(e.target.value)} className="mono" placeholder="-1001234567890 or @channel" style={inputStyle} />
+            {showButton}
           </>
         ) : (
           <>
             <label style={labelStyle}>Webhook URL</label>
             <input value={url} onChange={(e) => setUrl(e.target.value)} className="mono" placeholder="https://example.com/hooks/metriquee" style={inputStyle} />
             <label style={labelStyle}>Signing secret (optional)</label>
-            <input value={secret} onChange={(e) => setSecret(e.target.value)} type="password" placeholder={isEdit && edit!.config.secretSet ? "•••••• (leave blank to keep)" : "HMAC-SHA256 secret"} style={inputStyle} />
+            <input value={secret} onChange={(e) => setSecret(e.target.value)} type={shown ? "text" : "password"} placeholder={isEdit && edit!.config.secret ? `${edit!.config.secret} (leave blank to keep)` : "HMAC-SHA256 secret"} style={inputStyle} />
             <label style={labelStyle}>Headers (one per line, “Key: Value”)</label>
             <textarea value={headers} onChange={(e) => setHeaders(e.target.value)} className="mono" placeholder="Authorization: Bearer …" rows={3} style={{ ...inputStyle, resize: "vertical" }} />
+            {showButton}
           </>
         )}
 

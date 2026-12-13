@@ -1,9 +1,9 @@
 namespace Metriquee.QueryApi.Models;
 
 // ===== Alerting (M4) request/response DTOs =====
-// Secret-bearing config (Telegram botToken, webhook secret) is write-only: accepted on create/update but
-// never read back — views expose only a "…Set" boolean. On update, a secret field that is null is left
-// unchanged; "" clears it; a value replaces it.
+// Secret-bearing config (Telegram botToken, webhook secret, header values) is stored encrypted and read
+// back masked ("••••abcd"); admins can fetch the full values from /alerts/channels/{id}/secrets. On update,
+// a secret field that is null (or still the masked value) is left unchanged; "" clears it; a value replaces it.
 
 // ---- Channels ----
 public sealed record ChannelConfigRequest(
@@ -28,8 +28,10 @@ public sealed record ChannelConfigView(
     string? ChatId,
     string? Url,
     Dictionary<string, string>? Headers,
-    bool BotTokenSet,
-    bool SecretSet);
+    string? BotToken,
+    string? Secret);
+
+public sealed record ChannelSecretsView(string? BotToken, string? Secret, Dictionary<string, string>? Headers);
 
 public sealed record ChannelView(
     string Id,

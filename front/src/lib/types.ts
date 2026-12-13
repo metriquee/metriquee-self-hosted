@@ -342,13 +342,20 @@ export const ALERT_CONDITIONS = [
 ] as const;
 export type AlertConditionType = (typeof ALERT_CONDITIONS)[number] | string;
 
-// Secrets are write-only: views expose only whether they are configured.
+// Secrets (bot token, signing secret, header values) come back masked, e.g. "••••abcd";
+// admins can fetch the full values (ChannelSecrets).
 export interface ChannelConfigView {
   chatId: string | null;
   url: string | null;
   headers: Record<string, string> | null;
-  botTokenSet: boolean;
-  secretSet: boolean;
+  botToken: string | null;
+  secret: string | null;
+}
+
+export interface ChannelSecrets {
+  botToken: string | null;
+  secret: string | null;
+  headers: Record<string, string> | null;
 }
 
 export interface AlertChannel {

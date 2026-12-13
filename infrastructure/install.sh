@@ -176,6 +176,9 @@ MONGO_EXPRESS_USER=admin
 MONGO_PASSWORD="$(gen_pass)"; RABBITMQ_PASSWORD="$(gen_pass)"
 ELASTIC_PASSWORD="$(gen_pass)"; ES_APP_PASSWORD="$(gen_pass)"; KIBANA_PASSWORD="$(gen_pass)"
 MONGO_EXPRESS_PASSWORD="$(gen_pass)"
+# Encrypts stored alert secrets; never asked for, always generated.
+if command -v openssl >/dev/null 2>&1; then SECRETS_ENCRYPTION_KEY="$(openssl rand -hex 32)"
+else SECRETS_ENCRYPTION_KEY="$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')"; fi
 
 case "$CRED_CHOICE" in
   2)
@@ -232,6 +235,8 @@ RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD}
 ELASTIC_PASSWORD=${ELASTIC_PASSWORD}
 ES_APP_USER=${ES_APP_USER}
 ES_APP_PASSWORD=${ES_APP_PASSWORD}
+# Encrypts stored alert secrets. Back it up with the data: without it they cannot be read.
+SECRETS_ENCRYPTION_KEY=${SECRETS_ENCRYPTION_KEY}
 ES_JAVA_OPTS=-Xms512m -Xmx512m
 
 INGEST_API_PORT=${INGEST_API_PORT}
