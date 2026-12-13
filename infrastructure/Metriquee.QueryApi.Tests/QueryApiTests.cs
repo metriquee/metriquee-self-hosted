@@ -398,6 +398,23 @@ public class QueryApiTests(MongoFixture mongo)
     }
 
     [SkippableFact]
+    public async Task Bodies_in_search_default_on_and_can_be_turned_off()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var client = await AuthedAsync(ctx);
+        var appId = (await (await client.PostAsJsonAsync("/api/apps", new { name = "orders", env = "prod" }))
+            .Content.ReadFromJsonAsync<RegisterAppResponse>(Json))!.AppId;
+
+        Assert.True((await client.GetFromJsonAsync<SearchSettings>($"/api/apps/{appId}/search-settings", Json))!.IncludeBodies);
+        var off = await client.PutAsJsonAsync($"/api/apps/{appId}/search-settings", new { includeBodies = false });
+        Assert.False((await off.Content.ReadFromJsonAsync<SearchSettings>(Json))!.IncludeBodies);
+        Assert.False(ctx.Factory.Services.GetRequiredService<RegisteredAppStore>().ByAppId(appId)!.IncludeBodiesInSearch);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await client.PutAsJsonAsync("/api/apps/nope/search-settings", new { includeBodies = true })).StatusCode);
+    }
+
+    [SkippableFact]
     public async Task Log_level_rules_are_validated_versioned_and_announced()
     {
         Skip.IfNot(mongo.Available, "Docker is not available.");

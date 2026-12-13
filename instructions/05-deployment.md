@@ -301,6 +301,17 @@ and push to `main` (amd64, no push), validates all three compose overlay combina
 installers. Release builds only run on tags, so without this a broken Dockerfile or compose typo would
 not surface until someone cut a release.
 
+## Data at rest
+
+Metriquee stores what apps send, request and response bodies included (after the SDK's masking), in
+the MongoDB and Elasticsearch volumes and in backup archives. It does not encrypt them itself: put the
+Docker data directory (`/var/lib/docker`, or wherever your volumes live) and the backup directory on an
+encrypted disk, LUKS on Linux, BitLocker on Windows, FileVault on macOS.
+
+Bodies are also written to the search index so Search can find text in them. Where bodies can hold
+personal data that nobody needs to search, turn that off per app under **App settings → Search**:
+bodies are then still kept and shown in a request's details, but not indexed.
+
 ## Configuration & secrets
 
 - All credentials and host ports are set in `infrastructure/.env` (see `.env.example`). **There are

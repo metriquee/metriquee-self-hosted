@@ -74,7 +74,7 @@ public sealed class BatchLogReceivedConsumer(
 
         var retention = app.Retention;
         var searchDocs = new List<LogSearchDocument>();
-        var tags = new ResourceTags(batch.Environment, batch.Release, batch.Host, retention);
+        var tags = new ResourceTags(batch.Environment, batch.Release, batch.Host, retention, app.IncludeBodiesInSearch);
         var issueTransitions = new List<IssueTransition>();
         var healthSignals = new List<HealthSignal>();
 
@@ -183,7 +183,10 @@ public sealed class BatchLogReceivedConsumer(
                 Method = e.Method,
                 StatusCode = e.StatusCode,
                 DurationMs = e.DurationMs,
-                SearchText = $"headers: {headersNormalized} request: {e.RequestBody} response: {e.ResponseBody}"
+                // Bodies go to the search index only while the app allows it; they are stored in http_bodies either way.
+                SearchText = tags.IncludeBodiesInSearch
+                    ? $"headers: {headersNormalized} request: {e.RequestBody} response: {e.ResponseBody}"
+                    : $"headers: {headersNormalized}"
             });
         }
 
@@ -708,7 +711,8 @@ public sealed class BatchLogReceivedConsumer(
     }
 
     // Process-wide resource tags lifted off the batch and stamped onto every event document.
-    // Also carries the app's retention, which every stored document's ExpireAt comes from.
+    // Also carries the app's retention, which every stored document's ExpireAt comes from, and whether its
+    // bodies may be written to the search index.
     private readonly record struct ResourceTags(string? Environment, string? Release, string? Host,
-        RetentionPolicy Retention);
+        RetentionPolicy Retention, bool IncludeBodiesInSearch);
 }

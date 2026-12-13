@@ -186,6 +186,8 @@ Common query params: `from`, `to` (UTC), `limit`, `cursor`. All responses are JS
 | GET | `/api/apps/{appId}/log-levels` | — | `{ version, isDefault, rules:[{category, level}] }` | `404` |
 | PUT | `/api/apps/{appId}/log-levels` | `{ rules:[{category, level}] }` (admin) | same as GET, `version` raised | `400` bad category/level/duplicate, `404` |
 | DELETE | `/api/apps/{appId}/log-levels` | — (admin) | back to the defaults, `version` raised | `404` |
+| GET | `/api/apps/{appId}/search-settings` | — | `{ includeBodies }` (default `true`) | `404` |
+| PUT | `/api/apps/{appId}/search-settings` | `{ includeBodies }` (admin) | same as GET; off: bodies of requests stored from now on are not written to the search index (still stored in `http_bodies` and shown in the request's details) | `400`, `404` |
 
 | GET | `/api/apps/{appId}/retention` | — | `{ retention:{http,exceptions,metrics,health,logs}, job }` (days, `null` = unlimited; `job` = the latest retention-apply job of the last hour) | `404` |
 | PUT | `/api/apps/{appId}/retention` | `{ http,exceptions,metrics,health,logs }` (admin) | same; a change queues a job and publishes `settings-changed` | `400` days outside 1–3650, `404` |

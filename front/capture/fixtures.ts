@@ -925,6 +925,7 @@ export function resolveFixture(method: string, path: string): unknown {
     if (rest === "/logs") return paged(logs);
     if (rest === "/logs/categories") return [...new Set(LOG_LINES.map((l) => l.category))].sort();
     if (rest === "/log-levels") return logLevels;
+    if (rest === "/search-settings") return { includeBodies: true };
     if (rest === "/retention") return appRetention;
     if (rest.startsWith("/http/")) return httpDetail;
     if (rest.startsWith("/traces/")) return trace;

@@ -614,3 +614,8 @@ export interface StorageResponse {
   totals: { mongoDocs: number; mongoBytes: number; searchDocs: number; searchBytes: number };
   searchAvailable: boolean;
 }
+
+// GET/PUT /api/apps/{appId}/search-settings
+export interface SearchSettings {
+  includeBodies: boolean;
+}

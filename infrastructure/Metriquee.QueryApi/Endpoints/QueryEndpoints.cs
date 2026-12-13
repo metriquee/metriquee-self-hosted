@@ -190,12 +190,9 @@ public static class QueryEndpoints
         // Which ILogger entries the app's SDK sends (category prefix → minimum level). The SDK reads them
         // from the ingest API every 60 s; the app-registry event makes the ingest API serve the change at once.
         api.MapGet("/apps/{appId}/log-levels", (string appId, RegisteredAppStore store) =>
-        {
-            var app = store.ByAppId(appId);
-            return app is null
-                ? ApiResults.NotFound($"No registered app '{appId}'.")
-                : Results.Ok(LogLevelRulesInput.View(app));
-        });
+            store.ByAppId(appId) is { IsDeleting: false } app
+                ? Results.Ok(LogLevelRulesInput.View(app))
+                : ApiResults.NotFound($"No registered app '{appId}'."));
 
         api.MapPut("/apps/{appId}/log-levels", async Task<IResult> (
             string appId, UpdateLogLevelsRequest? request, RegisteredAppStore store, AppRegistryEvents events,
@@ -220,6 +217,26 @@ public static class QueryEndpoints
 
             await events.PublishAsync(appId, AppRegistryChanges.SettingsChanged, ct);
             return Results.Ok(LogLevelRulesInput.View(app));
+        }).RequireRole(OperatorRoles.Admin);
+
+        // Whether the app's request/response bodies are written to the search index (default on). Off: bodies
+        // are still stored and shown in a request's details, only Search no longer finds text in them. Applies
+        // to events stored from now on.
+        api.MapGet("/apps/{appId}/search-settings", (string appId, RegisteredAppStore store) =>
+            store.ByAppId(appId) is { IsDeleting: false } app
+                ? Results.Ok(new SearchSettings(app.IncludeBodiesInSearch))
+                : ApiResults.NotFound($"No registered app '{appId}'."));
+
+        api.MapPut("/apps/{appId}/search-settings", async Task<IResult> (
+            string appId, SearchSettings? request, RegisteredAppStore store, AppRegistryEvents events,
+            CancellationToken ct) =>
+        {
+            if (request is null) return ApiResults.BadRequest("Field 'includeBodies' is required.");
+            var app = await store.SetIncludeBodiesInSearchAsync(appId, request.IncludeBodies, ct);
+            if (app is null) return ApiResults.NotFound($"No registered app '{appId}'.");
+
+            await events.PublishAsync(appId, AppRegistryChanges.SettingsChanged, ct);
+            return Results.Ok(new SearchSettings(app.IncludeBodiesInSearch));
         }).RequireRole(OperatorRoles.Admin);
 
         api.MapGet("/apps/{appId}/overview", async Task<IResult> (

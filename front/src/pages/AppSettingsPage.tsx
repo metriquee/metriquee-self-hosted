@@ -1,4 +1,5 @@
 import { useParams } from "react-router-dom";
+import { BodySearchCard } from "../components/BodySearchCard";
 import { LogLevelsCard } from "../components/LogLevelsCard";
 import { RetentionCard } from "../components/RetentionCard";
 
@@ -13,6 +14,7 @@ export function AppSettingsPage() {
       </div>
       <RetentionCard appId={appId} />
       <LogLevelsCard appId={appId} />
+      <BodySearchCard appId={appId} />
     </div>
   );
 }

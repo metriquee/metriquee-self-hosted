@@ -212,6 +212,25 @@ public sealed class RegisteredAppStore
         return doc;
     }
 
+    /// <summary>Turns writing the app's bodies to the search index on or off; null when there is no such app.</summary>
+    public async Task<RegisteredAppDocument?> SetIncludeBodiesInSearchAsync(string appId, bool include,
+        CancellationToken ct)
+    {
+        var doc = await _collection.FindOneAndUpdateAsync<RegisteredAppDocument>(
+            a => a.AppId == appId && a.Status != AppStatuses.Deleting,
+            Builders<RegisteredAppDocument>.Update.Set(a => a.IncludeBodiesInSearch, include),
+            new FindOneAndUpdateOptions<RegisteredAppDocument> { ReturnDocument = ReturnDocument.After },
+            ct);
+
+        if (doc is not null)
+        {
+            await RefreshAsync(ct);
+            _logger.LogInformation("Bodies in search for app {AppId}: {Include}", appId, include);
+        }
+
+        return doc;
+    }
+
     /// <summary>
     ///     First step of deleting an app: every key is revoked at once and the app is marked
     ///     <see cref="AppStatuses.Deleting" /> (the app-delete job then removes its data and finally the app).

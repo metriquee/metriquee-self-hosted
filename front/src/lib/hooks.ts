@@ -37,6 +37,7 @@ import type {
   LogLevelsConfig,
   AppRetention,
   JobView,
+  SearchSettings,
   Retention,
   IssueView,
   Me,
@@ -729,6 +730,23 @@ export function useSaveLogLevels(appId: string) {
         ? api.del<LogLevelsConfig>(`/api/apps/${appId}/log-levels`)
         : api.put<LogLevelsConfig>(`/api/apps/${appId}/log-levels`, { rules }),
     onSuccess: (data) => qc.setQueryData(["logLevels", appId], data),
+  });
+}
+
+// Whether the app's bodies are written to the search index.
+export function useSearchSettings(appId: string) {
+  return useQuery({
+    queryKey: ["searchSettings", appId],
+    queryFn: ({ signal }) => api.get<SearchSettings>(`/api/apps/${appId}/search-settings`, undefined, signal),
+    enabled: !!appId,
+  });
+}
+
+export function useSaveSearchSettings(appId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (includeBodies: boolean) => api.put<SearchSettings>(`/api/apps/${appId}/search-settings`, { includeBodies }),
+    onSuccess: (data) => qc.setQueryData(["searchSettings", appId], data),
   });
 }
 

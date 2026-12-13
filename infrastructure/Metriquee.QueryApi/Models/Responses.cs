@@ -397,3 +397,6 @@ public sealed record LogEntry(
     string? Environment,
     string? Release,
     string? Host);
+
+// GET/PUT /api/apps/{appId}/search-settings
+public sealed record SearchSettings(bool IncludeBodies);

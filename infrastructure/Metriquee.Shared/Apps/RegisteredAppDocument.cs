@@ -26,6 +26,12 @@ public sealed class RegisteredAppDocument
 
     [BsonIgnore] public bool IsDeleting => Status == AppStatuses.Deleting;
 
+    /// <summary>
+    ///     Whether request and response bodies are written to the search index (on by default). Off: bodies
+    ///     are still stored and shown in a request's details, but Search does not find text in them.
+    /// </summary>
+    public bool IncludeBodiesInSearch { get; set; } = true;
+
     /// <summary>How long each kind of the app's telemetry is kept; set when the app is registered.</summary>
     public RetentionPolicy Retention { get; set; } = RetentionPolicy.Defaults;
 
