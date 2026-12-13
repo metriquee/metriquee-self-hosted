@@ -3,6 +3,7 @@ using Metriquee.IngestApi.Auth;
 using Metriquee.IngestApi.Endpoints;
 using Metriquee.Shared.Extensions;
 using Metriquee.Shared.Hosting;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 
 if (HealthcheckCommand.TryRun(args, "/health/live") is { } healthcheckExitCode) return healthcheckExitCode;
 
@@ -38,7 +39,9 @@ app.UseRateLimiter();
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 
 app.MapLogsEndpoints();
-app.MapHealthChecks("/health/live");
+// Live: the process answers (the container healthcheck). Ready: it can take batches (RabbitMQ connected).
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains(RabbitMqExtensions.ReadyTag) });
 
 app.Run();
 return 0;

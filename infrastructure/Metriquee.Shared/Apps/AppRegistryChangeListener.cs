@@ -1,4 +1,5 @@
 using Metriquee.Shared.Configuration;
+using Metriquee.Shared.Services;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using RabbitMQ.Client;
@@ -15,7 +16,7 @@ namespace Metriquee.Shared.Apps;
 ///     are lost); <see cref="RegisteredAppRefreshService" /> remains as a 5-minute fallback.
 /// </summary>
 public sealed class AppRegistryChangeListener(
-    IConnection connection,
+    RabbitMqConnection rabbit,
     RegisteredAppStore store,
     ILogger<AppRegistryChangeListener> logger) : BackgroundService
 {
@@ -25,6 +26,18 @@ public sealed class AppRegistryChangeListener(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        IConnection connection;
+        try
+        {
+            // The broker may not be up yet; the connection is retried in the background. Until then the
+            // cache loaded at startup and the periodic reload keep keys current.
+            connection = await rabbit.WaitAsync(stoppingToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
         connection.RecoverySucceededAsync += async (_, _) =>
         {
             logger.LogInformation("RabbitMQ connection recovered; reloading app registry cache");

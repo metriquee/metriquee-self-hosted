@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Metriquee.Shared.Alerting;
 using Metriquee.Shared.Configuration;
+using Metriquee.Shared.Services;
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
@@ -19,7 +20,7 @@ namespace Metriquee.WorkerService.Consumers;
 ///     batch consumer.
 /// </summary>
 public sealed class AlertDeliveryConsumer(
-    IConnection connection,
+    RabbitMqConnection rabbit,
     AlertChannelStore channelStore,
     AlertHistoryStore historyStore,
     NotificationDispatcher dispatcher,
@@ -32,6 +33,17 @@ public sealed class AlertDeliveryConsumer(
     {
         var maxRetries = Math.Max(1, settings.Value.MaxRetries);
         var retryDelay = TimeSpan.FromMilliseconds(Math.Max(0, settings.Value.RetryDelayMs));
+
+        IConnection connection;
+        try
+        {
+            // The broker may not be up yet; the connection is retried in the background.
+            connection = await rabbit.WaitAsync(stoppingToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
 
         var channel = await connection.CreateChannelAsync(cancellationToken: stoppingToken);
         try

@@ -4,7 +4,7 @@ using RabbitMQ.Client;
 
 namespace Metriquee.Shared.Services;
 
-public sealed class RabbitMqPublisher(IConnection connection) : IRabbitMqPublisher, IAsyncDisposable
+public sealed class RabbitMqPublisher(RabbitMqConnection rabbit) : IRabbitMqPublisher, IAsyncDisposable
 {
     private const string ExchangeName = "batch-log-received";
 
@@ -63,6 +63,10 @@ public sealed class RabbitMqPublisher(IConnection connection) : IRabbitMqPublish
     {
         if (_channel is not { IsOpen: true })
         {
+            // Fail fast while the broker is unreachable; the ingest API turns this into 503 + Retry-After.
+            if (rabbit is not { IsConnected: true, Current: { } connection })
+                throw new BrokerUnavailableException("Not connected to RabbitMQ.");
+
             _channel = await connection.CreateChannelAsync(cancellationToken: ct);
             _declared.Clear();
         }

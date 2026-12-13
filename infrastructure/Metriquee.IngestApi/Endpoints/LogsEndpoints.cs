@@ -46,20 +46,29 @@ public static class LogsEndpoints
                     payload.MetricsEvents.Count,
                     payload.HealthEvents.Count);
 
-                await publisher.PublishAsync(new BatchLogReceived
+                try
                 {
-                    AppId = key.AppId,
-                    KeyId = key.KeyId,
-                    FlushedAt = payload.FlushedAt,
-                    ReceivedAt = DateTimeOffset.UtcNow,
-                    Environment = payload.Environment,
-                    Release = payload.Release,
-                    Host = payload.Host,
-                    HttpEvents = payload.HttpEvents,
-                    ExceptionEvents = payload.ExceptionEvents,
-                    MetricsEvents = payload.MetricsEvents,
-                    HealthEvents = payload.HealthEvents
-                });
+                    await publisher.PublishAsync(new BatchLogReceived
+                    {
+                        AppId = key.AppId,
+                        KeyId = key.KeyId,
+                        FlushedAt = payload.FlushedAt,
+                        ReceivedAt = DateTimeOffset.UtcNow,
+                        Environment = payload.Environment,
+                        Release = payload.Release,
+                        Host = payload.Host,
+                        HttpEvents = payload.HttpEvents,
+                        ExceptionEvents = payload.ExceptionEvents,
+                        MetricsEvents = payload.MetricsEvents,
+                        HealthEvents = payload.HealthEvents
+                    }, http.RequestAborted);
+                }
+                catch (BrokerUnavailableException ex)
+                {
+                    // Nothing was accepted: the SDK keeps the batch and retries after Retry-After.
+                    logger.LogWarning("Batch from app {AppId} not accepted: {Reason}", appId, ex.Message);
+                    return BrokerUnavailable(http);
+                }
 
                 logger.LogInformation("Published batch from app {AppId} to RabbitMQ", appId);
 
@@ -69,5 +78,17 @@ public static class LogsEndpoints
             .RequireRateLimiting(IngestRateLimiting.PolicyName);
 
         return app;
+    }
+
+    /// <summary>Seconds a client should wait before resending when the broker cannot take a batch.</summary>
+    public const int RetryAfterSeconds = 5;
+
+    private static IResult BrokerUnavailable(HttpContext http)
+    {
+        http.Response.Headers.RetryAfter = RetryAfterSeconds.ToString();
+        return Results.Problem(
+            statusCode: StatusCodes.Status503ServiceUnavailable,
+            title: "Ingest is temporarily unavailable",
+            detail: "The message broker cannot take the batch right now. Retry after a few seconds.");
     }
 }
