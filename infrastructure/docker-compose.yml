@@ -54,6 +54,8 @@ volumes:
   rabbitmq_data:
   mongo_data:
   elasticsearch_data:
+  # Snapshot repository written by backup.sh / backup.ps1 (kept apart from the data it backs up).
+  elasticsearch_backup:
 
 services:
   # -------------------------
@@ -69,8 +71,11 @@ services:
       - "xpack.security.enabled=true"
       - "ELASTIC_PASSWORD=${ELASTIC_PASSWORD:?set it in .env}"
       - "ES_JAVA_OPTS=${ES_JAVA_OPTS:--Xms512m -Xmx512m}"
+      # Where backup.sh keeps incremental snapshots of the log-events data stream.
+      - "path.repo=/usr/share/elasticsearch/backup"
     volumes:
       - elasticsearch_data:/usr/share/elasticsearch/data
+      - elasticsearch_backup:/usr/share/elasticsearch/backup
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS -u elastic:${ELASTIC_PASSWORD:?set it in .env} http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s > /dev/null || exit 1"]
       interval: 10s

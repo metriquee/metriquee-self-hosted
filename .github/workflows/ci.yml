@@ -109,13 +109,15 @@ jobs:
           docker compose -f docker-compose.yml -f docker-compose.build.yml config --quiet
           echo "All compose combinations resolve."
 
-      - name: Check the installers parse
+      - name: Check the installer and backup scripts parse
         run: |
           set -euo pipefail
-          bash -n infrastructure/install.sh
+          for f in install backup restore; do bash -n "infrastructure/$f.sh"; done
           pwsh -NoProfile -Command '
-            $errs = $null
-            [System.Management.Automation.Language.Parser]::ParseFile(
-              "infrastructure/install.ps1", [ref]$null, [ref]$errs) | Out-Null
-            if ($errs) { $errs | ForEach-Object { $_.ToString() }; exit 1 }
-            "install.ps1 parses."'
+            foreach ($f in "install", "backup", "restore") {
+              $errs = $null
+              [System.Management.Automation.Language.Parser]::ParseFile(
+                "infrastructure/$f.ps1", [ref]$null, [ref]$errs) | Out-Null
+              if ($errs) { $errs | ForEach-Object { $_.ToString() }; exit 1 }
+              "$f.ps1 parses."
+            }'

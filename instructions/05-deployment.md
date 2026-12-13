@@ -235,6 +235,54 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 Needs the full checkout — the `dashboard` service builds from the sibling `../front`. To rebuild one
 service, name it: `... up -d --build dashboard`.
 
+## Backup and restore
+
+`backup.sh` (Linux/macOS) and `backup.ps1` (Windows) sit next to `docker-compose.yml`; the installers
+download them. Run from that directory, they write `BACKUP_DIR/metriquee-<UTC date-time>.tar.gz`
+without stopping anything:
+
+| In the archive | What it is |
+|---|---|
+| `mongo.archive.gz` | `mongodump` of the `logging` database (apps, keys, operators, settings, alerts, all telemetry) |
+| `es-repo.tar` | The Elasticsearch snapshot repository with a new snapshot of the `log-events` data stream. Snapshots are incremental: the repository lives in its own `elasticsearch_backup` volume (`path.repo`) and each snapshot adds only what changed since the last one |
+| `env` | A copy of `.env`. It holds `SECRETS_ENCRYPTION_KEY`, without which stored alert channel secrets cannot be read |
+| `manifest` | Metriquee version, time, snapshot name |
+
+`BACKUP_KEEP` (default 7) archives and Elasticsearch snapshots are kept; older ones are deleted by the
+next run. **The archive contains secrets**: it is written readable by its owner only; copy it to
+another machine or storage only you can read. A backup kept only on the same disk does not survive
+that disk.
+
+Nightly at 02:30 (Linux, `crontab -e`):
+
+```cron
+30 2 * * * cd /opt/metriquee && ./backup.sh >> backups/backup.log 2>&1
+```
+
+Windows (Task Scheduler, from an administrator prompt):
+
+```powershell
+schtasks /Create /TN "Metriquee backup" /SC DAILY /ST 02:30 /TR "powershell -NoProfile -ExecutionPolicy Bypass -File C:\metriquee\backup.ps1"
+```
+
+**Restore** replaces everything with the archive's contents:
+
+```bash
+./restore.sh backups/metriquee-20261213-023000.tar.gz     # Windows: .\restore.ps1 .\backups\metriquee-...tar.gz
+```
+
+It shows the backup's version and time and asks before changing anything, then stops the Metriquee
+services (MongoDB and Elasticsearch keep running), replaces the `logging` database, replaces the
+snapshot repository and restores `log-events` from the snapshot, and starts the stack, waiting until
+every service is healthy. If the archived `.env` differs, it asks whether to take it over: the
+storage passwords (MongoDB, RabbitMQ, Elasticsearch) stay as they are on this machine, because they
+live in this machine's volumes; everything else, `SECRETS_ENCRYPTION_KEY` above all, comes from the
+backup, and the previous file is kept as `.env.before-restore`. `--yes` / `-Yes` answers yes to both
+questions. Restore onto the same `METRIQUEE_VERSION` the backup was taken with.
+
+To move Metriquee to a new machine: install the same version there, copy an archive over and run
+restore.
+
 ## Restart behaviour
 
 Every long-running service carries `restart: unless-stopped`, so the stack comes back after a crash or

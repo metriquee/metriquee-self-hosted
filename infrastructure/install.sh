@@ -125,10 +125,11 @@ else
   TARGET="${METRIQUEE_DIR:-metriquee}"
   info "Downloading compose files into ${TARGET}/ ..."
   mkdir -p "$TARGET"
-  for f in docker-compose.yml docker-compose.dev.yml docker-compose.build.yml .env.example; do
+  for f in docker-compose.yml docker-compose.dev.yml docker-compose.build.yml .env.example backup.sh restore.sh; do
     curl -fsSL "${RAW_BASE}/${REF}/infrastructure/${f}" -o "${TARGET}/${f}" \
       || die "Failed to download ${f} from ${REF}. Check the version and your network."
   done
+  chmod +x "${TARGET}/backup.sh" "${TARGET}/restore.sh"
   PROJECT_DIR="$TARGET"
   ok "Downloaded into ${TARGET}/."
 fi
@@ -302,6 +303,7 @@ info "Open the dashboard, create an operator account, then 'Register app' to get
 info "Installed in: $(pwd)"
 info "Upgrade:  edit METRIQUEE_VERSION in .env, then  $DC ${COMPOSE_FILES[*]} pull && $DC ${COMPOSE_FILES[*]} up -d"
 info "Stop:     $DC ${COMPOSE_FILES[*]} down"
+info "Backup:   ./backup.sh  (restore: ./restore.sh backups/<archive>; nightly cron in instructions/05-deployment.md)"
 
 # Plain HTTP: session cookies and ingest keys cross the network unencrypted.
 case "$PUBLIC_HOST" in

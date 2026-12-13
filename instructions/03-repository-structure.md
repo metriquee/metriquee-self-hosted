@@ -26,6 +26,8 @@ SelfHosted/
 │  ├─ docker-compose.dev.yml  # dev/admin overlay (nginx, Kibana, mongo-express, NPM)
 │  ├─ docker-compose.build.yml# build overlay: local source builds instead of the published images
 │  ├─ install.sh · install.ps1 # guided installer (downloads compose files + pulls images)
+│  ├─ backup.sh · backup.ps1   # backup: mongodump + incremental ES snapshot + .env → tar.gz
+│  ├─ restore.sh · restore.ps1 # restore an archive (asks first), then start + health check
 │  ├─ nginx/ · docs/query-api-design.md
 │  └─ README.md · structure.md
 │

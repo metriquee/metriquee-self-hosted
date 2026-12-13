@@ -99,7 +99,7 @@ else {
   $target = if ($env:METRIQUEE_DIR) { $env:METRIQUEE_DIR } else { 'metriquee' }
   Info "Downloading compose files into $target/ ..."
   New-Item -ItemType Directory -Force -Path $target | Out-Null
-  foreach ($f in @('docker-compose.yml', 'docker-compose.dev.yml', 'docker-compose.build.yml', '.env.example')) {
+  foreach ($f in @('docker-compose.yml', 'docker-compose.dev.yml', 'docker-compose.build.yml', '.env.example', 'backup.ps1', 'restore.ps1')) {
     $dest = Join-Path $target ($f -replace '/', '\')
     try {
       Invoke-WebRequest -Uri "$RawBase/$ref/infrastructure/$f" -OutFile $dest -UseBasicParsing
@@ -292,6 +292,7 @@ Info "Installed in: $((Get-Location).Path)"
 $composeArgsText = ($composeFiles -join ' ')
 Info "Upgrade:  edit METRIQUEE_VERSION in .env, then  docker compose $composeArgsText pull; docker compose $composeArgsText up -d"
 Info "Stop:     docker compose $composeArgsText down"
+Info "Backup:   .\backup.ps1  (restore: .\restore.ps1 .\backups\<archive>; nightly task in instructions/05-deployment.md)"
 
 # Plain HTTP: session cookies and ingest keys cross the network unencrypted.
 if ($publicHost -notin @('localhost', '127.0.0.1', '::1')) {
