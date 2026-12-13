@@ -13,6 +13,32 @@ name: metriquee-platform
 
 services:
   # -------------------------
+  # Host ports for the storage services. The production stack keeps them on the
+  # internal Docker network only; publishing them is a dev convenience (local
+  # debugging, running a service from the IDE against the containers).
+  # -------------------------
+  elasticsearch:
+    ports:
+      - "${ELASTIC_HTTP_PORT:-9200}:9200"
+      - "${ELASTIC_TRANSPORT_PORT:-9300}:9300"
+
+  rabbitmq:
+    # Management UI: http://localhost:15672
+    ports:
+      - "${RABBITMQ_AMQP_PORT:-5672}:5672"     # AMQP
+      - "${RABBITMQ_MGMT_PORT:-15672}:15672"   # Management UI
+
+  mongo:
+    ports:
+      - "${MONGO_PORT:-27017}:27017"
+
+  minio:
+    # Console: http://localhost:9001
+    ports:
+      - "${MINIO_API_PORT:-9000}:9000"      # S3 API
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"  # Console
+
+  # -------------------------
   # Nginx (reverse proxy in front of the ingest API — convenience ingest entry
   # for local/dev use on ${INGEST_PORT}. Production fronts the ingest API with
   # your own ingress/TLS, or apps hit INGEST_API_PORT directly.)

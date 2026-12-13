@@ -288,9 +288,9 @@ Ok "Metriquee $version is starting. Endpoints:"
 Write-Host ("   {0,-22} {1}" -f 'Dashboard',        "http://${publicHost}:$($ports.DASHBOARD_PORT)")
 Write-Host ("   {0,-22} {1}" -f 'Ingest API',       "http://${publicHost}:$($ports.INGEST_API_PORT)")
 Write-Host ("   {0,-22} {1}" -f 'Query API',        "http://${publicHost}:$($ports.QUERY_API_PORT)")
-Write-Host ("   {0,-22} {1}" -f 'RabbitMQ UI',      "http://${publicHost}:$($ports.RABBITMQ_MGMT_PORT) ($($cfg.RABBITMQ_USER))")
-Write-Host ("   {0,-22} {1}" -f 'MinIO console',    "http://${publicHost}:$($ports.MINIO_CONSOLE_PORT) ($($cfg.MINIO_USER))")
 if ($mode -eq 'development') {
+  Write-Host ("   {0,-22} {1}" -f 'RabbitMQ UI',   "http://${publicHost}:$($ports.RABBITMQ_MGMT_PORT) ($($cfg.RABBITMQ_USER))")
+  Write-Host ("   {0,-22} {1}" -f 'MinIO console', "http://${publicHost}:$($ports.MINIO_CONSOLE_PORT) ($($cfg.MINIO_USER))")
   Write-Host ("   {0,-22} {1}" -f 'nginx proxy',   "http://${publicHost}:$($ports.INGEST_PORT) -> ingest API")
   Write-Host ("   {0,-22} {1}" -f 'Kibana',        "http://${publicHost}:$($ports.KIBANA_PORT) (elastic)")
   Write-Host ("   {0,-22} {1}" -f 'mongo-express', "http://${publicHost}:$($ports.MONGO_EXPRESS_PORT) ($($cfg.MONGO_EXPRESS_USER))")

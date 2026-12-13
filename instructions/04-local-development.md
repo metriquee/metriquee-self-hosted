@@ -71,14 +71,17 @@ dotnet run   --project Metriquee.QueryApi
 | http://localhost:3000 | Dashboard | production |
 | http://localhost:5000 | Ingest API | production |
 | http://localhost:5001 | Query API | production |
-| http://localhost:15672 | RabbitMQ | production |
-| http://localhost:9001 | MinIO console | production |
+| http://localhost:15672 | RabbitMQ management | dev only |
+| http://localhost:9001 | MinIO console | dev only |
+| localhost:27017 / :9200 / :5672 | MongoDB / Elasticsearch / AMQP | dev only |
 | http://localhost:8080 | nginx (reverse proxy → ingest API) | dev only |
 | http://localhost:5601 | Kibana | dev only |
 | http://localhost:8081 | mongo-express | dev only |
 | http://localhost:81 | Nginx Proxy Manager | dev only |
 
-Credentials shown in the READMEs are dev defaults — override them in `.env`.
+Credentials shown in the READMEs are dev defaults — override them in `.env`. The storage services
+publish host ports only with `docker-compose.dev.yml`; running the backend with `dotnet run` (above)
+needs the dev overlay up so it can reach them on localhost.
 
 ## First run
 

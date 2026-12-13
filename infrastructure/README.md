@@ -146,14 +146,17 @@ dotnet run   --project Metriquee.QueryApi
 | http://localhost:3000 | Dashboard | production |
 | http://localhost:5000 | Ingest API | production |
 | http://localhost:5001 | Query API | production |
-| http://localhost:15672 | RabbitMQ (`admin` / `admin`) | production |
-| http://localhost:9001 | MinIO console (`minioadmin` / `minioadmin`) | production |
+| http://localhost:15672 | RabbitMQ (`admin` / `admin`) | **dev only** |
+| http://localhost:9001 | MinIO console (`minioadmin` / `minioadmin`) | **dev only** |
+| localhost:27017 / :9200 / :5672 | MongoDB / Elasticsearch / AMQP | **dev only** |
 | http://localhost:8080 | nginx (reverse proxy → ingest API) | **dev only** |
 | http://localhost:5601 | Kibana (`elastic` / `ela_pass`) | **dev only** |
 | http://localhost:8081 | mongo-express (`admin` / `admin`) | **dev only** |
 | http://localhost:81 | Nginx Proxy Manager (`admin@example.com` / `changeme`) | **dev only** |
 
-Credentials shown are the dev defaults; override them in `.env`.
+Credentials shown are the dev defaults; override them in `.env`. In production the storage services
+(MongoDB, Elasticsearch, RabbitMQ, MinIO) publish no host ports; they are reachable only on the
+internal Docker network.
 
 ---
 

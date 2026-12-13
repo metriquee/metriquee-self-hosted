@@ -233,10 +233,9 @@ Component detail: [`front/README.md`](front/README.md) · [`infrastructure/READM
 | http://localhost:3000 | Dashboard |
 | http://localhost:5000 | Ingest API |
 | http://localhost:5001 | Query API |
-| http://localhost:15672 | RabbitMQ management |
-| http://localhost:9001 | MinIO console |
 
-Dev-only tools (Kibana, mongo-express, Nginx Proxy Manager) come with the dev overlay — see
+MongoDB, Elasticsearch, RabbitMQ and MinIO publish no host ports in production. Their ports and the
+dev-only tools (RabbitMQ management, Kibana, mongo-express, Nginx Proxy Manager) come with the dev overlay — see
 [instructions/05-deployment.md](instructions/05-deployment.md). **Credentials in the compose files are
 dev defaults — change them in `.env` for any real deployment.**
 
