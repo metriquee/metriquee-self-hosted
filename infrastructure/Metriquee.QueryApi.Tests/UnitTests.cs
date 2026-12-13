@@ -1,10 +1,17 @@
+using System.Net;
 using Metriquee.QueryApi.Apps;
 using Metriquee.QueryApi.Common;
 using Metriquee.QueryApi.Configuration;
 using Metriquee.QueryApi.Reads;
 using Metriquee.Shared.Apps;
 using Metriquee.Shared.Exceptions;
+using Metriquee.Shared.Hosting;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using MongoDB.Bson;
 using Xunit;
@@ -159,18 +166,41 @@ public class UnitTests
     }
 
     [Fact]
-    public void Ingest_url_uses_forwarded_headers_from_the_dashboard_proxy()
+    public void Ingest_url_ignores_forwarded_headers_the_middleware_did_not_apply()
     {
-        // The dashboard's nginx sets these; Host would otherwise be the internal name.
-        var ctx = Request("query-api", "http", "X-Forwarded-Host", "metriquee.example.com", "X-Forwarded-Proto", "https");
-        Assert.Equal("https://metriquee.example.com:5000", Resolver("", context: ctx).Resolve());
+        // Raw headers from an untrusted sender stay on the request but must not steer the URL.
+        var ctx = Request("query-api", "http", "X-Forwarded-Host", "evil.example", "X-Forwarded-Proto", "https");
+        Assert.Equal("http://query-api:5000", Resolver("", context: ctx).Resolve());
+    }
+
+    [Theory]
+    [InlineData("172.30.0.5", "https://metriquee.example.com:5000")] // the bundled nginx (trusted)
+    [InlineData("203.0.113.9", "http://query-api:5000")] // anyone else: headers ignored
+    public async Task Forwarded_headers_apply_only_from_trusted_proxies(string remoteIp, string expected)
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["TrustedProxies"] = "172.30.0.0/16" })
+            .Build();
+        var options = new ServiceCollection().AddTrustedForwardedHeaders(config).BuildServiceProvider()
+            .GetRequiredService<IOptions<ForwardedHeadersOptions>>();
+        var ctx = Request("query-api", "http", "X-Forwarded-Host", "metriquee.example.com:8380",
+            "X-Forwarded-Proto", "https", "X-Forwarded-For", "198.51.100.7");
+        ctx.Connection.RemoteIpAddress = IPAddress.Parse(remoteIp);
+
+        await new ForwardedHeadersMiddleware(_ => Task.CompletedTask, NullLoggerFactory.Instance, options).Invoke(ctx);
+
+        Assert.Equal(expected, Resolver("", context: ctx).Resolve());
     }
 
     [Fact]
-    public void Ingest_url_takes_the_client_facing_value_from_a_chained_proxy()
+    public void Trusted_proxies_accept_ips_and_cidrs_and_reject_junk()
     {
-        var ctx = Request("query-api", "http", "X-Forwarded-Host", "edge.example.com, inner.local");
-        Assert.Equal("http://edge.example.com:5000", Resolver("", context: ctx).Resolve());
+        var list = TrustedProxies.Build("10.1.2.3, 192.168.10.0/24", []);
+        Assert.Contains(list, n => n.Contains(IPAddress.Parse("10.1.2.3")));
+        Assert.Contains(list, n => n.Contains(IPAddress.Parse("192.168.10.77")));
+        Assert.Contains(list, n => n.Contains(IPAddress.Loopback));
+        Assert.DoesNotContain(list, n => n.Contains(IPAddress.Parse("192.168.11.1")));
+        Assert.Throws<FormatException>(() => TrustedProxies.Build("not-an-ip", []));
     }
 
     [Fact]

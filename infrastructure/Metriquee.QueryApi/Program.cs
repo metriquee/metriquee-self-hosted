@@ -1,3 +1,4 @@
+using Metriquee.QueryApi;
 using Metriquee.QueryApi.Apps;
 using Metriquee.QueryApi.Auth;
 using Metriquee.QueryApi.Configuration;
@@ -61,7 +62,13 @@ builder.Services.AddScoped<SearchReads>();
 // Alerting: channel/rule stores, notification providers + dispatcher (powers the "send test" action).
 builder.Services.AddAlerting(builder.Configuration);
 
+// Behind the dashboard nginx. X-Forwarded-* is honoured only from trusted proxies (own Docker network +
+// TRUSTED_PROXIES), so client IP (sign-in limits), scheme (Secure cookie) and host cannot be faked.
+builder.Services.AddTrustedForwardedHeaders(builder.Configuration);
+
 var app = builder.Build();
+
+app.UseForwardedHeaders();
 
 // Map storage outages to a retryable 503 instead of a 500.
 app.Use(async (context, next) =>

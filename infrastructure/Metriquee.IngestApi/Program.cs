@@ -1,8 +1,8 @@
+using Metriquee.IngestApi;
 using Metriquee.IngestApi.Auth;
 using Metriquee.IngestApi.Endpoints;
 using Metriquee.Shared.Extensions;
 using Metriquee.Shared.Hosting;
-using Microsoft.AspNetCore.HttpOverrides;
 
 if (HealthcheckCommand.TryRun(args, "/health/live") is { } healthcheckExitCode) return healthcheckExitCode;
 
@@ -26,14 +26,9 @@ builder.Services.AddHostedService<KeyUsageFlushService>();
 builder.Services.AddIngestRateLimiting(builder.Configuration);
 builder.Services.AddHealthChecks();
 
-// Behind nginx (TLS terminated at the proxy). Honor X-Forwarded-* so scheme/client IP are correct.
-builder.Services.Configure<ForwardedHeadersOptions>(options =>
-{
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-    // Trust the proxy network in front of the container.
-    options.KnownNetworks.Clear();
-    options.KnownProxies.Clear();
-});
+// Behind nginx. X-Forwarded-* is honoured only from trusted proxies (own Docker network + TRUSTED_PROXIES),
+// so client IP (rate limits) and scheme cannot be faked by a client.
+builder.Services.AddTrustedForwardedHeaders(builder.Configuration);
 
 var app = builder.Build();
 

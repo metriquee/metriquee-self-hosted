@@ -163,6 +163,8 @@ services:
       RabbitMQ__Password: "${RABBITMQ_PASSWORD:?set it in .env}"
       # Requests per second each ingest key may send; above it the API answers 429 + Retry-After.
       Ingest__RateLimitPerSecond: "${INGEST_RATE_LIMIT_PER_SECOND:-100}"
+      # Extra proxies (IPs/CIDRs) allowed to set X-Forwarded-*; the Docker network is trusted already.
+      TrustedProxies: "${TRUSTED_PROXIES:-}"
       Mongo__ConnectionString: "mongodb://${MONGO_USER:-root}:${MONGO_PASSWORD:?set it in .env}@mongo:27017/?authSource=admin"
     healthcheck:
       # Chiseled image (no shell, no curl): the service checks itself.
@@ -246,6 +248,8 @@ services:
       Ingest__BaseUrl: "${INGEST_BASE_URL:-}"
       # Published port of the ingest API, used when deriving the URL above.
       Ingest__Port: "${INGEST_API_PORT:-5000}"
+      # Extra proxies (IPs/CIDRs) allowed to set X-Forwarded-*; the Docker network is trusted already.
+      TrustedProxies: "${TRUSTED_PROXIES:-}"
       # A login session ends after 24 hours without activity and at most 7 days after sign-in:
       # OperatorAuth__IdleTimeoutHours: "24"
       # OperatorAuth__MaxLifetimeHours: "168"
