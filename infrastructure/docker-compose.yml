@@ -81,8 +81,10 @@ services:
   # Create the two least-privilege Elasticsearch users the services use. Only
   # this init container ever sees the `elastic` superuser password.
   #   metriquee_writer (worker):    create documents + the log-events data
-  #                                 stream, manage its index template
-  #   metriquee_reader (query API): read log-events only
+  #                                 stream, manage its index template and ILM
+  #                                 policy, delete expired documents and empty
+  #                                 backing indices (retention, app deletion)
+  #   metriquee_reader (query API): read log-events and its stats only
   # (the Kibana system user is created by docker-compose.dev.yml instead)
   # -------------------------
   elasticsearch-init:
@@ -105,8 +107,8 @@ services:
           sleep 5
         done
         put() { curl -fsS -u "$$AUTH" -X PUT "$$ES/$$1" -H 'Content-Type: application/json' -d "$$2" > /dev/null; }
-        put _security/role/metriquee_writer '{"cluster":["monitor","manage_index_templates"],"indices":[{"names":["log-events*"],"privileges":["create_doc","create_index","auto_configure","view_index_metadata"]}]}'
-        put _security/role/metriquee_reader '{"cluster":["monitor"],"indices":[{"names":["log-events*"],"privileges":["read","view_index_metadata"]}]}'
+        put _security/role/metriquee_writer '{"cluster":["monitor","manage_index_templates","manage_ilm"],"indices":[{"names":["log-events*",".ds-log-events*"],"privileges":["create_doc","create_index","auto_configure","view_index_metadata","read","delete","delete_index","maintenance","monitor"]}]}'
+        put _security/role/metriquee_reader '{"cluster":["monitor"],"indices":[{"names":["log-events*",".ds-log-events*"],"privileges":["read","view_index_metadata","monitor"]}]}'
         put _security/user/metriquee_writer '{"password":"${ES_WRITER_PASSWORD:?set it in .env}","roles":["metriquee_writer"]}'
         put _security/user/metriquee_reader '{"password":"${ES_READER_PASSWORD:?set it in .env}","roles":["metriquee_reader"]}'
         # Earlier releases gave the services one superuser account; remove it if it is still there.
