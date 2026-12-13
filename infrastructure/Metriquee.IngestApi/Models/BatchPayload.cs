@@ -4,7 +4,6 @@ namespace Metriquee.IngestApi.Models;
 
 public sealed record BatchPayload
 {
-    public required string ApiKey { get; init; }
     public required DateTimeOffset FlushedAt { get; init; }
 
     // Process-wide resource tags from the agent (see ResourceOptions). Nullable for older agents.
