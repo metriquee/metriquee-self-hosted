@@ -126,6 +126,10 @@ public sealed class BatchLogReceivedConsumer(
                 Headers = new Dictionary<string, string?[]>(e.Headers),
                 RequestSizeBytes = e.RequestSizeBytes,
                 ResponseSizeBytes = e.ResponseSizeBytes,
+                RequestBodyStatus = KnownStatus(e.RequestBodyStatus),
+                ResponseBodyStatus = KnownStatus(e.ResponseBodyStatus),
+                RequestContentType = Short(e.RequestContentType),
+                ResponseContentType = Short(e.ResponseContentType),
                 TraceId = e.TraceId
             });
 
@@ -528,6 +532,12 @@ public sealed class BatchLogReceivedConsumer(
     }
 
     private static bool IsTransient(int status) => status is 429 or >= 500;
+
+    // Only the documented body statuses are stored; anything else from a foreign client is dropped.
+    private static string? KnownStatus(string? status) =>
+        status is not null && BodyStatus.All.Contains(status) ? status : null;
+
+    private static string? Short(string? value) => value is { Length: > 200 } ? value[..200] : value;
 
     // System.Text.Json materializes `object?` values as JsonElement, which the MongoDB driver
     // cannot serialize. Normalize to CLR primitives / List / Dictionary so inserts succeed.

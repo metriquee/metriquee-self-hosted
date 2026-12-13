@@ -158,7 +158,12 @@ public sealed record HttpDetail(
     string? ResponseBody,
     string? Environment = null,
     string? Release = null,
-    string? Host = null);
+    string? Host = null,
+    // "full", "truncated", "binary", "too_large", "unmaskable"; null from older SDKs.
+    string? RequestBodyStatus = null,
+    string? ResponseBodyStatus = null,
+    string? RequestContentType = null,
+    string? ResponseContentType = null);
 
 public sealed record EndpointAggregate(
     string Path,
@@ -167,7 +172,9 @@ public sealed record EndpointAggregate(
     StatusClasses StatusClasses,
     double ErrorRatePct,
     Percentiles LatencyMs,
-    double ThroughputRps);
+    double ThroughputRps,
+    // Mean response body size in bytes over requests that reported one; null when none did.
+    double? AvgResponseBytes = null);
 
 // ---- Exceptions ----
 public sealed record EndpointRef(string? Path, string? Method);

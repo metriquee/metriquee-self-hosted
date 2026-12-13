@@ -3,13 +3,13 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useApp } from "../lib/appContext";
 import { useEndpoints } from "../lib/hooks";
 import { rangePreset } from "../lib/time";
-import { fmtMs, fmtNum, fmtPct, methodColor } from "../lib/format";
+import { fmtBytes, fmtMs, fmtNum, fmtPct, methodColor } from "../lib/format";
 import type { EndpointAggregate } from "../lib/types";
 import { Icon } from "../components/Icon";
 import { Card, EmptyState, ProblemBanner, Skeleton } from "../components/ui";
 
-const GRID = "minmax(180px,1fr) 84px 74px 60px 60px 66px 90px";
-type SortCol = "count" | "errPct" | "p50" | "p95" | "p99";
+const GRID = "minmax(180px,1fr) 84px 74px 60px 60px 66px 80px 90px";
+type SortCol = "count" | "errPct" | "p50" | "p95" | "p99" | "size";
 
 export function EndpointsPage() {
   const { appId = "" } = useParams();
@@ -23,7 +23,10 @@ export function EndpointsPage() {
   const sorted = useMemo(() => {
     const arr = [...(data ?? [])];
     const val = (e: EndpointAggregate) =>
-      sortCol === "count" ? e.count : sortCol === "errPct" ? e.errorRatePct : e.latencyMs[sortCol];
+      sortCol === "count" ? e.count
+        : sortCol === "errPct" ? e.errorRatePct
+        : sortCol === "size" ? (e.avgResponseBytes ?? -1)
+        : e.latencyMs[sortCol];
     arr.sort((a, b) => (dir === "desc" ? val(b) - val(a) : val(a) - val(b)));
     return arr;
   }, [data, sortCol, dir]);
@@ -56,6 +59,7 @@ export function EndpointsPage() {
           <HeadSort align="right" onClick={() => toggle("p50")}>p50 {arrow("p50")}</HeadSort>
           <HeadSort align="right" onClick={() => toggle("p95")}>p95 {arrow("p95")}</HeadSort>
           <HeadSort align="right" onClick={() => toggle("p99")}>p99 {arrow("p99")}</HeadSort>
+          <HeadSort align="right" onClick={() => toggle("size")}>Avg size {arrow("size")}</HeadSort>
           <span style={{ textAlign: "right" }}>Volume</span>
         </div>
 
@@ -77,6 +81,7 @@ export function EndpointsPage() {
               <span className="mono" style={{ textAlign: "right", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>{fmtMs(e.latencyMs.p50)}</span>
               <span className="mono" style={{ textAlign: "right", fontSize: "var(--fs-caption)", color: e.latencyMs.p95 > 500 ? "var(--warn)" : "var(--text-2)" }}>{fmtMs(e.latencyMs.p95)}</span>
               <span className="mono" style={{ textAlign: "right", fontSize: "var(--fs-caption)", color: e.latencyMs.p99 > 1000 ? "var(--err)" : "var(--text-2)" }}>{fmtMs(e.latencyMs.p99)}</span>
+              <span className="mono" title="Average response body size" style={{ textAlign: "right", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>{e.avgResponseBytes != null ? fmtBytes(Math.round(e.avgResponseBytes)) : "—"}</span>
               <span style={{ paddingLeft: 14, height: 22, display: "flex", alignItems: "center", gap: 6 }}>
                 <span style={{ flex: 1, height: 8, background: "var(--surface-3)", borderRadius: "var(--r-sm)", overflow: "hidden" }}>
                   <span style={{ display: "block", height: "100%", width: `${Math.max(2, (e.count / maxCount) * 100)}%`, background: methodColor(e.method), borderRadius: "var(--r-sm)" }} />

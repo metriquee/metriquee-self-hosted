@@ -155,7 +155,14 @@ export interface HttpDetail extends HttpListItem {
   requestBody: string | null;
   responseBody: string | null;
   host?: string | null;
+  // What the SDK did with each body; null from older SDKs.
+  requestBodyStatus?: BodyStatus | null;
+  responseBodyStatus?: BodyStatus | null;
+  requestContentType?: string | null;
+  responseContentType?: string | null;
 }
+
+export type BodyStatus = "full" | "truncated" | "binary" | "too_large" | "unmaskable";
 
 export interface EndpointAggregate {
   path: string;
@@ -165,6 +172,8 @@ export interface EndpointAggregate {
   errorRatePct: number;
   latencyMs: Percentiles;
   throughputRps: number;
+  // Mean response body size in bytes; null when no request in the range reported one.
+  avgResponseBytes?: number | null;
 }
 
 // ---- Exceptions ----

@@ -55,7 +55,8 @@ public sealed class HttpReads(MongoCollections collections, BodyStore bodies)
             doc.Headers ?? new Dictionary<string, string?[]>(),
             doc.RequestSizeBytes, doc.ResponseSizeBytes,
             body?.Request, body?.Response,
-            doc.Environment, doc.Release, doc.Host);
+            doc.Environment, doc.Release, doc.Host,
+            doc.RequestBodyStatus, doc.ResponseBodyStatus, doc.RequestContentType, doc.ResponseContentType);
     }
 
     public async Task<IReadOnlyList<HttpListItem>> ByTraceAsync(string appId, string traceId, CancellationToken ct)
@@ -101,10 +102,13 @@ public sealed class HttpReads(MongoCollections collections, BodyStore bodies)
         CancellationToken ct, string? env = null, string? release = null)
     {
         var groupId = new BsonDocument { { "path", "$Path" }, { "method", "$Method" } };
+        var group = Agg.HttpStatsGroup(groupId);
+        // $avg skips null / missing sizes, so older events without a size do not pull it down.
+        group.Add("avgResponseBytes", new BsonDocument("$avg", "$ResponseSizeBytes"));
         var pipeline = new[]
         {
             new BsonDocument("$match", Agg.Match(appId, range, Agg.Dimensions(env, release))),
-            new BsonDocument("$group", Agg.HttpStatsGroup(groupId)),
+            new BsonDocument("$group", group),
             new BsonDocument("$sort", new BsonDocument("count", -1)),
             new BsonDocument("$limit", 500)
         };
@@ -126,7 +130,8 @@ public sealed class HttpReads(MongoCollections collections, BodyStore bodies)
                 classes,
                 count > 0 ? errors / (double)count * 100 : 0,
                 Agg.ReadPercentiles(r.GetValue("p", BsonNull.Value)),
-                count / seconds);
+                count / seconds,
+                r.GetValue("avgResponseBytes", BsonNull.Value) is { IsNumeric: true } avg ? avg.ToDouble() : null);
         }).ToList();
     }
 

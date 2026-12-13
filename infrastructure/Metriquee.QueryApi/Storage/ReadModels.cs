@@ -23,6 +23,10 @@ public sealed class HttpEventReadModel
     public Dictionary<string, string?[]>? Headers { get; set; }
     public long? RequestSizeBytes { get; set; }
     public long? ResponseSizeBytes { get; set; }
+    public string? RequestBodyStatus { get; set; }
+    public string? ResponseBodyStatus { get; set; }
+    public string? RequestContentType { get; set; }
+    public string? ResponseContentType { get; set; }
     public string TraceId { get; set; } = "";
 }
 

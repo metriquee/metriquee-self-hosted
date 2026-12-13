@@ -187,11 +187,14 @@ Errors: `400` bad range, `401`, `404` unknown app, `503` storage.
 |---|---|---|---|
 | GET | `/api/apps/{appId}/http` | `from,to,path,method,status,minDuration,limit,cursor` | `{ items:[HttpListItem], nextCursor }` |
 | GET | `/api/apps/{appId}/http/{eventId}` | — | `HttpDetail` (incl. headers + request/response bodies read from `http_bodies`) |
-| GET | `/api/apps/{appId}/endpoints` | `from,to` | `[{ path, method, count, statusClasses, errorRatePct, latencyMs{p50,p95,p99}, throughputRps }]` |
+| GET | `/api/apps/{appId}/endpoints` | `from,to` | `[{ path, method, count, statusClasses, errorRatePct, latencyMs{p50,p95,p99}, throughputRps, avgResponseBytes }]` |
 
 - `HttpListItem`: `{ id, timestamp, path, method, statusCode, durationMs, traceId }`.
 - `HttpDetail`: list item + `headers`, `requestSizeBytes`, `responseSizeBytes`, `requestBody`,
-  `responseBody` (bodies `null` when the event has no `http_bodies` document).
+  `responseBody` (bodies `null` when the event has no `http_bodies` document), and per side
+  `requestBodyStatus` / `responseBodyStatus` (`full`, `truncated`, `binary`, `too_large`,
+  `unmaskable`; `null` from older SDKs) and `requestContentType` / `responseContentType`. The size
+  fields are the real body sizes the SDK counted, also when the body itself was cut or not sent.
 - `status` filter accepts an exact code (`503`) or a class (`5xx`). `eventId` is the Mongo `_id`.
 - Errors: `400`, `401`, `404` (unknown app or eventId), `503`.
 
