@@ -13,8 +13,8 @@ namespace Metriquee.QueryApi.Endpoints;
 
 /// <summary>
 ///     Operator CRUD for alert channels + rules, and a "send test" action to verify a channel (M4). All
-///     routes are mapped onto the already operator-authenticated <c>/api</c> group. Secrets are write-only:
-///     accepted on write, never returned (views expose only a "configured" flag).
+///     routes are mapped onto the already operator-authenticated <c>/api</c> group. Secrets are stored
+///     encrypted and returned masked; admins read the full values from <c>/alerts/channels/{id}/secrets</c>.
 /// </summary>
 internal static class AlertEndpoints
 {
