@@ -23,8 +23,8 @@ public static class AppRegistryChanges
     /// <summary>An app was deleted; all of its ingest keys stop working.</summary>
     public const string AppDeleted = "app-deleted";
 
-    // Key-level changes (a new key for an existing app, a revoked key) arrive with multi-key apps (1.1)
-    // and use the same message.
+    /// <summary>A new ingest key was added to an existing app.</summary>
     public const string KeyCreated = "key-created";
+    /// <summary>An ingest key was revoked; it stops working at once.</summary>
     public const string KeyRevoked = "key-revoked";
 }
