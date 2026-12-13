@@ -57,8 +57,8 @@ public sealed class BatchLogReceivedConsumer(
             batch.HealthEvents.Count,
             batch.LogEvents.Count);
 
-        // The batch is stored under the app's retention. A batch of an app that no longer exists (deleted
-        // while its batches were queued) is dropped, or it would outlive the deletion.
+        // The batch is stored under the app's retention. A batch of an app that is deleted or being deleted
+        // (its batches were still queued) is dropped, or it would outlive the deletion.
         var app = registry.ByAppId(appId);
         if (app is null)
         {
@@ -66,9 +66,9 @@ public sealed class BatchLogReceivedConsumer(
             app = registry.ByAppId(appId);
         }
 
-        if (app is null)
+        if (app is null || app.IsDeleting)
         {
-            logger.LogWarning("Batch from app {AppId} skipped: the app is not registered (deleted?)", appId);
+            logger.LogWarning("Batch from app {AppId} skipped: the app is deleted or being deleted", appId);
             return;
         }
 

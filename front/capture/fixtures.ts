@@ -114,6 +114,8 @@ export const apps: AppSummary[] = [
     createdAt: iso(1000 * 60 * 60 * 24 * 40),
     lastSeenAt: iso(9_000),
     currentHealth: "Healthy",
+    status: "active",
+    deleteJob: null,
   },
   {
     appId: "checkout-web",
@@ -122,6 +124,8 @@ export const apps: AppSummary[] = [
     createdAt: iso(1000 * 60 * 60 * 24 * 40),
     lastSeenAt: iso(41_000),
     currentHealth: "Degraded",
+    status: "active",
+    deleteJob: null,
   },
   {
     appId: "notifications-worker",
@@ -130,6 +134,8 @@ export const apps: AppSummary[] = [
     createdAt: iso(1000 * 60 * 60 * 24 * 40),
     lastSeenAt: iso(126_000),
     currentHealth: "Healthy",
+    status: "active",
+    deleteJob: null,
   },
   {
     appId: "legacy-billing",
@@ -138,6 +144,8 @@ export const apps: AppSummary[] = [
     createdAt: iso(1000 * 60 * 60 * 24 * 40),
     lastSeenAt: iso(1000 * 60 * 60 * 30),
     currentHealth: null,
+    status: "active",
+    deleteJob: null,
   },
 ];
 

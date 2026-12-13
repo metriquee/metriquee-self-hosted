@@ -87,6 +87,8 @@ export interface AppSummary {
   createdAt: string; // ISO-8601 UTC
   lastSeenAt: string | null; // ISO-8601 UTC
   currentHealth: HealthStatus | null;
+  status: "active" | "deleting";
+  deleteJob: JobView | null; // progress while the app is being deleted
 }
 
 // ---- Shared value objects ----

@@ -13,7 +13,9 @@ public sealed record AppSummary(
     string Env,
     DateTime CreatedAt,
     DateTimeOffset? LastSeenAt,
-    string? CurrentHealth);
+    string? CurrentHealth,
+    string Status,
+    JobView? DeleteJob);
 
 // Registration request body for POST /api/apps. Without a retention the app starts from the defaults.
 public sealed record RegisterAppRequest(

@@ -12,7 +12,7 @@ import type { AppSummary } from "../lib/types";
 
 export function AppsPage() {
   const navigate = useNavigate();
-  const { data, isLoading, error, refetch } = useApps();
+  const { data, isLoading, error, refetch } = useApps({ includeDeleting: true });
   const { canEdit } = useRole();
   const [registerOpen, setRegisterOpen] = useState(false);
   const [editApp, setEditApp] = useState<AppSummary | null>(null);
@@ -44,6 +44,7 @@ export function AppsPage() {
       ) : (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 12 }}>
           {data.map((a) => {
+            if (a.status === "deleting") return <DeletingApp key={a.appId} app={a} />;
             const hm = healthMeta(a.currentHealth);
             return (
               // minWidth:0 lets the 1fr track shrink below its content width.
@@ -93,6 +94,35 @@ export function AppsPage() {
       {editApp && <EditAppModal app={editApp} onClose={() => setEditApp(null)} />}
       {deleteApp && <DeleteAppDialog app={deleteApp} onClose={() => setDeleteApp(null)} />}
       {keysApp && <AppKeysModal app={keysApp} onClose={() => setKeysApp(null)} />}
+    </div>
+  );
+}
+
+// An app being deleted: its keys no longer work and the cleanup job's progress is shown until it is gone.
+function DeletingApp({ app }: { app: AppSummary }) {
+  const job = app.deleteJob;
+  const pct = job && job.stepsTotal > 0 ? Math.round((job.stepsDone / job.stepsTotal) * 100) : 0;
+  const failed = job?.status === "failed";
+  return (
+    <div className="card" style={{ padding: "16px 18px", minWidth: 0, opacity: 0.85 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 11, marginBottom: 12 }}>
+        <span style={{ fontSize: "var(--fs-body)", fontWeight: "var(--fw-bold)", textDecoration: "line-through" }}>{app.name}</span>
+        <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", padding: "2px 6px", borderRadius: "var(--r-sm)", background: "var(--surface-2)" }}>{app.env}</span>
+        <span style={{ flex: 1 }} />
+        <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", color: failed ? "var(--err)" : "var(--warn)" }}>{failed ? "Deletion failed" : "Deleting"}</span>
+      </div>
+      <div role="status" style={{ fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
+        {failed
+          ? `The cleanup stopped: ${job?.error ?? "unknown error"}. Delete the app again to retry.`
+          : !job || job.status === "queued"
+            ? "Keys revoked. Waiting for the worker to delete the data…"
+            : `Keys revoked. Deleting data… ${pct}%${job.currentStep ? ` (${job.currentStep})` : ""}`}
+      </div>
+      {!failed && (
+        <div style={{ marginTop: 8, height: 4, background: "var(--surface-3)", borderRadius: 2, overflow: "hidden" }}>
+          <div style={{ width: `${pct}%`, height: "100%", background: "var(--warn)", transition: "width .3s" }} />
+        </div>
+      )}
     </div>
   );
 }

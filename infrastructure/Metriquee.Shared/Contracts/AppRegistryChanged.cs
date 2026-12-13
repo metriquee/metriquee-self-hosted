@@ -20,7 +20,7 @@ public static class AppRegistryChanges
     /// <summary>An app was created together with its first ingest key.</summary>
     public const string AppCreated = "app-created";
 
-    /// <summary>An app was deleted; all of its ingest keys stop working.</summary>
+    /// <summary>An app is being deleted; all of its ingest keys stop working at once.</summary>
     public const string AppDeleted = "app-deleted";
 
     /// <summary>A new ingest key was added to an existing app.</summary>

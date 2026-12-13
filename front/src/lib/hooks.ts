@@ -36,6 +36,7 @@ import type {
   LogLevelRule,
   LogLevelsConfig,
   AppRetention,
+  JobView,
   Retention,
   IssueView,
   Me,
@@ -244,10 +245,14 @@ export interface HttpFilters {
   minDuration?: number;
 }
 
-export function useApps() {
+// Registered apps. Apps being deleted are left out unless asked for (the Apps page shows their
+// progress); the list polls while any deletion runs.
+export function useApps({ includeDeleting = false }: { includeDeleting?: boolean } = {}) {
   return useQuery({
     queryKey: ["apps"],
     queryFn: ({ signal }) => api.get<AppSummary[]>("/api/apps", undefined, signal),
+    select: includeDeleting ? undefined : (apps: AppSummary[]) => apps.filter((a) => a.status !== "deleting"),
+    refetchInterval: (q) => (q.state.data?.some((a) => a.status === "deleting") ? 2000 : false),
   });
 }
 
@@ -767,10 +772,15 @@ export function useSaveAppRetention(appId: string) {
   });
 }
 
+// Deleting needs the app's exact name as confirmation; the server answers with the cleanup job.
 export function useDeleteApp() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (appId: string) => api.del<void>(`/api/apps/${appId}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["apps"] }),
+    mutationFn: ({ appId, name }: { appId: string; name: string }) =>
+      api.del<JobView>(`/api/apps/${appId}?confirm=${encodeURIComponent(name)}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["apps"] });
+      qc.invalidateQueries({ queryKey: ["storage"] });
+    },
   });
 }

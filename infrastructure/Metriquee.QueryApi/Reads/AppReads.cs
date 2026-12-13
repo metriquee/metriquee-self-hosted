@@ -2,12 +2,14 @@ using Metriquee.QueryApi.Common;
 using Metriquee.QueryApi.Apps;
 using Metriquee.QueryApi.Models;
 using Metriquee.QueryApi.Storage;
+using Metriquee.Shared.Apps;
+using Metriquee.Shared.Jobs;
 using MongoDB.Bson;
 using MongoDB.Driver;
 
 namespace Metriquee.QueryApi.Reads;
 
-public sealed class AppReads(MongoCollections collections, HealthReads health, AppRegistry registry)
+public sealed class AppReads(MongoCollections collections, HealthReads health, AppRegistry registry, JobStore jobs)
 {
     private static readonly string[] AllCollections =
     [
@@ -21,11 +23,25 @@ public sealed class AppReads(MongoCollections collections, HealthReads health, A
     public async Task<IReadOnlyList<AppSummary>> AllAsync(CancellationToken ct)
     {
         var summaries = new List<AppSummary>();
+        var deleting = registry.All.Any(a => a.Status == AppStatuses.Deleting)
+            ? (await jobs.ActiveAsync(ct)).Where(j => j.Type == JobTypes.AppDelete).ToDictionary(j => j.AppId)
+            : [];
         foreach (var app in registry.All)
+        {
+            if (app.Status == AppStatuses.Deleting)
+            {
+                // Its data is going away: no activity lookups, just the deletion's progress.
+                summaries.Add(new AppSummary(app.AppId, app.Name, app.Env, app.CreatedAt, null, null, app.Status,
+                    deleting.TryGetValue(app.AppId, out var job) ? JobView.From(job) : null));
+                continue;
+            }
+
             summaries.Add(new AppSummary(
                 app.AppId, app.Name, app.Env, app.CreatedAt,
                 await LastSeenAsync(app.AppId, ct),
-                await health.CurrentStatusAsync(app.AppId, ct)));
+                await health.CurrentStatusAsync(app.AppId, ct),
+                app.Status, null));
+        }
 
         return summaries.OrderByDescending(s => s.LastSeenAt ?? DateTimeOffset.MinValue).ToList();
     }

@@ -182,6 +182,7 @@ Common query params: `from`, `to` (UTC), `limit`, `cursor`. All responses are JS
 | GET | `/api/apps` | — | `[{ appId, name, registered, lastSeenAt, currentHealth }]` | `401` |
 | POST | `/api/apps` | `{ name, env? }` | `201 { appId, name, env, apiKey }` (key returned once; persisted to `app_registry`, valid for ingestion immediately) | `400`, `401` |
 
+| DELETE | `/api/apps/{appId}?confirm=<name>` | — (admin) | `202` + the `app-delete` job: every key is revoked at once (`app-deleted` event), the app turns `deleting` (listed with the job's progress, no longer readable), then a worker deletes its telemetry, search documents, own alert rules and state, alert history, and finally the app | `400` name does not match, `404` |
 | GET | `/api/apps/{appId}/log-levels` | — | `{ version, isDefault, rules:[{category, level}] }` | `404` |
 | PUT | `/api/apps/{appId}/log-levels` | `{ rules:[{category, level}] }` (admin) | same as GET, `version` raised | `400` bad category/level/duplicate, `404` |
 | DELETE | `/api/apps/{appId}/log-levels` | — (admin) | back to the defaults, `version` raised | `404` |

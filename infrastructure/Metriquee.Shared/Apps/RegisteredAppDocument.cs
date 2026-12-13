@@ -18,6 +18,14 @@ public sealed class RegisteredAppDocument
     public DateTime CreatedAt { get; set; }
     public List<IngestKeyDocument> Keys { get; set; } = [];
 
+    /// <summary>
+    ///     <see cref="AppStatuses.Active" />, or <see cref="AppStatuses.Deleting" /> from the moment an operator
+    ///     deletes the app until the app-delete job has removed its data and then the app itself.
+    /// </summary>
+    public string Status { get; set; } = AppStatuses.Active;
+
+    [BsonIgnore] public bool IsDeleting => Status == AppStatuses.Deleting;
+
     /// <summary>How long each kind of the app's telemetry is kept; set when the app is registered.</summary>
     public RetentionPolicy Retention { get; set; } = RetentionPolicy.Defaults;
 
@@ -83,3 +91,9 @@ public sealed class IngestKeyDocument
 
 /// <summary>Which app and key an accepted ingest key belongs to.</summary>
 public readonly record struct IngestKeyRef(string AppId, string KeyId);
+
+public static class AppStatuses
+{
+    public const string Active = "active";
+    public const string Deleting = "deleting";
+}

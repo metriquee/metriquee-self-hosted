@@ -110,14 +110,27 @@ public static class QueryEndpoints
                 : Results.Ok(new { appId = doc.AppId, name = doc.Name, env = doc.Env });
         }).RequireRole(OperatorRoles.Admin);
 
-        // Delete an app: removes it from the registry; the app-registry event makes the ingest API drop
-        // all of its keys at once. Stored telemetry is left to age out by retention.
+        // Delete an app at once: the operator types its name to confirm (?confirm=<name>). Every key is
+        // revoked and the app-registry event makes the ingest API refuse them immediately; the app shows as
+        // "deleting" while a worker job removes its data (Mongo, search, alert rules and history), then the
+        // app itself. 202 with the job, whose progress the app list shows.
         api.MapDelete("/apps/{appId}", async Task<IResult> (
-            string appId, RegisteredAppStore store, AppRegistryEvents events, CancellationToken ct) =>
+            string appId, string? confirm, RegisteredAppStore store, JobStore jobs, AppRegistryEvents events,
+            CancellationToken ct) =>
         {
-            var deleted = await store.DeleteAsync(appId, ct);
-            if (deleted) await events.PublishAsync(appId, AppRegistryChanges.AppDeleted, ct);
-            return deleted ? Results.NoContent() : ApiResults.NotFound($"No registered app '{appId}'.");
+            var app = store.ByAppId(appId);
+            if (app is null) return ApiResults.NotFound($"No registered app '{appId}'.");
+            if (!string.Equals(confirm?.Trim(), app.Name, StringComparison.Ordinal))
+                return ApiResults.BadRequest("To delete the app, pass its exact name as 'confirm'.");
+
+            var running = (await jobs.RecentForAppAsync(appId, ct)).FirstOrDefault(j =>
+                j.Type == JobTypes.AppDelete && j.Status is JobStatuses.Queued or JobStatuses.Running);
+            if (running is not null) return Results.Accepted($"/api/jobs/{running.Id}", JobView.From(running));
+
+            await store.MarkDeletingAsync(appId, ct);
+            await events.PublishAsync(appId, AppRegistryChanges.AppDeleted, ct);
+            var job = await jobs.EnqueueAsync(JobTypes.AppDelete, appId, ct);
+            return Results.Accepted($"/api/jobs/{job.Id}", JobView.From(job));
         }).RequireRole(OperatorRoles.Admin);
 
         // How long each kind of the app's telemetry is kept. A change applies to data already stored too:

@@ -41,6 +41,7 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<BatchLogConsumerSe
 // Background jobs the query API queues (retention changes, app deletion), and search maintenance.
 builder.Services.AddSingleton<SearchMaintenance>();
 builder.Services.AddSingleton<IJobHandler, RetentionApplyJob>();
+builder.Services.AddSingleton<IJobHandler, AppDeleteJob>();
 builder.Services.AddSingleton<JobRunnerService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<JobRunnerService>());
 builder.Services.TryAddSingleton(TimeProvider.System);

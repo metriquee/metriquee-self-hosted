@@ -242,7 +242,7 @@ public class QueryApiTests(MongoFixture mongo)
     }
 
     [SkippableFact]
-    public async Task Creating_and_deleting_an_app_announces_the_key_change()
+    public async Task Deleting_an_app_revokes_its_keys_at_once_and_queues_the_cleanup()
     {
         Skip.IfNot(mongo.Available, "Docker is not available.");
         await using var ctx = NewContext();
@@ -252,11 +252,30 @@ public class QueryApiTests(MongoFixture mongo)
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var appId = (await created.Content.ReadFromJsonAsync<JsonElement>(Json)).GetProperty("appId").GetString()!;
 
-        var deleted = await client.DeleteAsync($"/api/apps/{appId}");
-        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        // The operator has to type the app's name.
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.DeleteAsync($"/api/apps/{appId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.DeleteAsync($"/api/apps/{appId}?confirm=order")).StatusCode);
+
+        var deleted = await client.DeleteAsync($"/api/apps/{appId}?confirm=orders");
+        Assert.Equal(HttpStatusCode.Accepted, deleted.StatusCode);
+        var job = await deleted.Content.ReadFromJsonAsync<JobView>(Json);
+        Assert.Equal(JobTypes.AppDelete, job!.Type);
+
+        // Its keys stop working at once; the app stays listed as deleting until the worker job finishes,
+        // and its data is no longer readable. Asking again returns the same job.
+        var store = ctx.Factory.Services.GetRequiredService<RegisteredAppStore>();
+        Assert.True(store.ByAppId(appId)!.IsDeleting);
+        Assert.All(store.ByAppId(appId)!.Keys, k => Assert.False(k.IsActive));
+        var listed = await client.GetFromJsonAsync<List<AppSummary>>("/api/apps", Json);
+        Assert.Equal(AppStatuses.Deleting, listed!.Single(a => a.AppId == appId).Status);
+        Assert.Equal(job.Id, listed.Single(a => a.AppId == appId).DeleteJob!.Id);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/apps/{appId}/overview")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync($"/api/apps/{appId}/keys", null)).StatusCode);
+        var again = await (await client.DeleteAsync($"/api/apps/{appId}?confirm=orders")).Content.ReadFromJsonAsync<JobView>(Json);
+        Assert.Equal(job.Id, again!.Id);
 
         // Deleting an unknown app changes nothing, so nothing is announced.
-        Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync("/api/apps/unknown")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync("/api/apps/unknown?confirm=x")).StatusCode);
 
         var events = ctx.Factory.Published.Messages
             .Where(m => m.Exchange == RabbitMqSettings.AppRegistryExchangeName)
