@@ -27,7 +27,7 @@ Conventions worth knowing before you change code. Authoritative detail:
   its **own** read models on purpose, coupled only by BSON field names + the `DateTimeOffset`
   representation.
 - **Config**: everything is env-overridable (`Section__Key` / `Section__Key__0`); committed
-  `appsettings.json` hold **dev defaults only** — change them for any real deployment.
+  `appsettings.json` hold **no credentials**; passwords come only from `.env` (no defaults anywhere).
 - **Extensibility**: a new alert channel is one `INotificationProvider` class + a DI registration in
   `Metriquee.Shared/Alerting`; a custom health check implements `IMetriqueeChecker`.
 

@@ -8,7 +8,7 @@ Use this when you're working on the dashboard or on an agent and just need a bac
 
 ```bash
 cd infrastructure
-cp .env.example .env                 # optional; dev defaults work without it
+./dev-env.sh                         # or .\dev-env.ps1 — writes .env with random passwords
 docker compose up -d                 # pulls the release images, no compiling
 ```
 
@@ -79,7 +79,8 @@ dotnet run   --project Metriquee.QueryApi
 | http://localhost:8081 | mongo-express | dev only |
 | http://localhost:81 | Nginx Proxy Manager | dev only |
 
-Credentials shown in the READMEs are dev defaults — override them in `.env`. The storage services
+There are no default passwords: `./dev-env.sh` / `.\dev-env.ps1` generates them into `.env` (look
+there for the RabbitMQ, Kibana or mongo-express login). The storage services
 publish host ports only with `docker-compose.dev.yml`; running the backend with `dotnet run` (above)
 needs the dev overlay up so it can reach them on localhost.
 

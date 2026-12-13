@@ -142,29 +142,25 @@ Ok "Mode: $mode"
 
 # --- 5. credentials ---------------------------------------------------------
 Write-Host ''
-$credChoice = Read-Choice 'How should credentials be set?' 2 @(
-  'Keep built-in dev defaults (NOT for production)',
+# There are no default passwords: each one is generated, and in manual mode the
+# generated value is what pressing Enter keeps.
+$credChoice = Read-Choice 'How should credentials be set?' 1 @(
   'Generate strong random passwords',
-  'Enter them manually')
+  'Enter them manually (Enter keeps a generated password)')
 
 $cfg = [ordered]@{
-  MONGO_USER = 'root';       MONGO_PASSWORD = 'rootpassword'
-  RABBITMQ_USER = 'admin';   RABBITMQ_PASSWORD = 'admin'
-  MINIO_USER = 'minioadmin'; MINIO_PASSWORD = 'minioadmin'
-  ELASTIC_PASSWORD = 'ela_pass'
-  ES_APP_USER = 'metriquee'; ES_APP_PASSWORD = 'metriquee'
-  KIBANA_PASSWORD = 'kibana_pass'
-  MONGO_EXPRESS_USER = 'admin'; MONGO_EXPRESS_PASSWORD = 'admin'
+  MONGO_USER = 'root'
+  RABBITMQ_USER = 'admin'
+  MINIO_USER = 'minioadmin'
+  ES_APP_USER = 'metriquee'
+  MONGO_EXPRESS_USER = 'admin'
+}
+foreach ($k in @('MONGO_PASSWORD', 'RABBITMQ_PASSWORD', 'MINIO_PASSWORD', 'ELASTIC_PASSWORD', 'ES_APP_PASSWORD', 'KIBANA_PASSWORD', 'MONGO_EXPRESS_PASSWORD')) {
+  $cfg[$k] = New-Pass
 }
 
 switch ($credChoice) {
   2 {
-    foreach ($k in @('MONGO_PASSWORD', 'RABBITMQ_PASSWORD', 'MINIO_PASSWORD', 'ELASTIC_PASSWORD', 'ES_APP_PASSWORD', 'KIBANA_PASSWORD', 'MONGO_EXPRESS_PASSWORD')) {
-      $cfg[$k] = New-Pass
-    }
-    Ok 'Generated strong random passwords.'
-  }
-  3 {
     $cfg.MONGO_USER       = Read-Default 'MongoDB username' $cfg.MONGO_USER
     $cfg.MONGO_PASSWORD   = Read-Default 'MongoDB password (URL-safe: letters/digits)' $cfg.MONGO_PASSWORD
     $cfg.RABBITMQ_USER    = Read-Default 'RabbitMQ username' $cfg.RABBITMQ_USER
@@ -174,7 +170,7 @@ switch ($credChoice) {
     $cfg.ELASTIC_PASSWORD = Read-Default "Elasticsearch 'elastic' password" $cfg.ELASTIC_PASSWORD
     $cfg.ES_APP_PASSWORD  = Read-Default 'Elasticsearch app-user password' $cfg.ES_APP_PASSWORD
   }
-  default { Warn 'Using built-in dev default credentials.' }
+  default { Ok 'Generated strong random passwords.' }
 }
 
 # --- 6. host + ports --------------------------------------------------------

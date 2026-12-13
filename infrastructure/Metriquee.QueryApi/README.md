@@ -90,8 +90,9 @@ Errors are RFC7807 `problem+json`: `400` (bad params), `401` (auth), `404` (unkn
 }
 ```
 
-Apps/keys and operator accounts are **not** in config — they live in Mongo. Change the dev defaults
-and prefer env vars / secrets for any real deployment.
+Apps/keys and operator accounts are **not** in config — they live in Mongo. The committed
+`appsettings.json` has no credentials; the Mongo connection string and the MinIO / Elasticsearch
+logins come from env vars (compose fills them from `.env`).
 
 ## Run
 

@@ -184,4 +184,4 @@ redelivery. `ProcessHealthEvents` normalizes `JsonElement` health `data` to CLR 
   as a native BSON UTC date on both write and read sides.
 - **RabbitMQ**: durable fanout exchange `batch-log-received`, durable queue of the same name,
   persistent messages stamped with a `MessageId`.
-- **Config**: env-overridable; committed `appsettings.json` hold dev defaults only.
+- **Config**: env-overridable; committed `appsettings.json` hold no credentials (they come from `.env`).

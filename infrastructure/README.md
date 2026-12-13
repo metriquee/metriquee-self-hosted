@@ -78,7 +78,7 @@ Set `METRIQUEE_VERSION` to pin a release, `METRIQUEE_DIR` to choose the install 
 ### Manual
 
 ```bash
-cp .env.example .env   # set METRIQUEE_VERSION, change the passwords
+cp .env.example .env   # set METRIQUEE_VERSION and every *_PASSWORD (no defaults)
 docker compose up -d   # production (core services only)
 ```
 
@@ -124,9 +124,10 @@ docker compose up -d
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
 ```
 
-All credentials and host ports are overridable via `.env` (see [`.env.example`](.env.example)). The
-compose files keep working with built-in dev defaults when no `.env` is present — **change the
-passwords for any real deployment.**
+All credentials and host ports live in `.env` (see [`.env.example`](.env.example)). **There are no
+default passwords:** compose refuses to start while any `*_PASSWORD` is empty. The installers generate
+them; for local development run `./dev-env.sh` (or `.\dev-env.ps1`), which writes a `.env` with random
+passwords.
 
 Local dev without containers:
 
@@ -146,15 +147,15 @@ dotnet run   --project Metriquee.QueryApi
 | http://localhost:3000 | Dashboard | production |
 | http://localhost:5000 | Ingest API | production |
 | http://localhost:5001 | Query API | production |
-| http://localhost:15672 | RabbitMQ (`admin` / `admin`) | **dev only** |
-| http://localhost:9001 | MinIO console (`minioadmin` / `minioadmin`) | **dev only** |
+| http://localhost:15672 | RabbitMQ (`RABBITMQ_USER` / `RABBITMQ_PASSWORD`) | **dev only** |
+| http://localhost:9001 | MinIO console (`MINIO_USER` / `MINIO_PASSWORD`) | **dev only** |
 | localhost:27017 / :9200 / :5672 | MongoDB / Elasticsearch / AMQP | **dev only** |
 | http://localhost:8080 | nginx (reverse proxy → ingest API) | **dev only** |
-| http://localhost:5601 | Kibana (`elastic` / `ela_pass`) | **dev only** |
-| http://localhost:8081 | mongo-express (`admin` / `admin`) | **dev only** |
+| http://localhost:5601 | Kibana (`elastic` / `ELASTIC_PASSWORD`) | **dev only** |
+| http://localhost:8081 | mongo-express (`MONGO_EXPRESS_USER` / `MONGO_EXPRESS_PASSWORD`) | **dev only** |
 | http://localhost:81 | Nginx Proxy Manager (`admin@example.com` / `changeme`) | **dev only** |
 
-Credentials shown are the dev defaults; override them in `.env`. In production the storage services
+Logins come from `.env`. In production the storage services
 (MongoDB, Elasticsearch, RabbitMQ, MinIO) publish no host ports; they are reachable only on the
 internal Docker network.
 
@@ -179,7 +180,7 @@ query URLs.
 ## Configuration
 
 Everything is environment-overridable (`Section__Key` / `Section__Key__0`). The committed
-`appsettings.json` files carry **dev defaults only** — change them for any real deployment.
+`appsettings.json` files carry no credentials — compose passes them in from `.env`.
 
 | Setting | Where | Dev default |
 |---|---|---|

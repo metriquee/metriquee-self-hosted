@@ -111,8 +111,8 @@ curl -fsSLO https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/ma
 curl -fsSL -o .env https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/main/infrastructure/.env.example
 ```
 
-Then edit `.env` — at minimum set `METRIQUEE_VERSION` to the release you want and change the
-passwords — and start it:
+Then edit `.env` — at minimum set `METRIQUEE_VERSION` to the release you want and fill in every
+`*_PASSWORD` (there are no default passwords; `openssl rand -hex 16` gives a good value) — and start it:
 
 ```bash
 docker compose up -d
@@ -236,8 +236,9 @@ Component detail: [`front/README.md`](front/README.md) · [`infrastructure/READM
 
 MongoDB, Elasticsearch, RabbitMQ and MinIO publish no host ports in production. Their ports and the
 dev-only tools (RabbitMQ management, Kibana, mongo-express, Nginx Proxy Manager) come with the dev overlay — see
-[instructions/05-deployment.md](instructions/05-deployment.md). **Credentials in the compose files are
-dev defaults — change them in `.env` for any real deployment.**
+[instructions/05-deployment.md](instructions/05-deployment.md). **There are no default passwords:** the
+installer generates them, and for local development `infrastructure/dev-env.sh` (or `dev-env.ps1`)
+writes a `.env` with random ones.
 
 ## Security in one glance
 

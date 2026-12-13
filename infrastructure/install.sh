@@ -163,28 +163,23 @@ ok "Mode: $MODE"
 
 # --- 5. credentials ---------------------------------------------------------
 echo
-choose CRED_CHOICE "How should credentials be set?" 2 \
-  "Keep built-in dev defaults (NOT for production)" \
+# There are no default passwords: each one is generated, and in manual mode the
+# generated value is what pressing Enter keeps.
+choose CRED_CHOICE "How should credentials be set?" 1 \
   "Generate strong random passwords" \
-  "Enter them manually"
+  "Enter them manually (Enter keeps a generated password)"
 
-# defaults
-MONGO_USER=root;        MONGO_PASSWORD=rootpassword
-RABBITMQ_USER=admin;    RABBITMQ_PASSWORD=admin
-MINIO_USER=minioadmin;  MINIO_PASSWORD=minioadmin
-ELASTIC_PASSWORD=ela_pass
-ES_APP_USER=metriquee; ES_APP_PASSWORD=metriquee
-KIBANA_PASSWORD=kibana_pass
-MONGO_EXPRESS_USER=admin; MONGO_EXPRESS_PASSWORD=admin
+MONGO_USER=root
+RABBITMQ_USER=admin
+MINIO_USER=minioadmin
+ES_APP_USER=metriquee
+MONGO_EXPRESS_USER=admin
+MONGO_PASSWORD="$(gen_pass)"; RABBITMQ_PASSWORD="$(gen_pass)"; MINIO_PASSWORD="$(gen_pass)"
+ELASTIC_PASSWORD="$(gen_pass)"; ES_APP_PASSWORD="$(gen_pass)"; KIBANA_PASSWORD="$(gen_pass)"
+MONGO_EXPRESS_PASSWORD="$(gen_pass)"
 
 case "$CRED_CHOICE" in
   2)
-    MONGO_PASSWORD="$(gen_pass)"; RABBITMQ_PASSWORD="$(gen_pass)"; MINIO_PASSWORD="$(gen_pass)"
-    ELASTIC_PASSWORD="$(gen_pass)"; ES_APP_PASSWORD="$(gen_pass)"; KIBANA_PASSWORD="$(gen_pass)"
-    MONGO_EXPRESS_PASSWORD="$(gen_pass)"
-    ok "Generated strong random passwords."
-    ;;
-  3)
     ask MONGO_USER       "MongoDB username"        "$MONGO_USER"
     ask MONGO_PASSWORD   "MongoDB password (URL-safe: letters/digits)" "$MONGO_PASSWORD"
     ask RABBITMQ_USER    "RabbitMQ username"       "$RABBITMQ_USER"
@@ -195,7 +190,7 @@ case "$CRED_CHOICE" in
     ask ES_APP_PASSWORD  "Elasticsearch app-user password"  "$ES_APP_PASSWORD"
     ;;
   *)
-    warn "Using built-in dev default credentials."
+    ok "Generated strong random passwords."
     ;;
 esac
 
