@@ -1,6 +1,7 @@
 import { QUERY_API_BASE } from "../lib/auth";
 import { useRetention, useRole, useVersion } from "../lib/hooks";
 import { UsersCard } from "../components/UsersCard";
+import { AccountCard } from "../components/AccountCard";
 import { Card, ProblemBanner, Skeleton } from "../components/ui";
 
 export function SettingsPage() {
@@ -15,6 +16,7 @@ export function SettingsPage() {
         <p style={{ margin: "4px 0 0", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>Instance configuration and, for superadmins, user management.</p>
       </div>
 
+      <AccountCard />
       {isSuperAdmin && <UsersCard />}
 
       <Card style={{ padding: "6px 18px", marginBottom: 14 }}>

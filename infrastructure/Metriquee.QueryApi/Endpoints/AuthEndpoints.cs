@@ -35,7 +35,7 @@ public static class AuthEndpoints
         // Only the first account can self-register (it becomes the superadmin); after that registration
         // is closed unless AllowRegistration re-opens it.
         auth.MapPost("/register", async Task<IResult> (
-            AuthRequest? request, OperatorUserStore users, OperatorSessionStore sessions,
+            AuthRequest? request, HttpContext http, OperatorUserStore users, OperatorSessionStore sessions,
             IOptions<OperatorAuthSettings> settings, CancellationToken ct) =>
         {
             if (!TryNormalize(request, out var email, out var password, out var error))
@@ -59,12 +59,13 @@ public static class AuthEndpoints
                 RegisterLock.Release();
             }
 
-            var (token, expiresAt) = await sessions.CreateAsync(email, ct);
+            var (token, expiresAt) = await sessions.CreateAsync(email, http, ct);
             return Results.Ok(new AuthResponse(token, email, expiresAt));
         });
 
         auth.MapPost("/login", async Task<IResult> (
-            AuthRequest? request, OperatorUserStore users, OperatorSessionStore sessions, CancellationToken ct) =>
+            AuthRequest? request, HttpContext http, OperatorUserStore users, OperatorSessionStore sessions,
+            CancellationToken ct) =>
         {
             if (request is null || string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
                 return ApiResults.Unauthorized("Invalid email or password.");
@@ -79,7 +80,7 @@ public static class AuthEndpoints
             if (user.Disabled)
                 return ApiResults.Forbidden("This account is deactivated. Ask a superadmin to reactivate it.");
 
-            var (token, expiresAt) = await sessions.CreateAsync(email, ct);
+            var (token, expiresAt) = await sessions.CreateAsync(email, http, ct);
             return Results.Ok(new AuthResponse(token, email, expiresAt));
         });
 
@@ -90,7 +91,7 @@ public static class AuthEndpoints
             return Results.Ok(new MeResponse(op.Email, op.Role));
         }).AddEndpointFilter<OperatorAuthFilter>();
 
-        // An invite link: the dashboard shows who it is for before asking for a password.
+        // An invite or password-reset link: the dashboard shows who it is for before asking for a password.
         auth.MapGet("/invites/{token}", async Task<IResult> (
             string token, OperatorInviteStore invites, CancellationToken ct) =>
         {
@@ -100,26 +101,90 @@ public static class AuthEndpoints
                 : Results.Ok(new InviteInfoResponse(invite.Kind, invite.Email, invite.Role, invite.ExpiresAt));
         });
 
-        // Accepting an invite creates the account with the invited role and signs it in. The link works once.
+        // Accepting an invite creates the account with the invited role; a password-reset link sets a new
+        // password and ends every other session of that account. Either way the link works once and the
+        // browser is signed in.
         auth.MapPost("/invites/{token}/accept", async Task<IResult> (
-            string token, AcceptInviteRequest? request, OperatorInviteStore invites, OperatorUserStore users,
-            OperatorSessionStore sessions, CancellationToken ct) =>
+            string token, AcceptInviteRequest? request, HttpContext http, OperatorInviteStore invites,
+            OperatorUserStore users, OperatorSessionStore sessions, CancellationToken ct) =>
         {
             if (PasswordRules.Check(request?.Password) is { } problem)
                 return ApiResults.BadRequest(problem);
+            const string gone = "This link is invalid, was already used, or has expired.";
 
             var invite = await invites.FindOpenAsync(token, ct);
-            if (invite is null || invite.Kind != OperatorInviteKinds.Invite)
-                return ApiResults.NotFound("This link is invalid, was already used, or has expired.");
-            if (await users.ExistsAsync(invite.Email, ct))
-                return ApiResults.Conflict("An account with this email already exists.");
-            if (!await invites.ConsumeAsync(token, ct))
-                return ApiResults.NotFound("This link is invalid, was already used, or has expired.");
+            if (invite is null) return ApiResults.NotFound(gone);
 
-            await users.CreateAsync(invite.Email, PasswordHasher.Hash(request!.Password), invite.Role, ct);
-            var (sessionToken, expiresAt) = await sessions.CreateAsync(invite.Email, ct);
+            var existing = await users.FindAsync(invite.Email, ct);
+            if (invite.Kind == OperatorInviteKinds.Invite && existing is not null)
+                return ApiResults.Conflict("An account with this email already exists.");
+            if (invite.Kind == OperatorInviteKinds.PasswordReset && existing is null)
+                return ApiResults.NotFound(gone);
+            if (existing is { Disabled: true })
+                return ApiResults.Forbidden("This account is deactivated. Ask a superadmin to reactivate it.");
+            if (!await invites.ConsumeAsync(token, ct)) return ApiResults.NotFound(gone);
+
+            var hash = PasswordHasher.Hash(request!.Password);
+            if (invite.Kind == OperatorInviteKinds.Invite)
+            {
+                await users.CreateAsync(invite.Email, hash, invite.Role, ct);
+            }
+            else
+            {
+                await users.SetPasswordAsync(invite.Email, hash, ct);
+                await sessions.RevokeAllForAsync(invite.Email, ct);
+            }
+
+            var (sessionToken, expiresAt) = await sessions.CreateAsync(invite.Email, http, ct);
             return Results.Ok(new AuthResponse(sessionToken, invite.Email, expiresAt));
         });
+
+        // Changing the password needs the current one and signs out every other session.
+        auth.MapPost("/password", async Task<IResult> (
+            ChangePasswordRequest? request, HttpContext http, OperatorUserStore users, OperatorSessionStore sessions,
+            CancellationToken ct) =>
+        {
+            var op = http.RequireOperator();
+            if (request is null || string.IsNullOrEmpty(request.CurrentPassword))
+                return ApiResults.BadRequest("Field 'currentPassword' is required.");
+            if (PasswordRules.Check(request.NewPassword) is { } problem)
+                return ApiResults.BadRequest(problem);
+
+            var user = await users.FindAsync(op.Email, ct);
+            if (user is null || !PasswordHasher.Verify(request.CurrentPassword, user.PasswordHash))
+                return ApiResults.BadRequest("The current password is not correct.");
+
+            await users.SetPasswordAsync(op.Email, PasswordHasher.Hash(request.NewPassword), ct);
+            await sessions.RevokeAllForAsync(op.Email, ct, keepId: op.SessionId);
+            return Results.NoContent();
+        }).AddEndpointFilter<OperatorAuthFilter>();
+
+        // The signed-in operator's own sessions: where they are signed in, and a way to end them.
+        auth.MapGet("/sessions", async Task<IResult> (
+            HttpContext http, OperatorSessionStore sessions, CancellationToken ct) =>
+        {
+            var op = http.RequireOperator();
+            var list = await sessions.ListForAsync(op.Email, ct);
+            return Results.Ok(list.Select(s => new SessionView(s.Id, s.UserAgent, s.Ip, s.CreatedAt, s.LastSeenAt,
+                s.ExpiresAt, s.Id == op.SessionId)).ToList());
+        }).AddEndpointFilter<OperatorAuthFilter>();
+
+        auth.MapDelete("/sessions/{id}", async Task<IResult> (
+            string id, HttpContext http, OperatorSessionStore sessions, CancellationToken ct) =>
+        {
+            var op = http.RequireOperator();
+            return await sessions.RevokeByIdAsync(op.Email, id, ct)
+                ? Results.NoContent()
+                : ApiResults.NotFound("No such session.");
+        }).AddEndpointFilter<OperatorAuthFilter>();
+
+        // Sign out everywhere, this browser included.
+        auth.MapDelete("/sessions", async Task<IResult> (
+            HttpContext http, OperatorSessionStore sessions, CancellationToken ct) =>
+        {
+            await sessions.RevokeAllForAsync(http.RequireOperator().Email, ct);
+            return Results.NoContent();
+        }).AddEndpointFilter<OperatorAuthFilter>();
 
         auth.MapPost("/logout", async Task<IResult> (
             HttpContext http, OperatorSessionStore sessions, CancellationToken ct) =>

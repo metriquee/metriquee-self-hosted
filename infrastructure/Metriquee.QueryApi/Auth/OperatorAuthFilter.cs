@@ -17,16 +17,16 @@ public sealed class OperatorAuthFilter(OperatorSessionStore sessions, OperatorUs
             return Results.Unauthorized();
 
         var presented = header[prefix.Length..].Trim();
-        var email = await sessions.ResolveAsync(presented, context.HttpContext.RequestAborted);
+        var session = await sessions.ResolveAsync(presented, context.HttpContext.RequestAborted);
 
-        if (email is null) return Results.Unauthorized();
+        if (session is null) return Results.Unauthorized();
 
         // Read the account on every request, so a role change or removal applies at once.
-        var user = await users.FindAsync(email, context.HttpContext.RequestAborted);
+        var user = await users.FindAsync(session.Email, context.HttpContext.RequestAborted);
         if (user is null || user.Disabled) return Results.Unauthorized();
 
         // Surface the authenticated operator so handlers can attribute writes and check roles.
-        context.HttpContext.Items[OperatorContext.ItemsKey] = new OperatorContext(user.Email, user.Role);
+        context.HttpContext.Items[OperatorContext.ItemsKey] = new OperatorContext(user.Email, user.Role, session.Id);
         return await next(context);
     }
 }

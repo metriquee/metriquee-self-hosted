@@ -55,6 +55,20 @@ public static class UserEndpoints
                 : ApiResults.NotFound("No open invite with that id.");
         });
 
+        // A forgotten password: a 1-hour link that sets a new one. Metriquee sends no email, so the
+        // superadmin passes the link on.
+        users.MapPost("/{email}/reset-link", async Task<IResult> (
+            string email, HttpContext http, OperatorUserStore store, OperatorInviteStore invites,
+            CancellationToken ct) =>
+        {
+            var user = await store.FindAsync(email.Trim().ToLowerInvariant(), ct);
+            if (user is null) return ApiResults.NotFound("No account with that email.");
+
+            var (link, token) = await invites.CreateAsync(
+                OperatorInviteKinds.PasswordReset, user.Email, user.Role, http.RequireOperator().Email, ct);
+            return Results.Ok(new CreatedLinkResponse(link.Id, link.Kind, link.Email, link.Role, link.ExpiresAt, token));
+        });
+
         users.MapPatch("/{email}", async Task<IResult> (
             string email, UpdateUserRequest? request, OperatorUserStore store, OperatorSessionStore sessions,
             CancellationToken ct) =>

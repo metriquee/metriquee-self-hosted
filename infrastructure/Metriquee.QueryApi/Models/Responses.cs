@@ -52,6 +52,8 @@ public sealed record AuthRequest(string Email, string Password);
 
 public sealed record AcceptInviteRequest(string Password);
 
+public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
+
 public sealed record CreateInviteRequest(string Email, string Role);
 
 /// <summary>Either field may be left out to keep its current value.</summary>
@@ -65,6 +67,10 @@ public sealed record MeResponse(string Email, string Role);
 
 /// <summary>What an invite or password-reset link is for, shown before the password is set.</summary>
 public sealed record InviteInfoResponse(string Kind, string Email, string Role, DateTime ExpiresAt);
+
+/// <summary>One open login session; <c>Current</c> marks the one making the request.</summary>
+public sealed record SessionView(string Id, string? UserAgent, string? Ip, DateTime CreatedAt, DateTime LastSeenAt,
+    DateTime ExpiresAt, bool Current);
 
 public sealed record OperatorUserView(string Email, string Role, bool Disabled, DateTime CreatedAt);
 

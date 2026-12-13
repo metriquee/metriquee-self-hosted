@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   useCancelInvite,
   useCreateInvite,
+  useCreateResetLink,
   useDeleteUser,
   useMe,
   useUpdateUser,
@@ -20,7 +21,8 @@ export function UsersCard() {
   const update = useUpdateUser();
   const remove = useDeleteUser();
   const cancel = useCancelInvite();
-  const mutationError = update.error ?? remove.error ?? cancel.error;
+  const resetLink = useCreateResetLink();
+  const mutationError = update.error ?? remove.error ?? cancel.error ?? resetLink.error;
 
   return (
     <Card style={{ padding: "6px 18px", marginBottom: 14 }}>
@@ -33,6 +35,7 @@ export function UsersCard() {
       ) : (
         <>
           {mutationError && <div style={{ paddingTop: 12 }}><ProblemBanner error={mutationError} /></div>}
+          {resetLink.data && <div style={{ paddingBottom: 12 }}><OneTimeLink link={resetLink.data} /></div>}
 
           {users.data!.users.map((u) => {
             const self = u.email === me?.email;
@@ -51,6 +54,14 @@ export function UsersCard() {
                 >
                   {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
                 </select>
+                <button
+                  className="btn"
+                  style={smallBtn}
+                  title="A 1-hour link that sets a new password"
+                  onClick={() => resetLink.mutate(u.email)}
+                >
+                  Reset link
+                </button>
                 <button
                   className="btn"
                   style={smallBtn}

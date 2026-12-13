@@ -344,6 +344,50 @@ public class QueryApiTests(MongoFixture mongo)
         Assert.Null(await ctx.UserAsync("new@test.local"));
     }
 
+    [SkippableFact]
+    public async Task Password_change_and_reset_link_end_other_sessions()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var first = await AuthedAsync(ctx);
+
+        // A second browser of the same operator.
+        var anon = ctx.Factory.CreateClient();
+        var second = ctx.Factory.CreateClient();
+        var login = await anon.PostAsJsonAsync("/api/auth/login", new AuthRequest("operator@test.local", "test-password"));
+        second.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
+            (await login.Content.ReadFromJsonAsync<AuthResponse>(Json))!.Token);
+
+        var sessions = await first.GetFromJsonAsync<List<SessionView>>("/api/auth/sessions", Json);
+        Assert.Equal(2, sessions!.Count);
+        Assert.Single(sessions, s => s.Current);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await first.PostAsJsonAsync("/api/auth/password",
+            new { currentPassword = "wrong-password", newPassword = "changed-password" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await first.PostAsJsonAsync("/api/auth/password",
+            new { currentPassword = "test-password", newPassword = "changed-password" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await first.GetAsync("/api/apps")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await second.GetAsync("/api/apps")).StatusCode);
+
+        // Forgotten password: the superadmin makes a 1-hour link; using it signs out everything else.
+        var made = await first.PostAsync("/api/users/operator@test.local/reset-link", null);
+        var link = (await made.Content.ReadFromJsonAsync<CreatedLinkResponse>(Json))!;
+        Assert.Equal("password-reset", link.Kind);
+        Assert.True(link.ExpiresAt < DateTime.UtcNow.AddHours(1.1));
+        var reset = await anon.PostAsJsonAsync($"/api/auth/invites/{link.Token}/accept", new { password = "reset-password" });
+        Assert.Equal(HttpStatusCode.OK, reset.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await first.GetAsync("/api/apps")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await anon.PostAsJsonAsync("/api/auth/login",
+            new AuthRequest("operator@test.local", "reset-password"))).StatusCode);
+
+        // Sign out everywhere ends the calling session too.
+        var third = ctx.Factory.CreateClient();
+        third.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
+            (await reset.Content.ReadFromJsonAsync<AuthResponse>(Json))!.Token);
+        Assert.Equal(HttpStatusCode.NoContent, (await third.DeleteAsync("/api/auth/sessions")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await third.GetAsync("/api/apps")).StatusCode);
+    }
+
     // ---- helpers ----
 
     private TestContext NewContext(bool allowRegistration = false)

@@ -52,6 +52,7 @@ import type {
   InviteInfo,
   OperatorRole,
   OperatorUser,
+  SessionInfo,
   UsersResponse,
 } from "./types";
 
@@ -134,6 +135,42 @@ export function useAcceptInvite(token: string) {
   });
 }
 
+// ---- The signed-in operator's password and sessions ----
+export function useChangePassword() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { currentPassword: string; newPassword: string }) => api.post<void>("/api/auth/password", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["sessions"] }),
+  });
+}
+
+export function useSessions() {
+  return useQuery({
+    queryKey: ["sessions"],
+    queryFn: ({ signal }) => api.get<SessionInfo[]>("/api/auth/sessions", undefined, signal),
+  });
+}
+
+export function useRevokeSession() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.del<void>(`/api/auth/sessions/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["sessions"] }),
+  });
+}
+
+// Ends every session, this one too, so the dashboard returns to sign-in.
+export function useSignOutEverywhere() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.del<void>("/api/auth/sessions"),
+    onSuccess: () => {
+      clearToken();
+      qc.clear();
+    },
+  });
+}
+
 // ---- Users (superadmin) ----
 export function useUsers(enabled: boolean) {
   return useQuery({
@@ -156,6 +193,12 @@ export function useCancelInvite() {
   return useMutation({
     mutationFn: (id: string) => api.del<void>(`/api/users/invites/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
+  });
+}
+
+export function useCreateResetLink() {
+  return useMutation({
+    mutationFn: (email: string) => api.post<CreatedLink>(`/api/users/${encodeURIComponent(email)}/reset-link`),
   });
 }
 

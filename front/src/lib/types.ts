@@ -34,6 +34,16 @@ export interface InviteInfo {
   expiresAt: string;
 }
 
+export interface SessionInfo {
+  id: string;
+  userAgent: string | null;
+  ip: string | null;
+  createdAt: string;
+  lastSeenAt: string;
+  expiresAt: string;
+  current: boolean;
+}
+
 export interface OperatorUser {
   email: string;
   role: OperatorRole;
