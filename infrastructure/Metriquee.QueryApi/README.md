@@ -84,7 +84,7 @@ Errors are RFC7807 `problem+json`: `400` (bad params), `401` (auth), `404` (unkn
   "Mongo":   { "ConnectionString": "...", "Database": "logging" },
   "RabbitMQ": { "Host": "rabbitmq", "Username": "...", "Password": "..." }, // app/key change events for the ingest API
   "ElasticSearch": { "Url": "http://elasticsearch:9200", "Username": "...", "Password": "...", "Index": "log-events" }, // same cluster the worker indexes into
-  "OperatorAuth": { "SessionTtlHours": 720 },        // login session lifetime
+  "OperatorAuth": { "IdleTimeoutHours": 24, "MaxLifetimeHours": 168 }, // session ends after 24h idle, 7 days at most
   "Ingest":  { "BaseUrl": "", "Port": 5000 },        // ingest URL put into connection strings; empty = derive it from the request
   "QueryLimits": { "DefaultPageSize": 50, "MaxPageSize": 200, "MaxRangeDays": 31 }
 }

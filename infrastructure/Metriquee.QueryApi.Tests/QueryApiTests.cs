@@ -388,6 +388,38 @@ public class QueryApiTests(MongoFixture mongo)
         Assert.Equal(HttpStatusCode.Unauthorized, (await third.GetAsync("/api/apps")).StatusCode);
     }
 
+    [SkippableFact]
+    public async Task Sessions_end_after_a_day_idle_and_a_week_at_most_and_activity_slides_the_expiry()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var client = await AuthedAsync(ctx);
+        var sessions = ctx.Sessions();
+        var session = await sessions.Find(FilterDefinition<OperatorSessionDocument>.Empty).SingleAsync();
+        Assert.InRange(session.ExpiresAt - session.CreatedAt, TimeSpan.FromHours(23.9), TimeSpan.FromHours(24.1));
+
+        // Active 2 minutes ago: the next request moves the expiry 24h past now.
+        var lastSeen = DateTime.UtcNow.AddMinutes(-2);
+        await sessions.UpdateOneAsync(s => s.Id == session.Id, Builders<OperatorSessionDocument>.Update
+            .Set(s => s.LastSeenAt, lastSeen).Set(s => s.ExpiresAt, lastSeen.AddHours(24)));
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/apps")).StatusCode);
+        var slid = await sessions.Find(s => s.Id == session.Id).SingleAsync();
+        Assert.True(slid.ExpiresAt > DateTime.UtcNow.AddHours(23.9));
+
+        // Signed in 6 days 23 hours ago: activity cannot push it past 7 days.
+        var created = DateTime.UtcNow.AddDays(-7).AddHours(1);
+        await sessions.UpdateOneAsync(s => s.Id == session.Id, Builders<OperatorSessionDocument>.Update
+            .Set(s => s.CreatedAt, created).Set(s => s.LastSeenAt, lastSeen));
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/apps")).StatusCode);
+        var capped = await sessions.Find(s => s.Id == session.Id).SingleAsync();
+        Assert.True(capped.ExpiresAt <= created.AddDays(7).AddSeconds(1));
+
+        // Idle past its expiry: rejected.
+        await sessions.UpdateOneAsync(s => s.Id == session.Id,
+            Builders<OperatorSessionDocument>.Update.Set(s => s.ExpiresAt, DateTime.UtcNow.AddSeconds(-1)));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/apps")).StatusCode);
+    }
+
     // ---- helpers ----
 
     private TestContext NewContext(bool allowRegistration = false)
@@ -465,6 +497,11 @@ public class QueryApiTests(MongoFixture mongo)
         {
             return await Db.GetCollection<OperatorUserDocument>(OperatorUserStore.CollectionName)
                 .Find(u => u.Email == email).FirstOrDefaultAsync();
+        }
+
+        public IMongoCollection<OperatorSessionDocument> Sessions()
+        {
+            return Db.GetCollection<OperatorSessionDocument>(OperatorSessionStore.CollectionName);
         }
 
         public IMongoCollection<HttpBodyReadModel> Bodies()

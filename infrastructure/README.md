@@ -184,7 +184,7 @@ Everything is environment-overridable (`Section__Key` / `Section__Key__0`). The 
 
 | Setting | Where | Dev default |
 |---|---|---|
-| `OperatorAuth:SessionTtlHours` | Query API | `720` (30 days) |
+| `OperatorAuth:IdleTimeoutHours` / `OperatorAuth:MaxLifetimeHours` | Query API | `24` / `168` (session ends after 24h idle, 7 days at most) |
 | `RabbitMQ` / `Mongo` / `ElasticSearch` | Ingest API & Worker | container hostnames |
 | `Mongo` / `ElasticSearch` | Query API | container hostnames (same cluster the worker writes) |
 

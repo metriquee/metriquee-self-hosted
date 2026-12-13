@@ -9,8 +9,11 @@ public sealed class OperatorAuthSettings
 {
     public const string SectionName = "OperatorAuth";
 
-    /// <summary>How long an issued login session stays valid. Default 30 days (env: OperatorAuth__SessionTtlHours).</summary>
-    public int SessionTtlHours { get; init; } = 720;
+    /// <summary>A session ends after this long without a request. Default 24 hours (env: OperatorAuth__IdleTimeoutHours).</summary>
+    public int IdleTimeoutHours { get; init; } = 24;
+
+    /// <summary>A session ends this long after sign-in, active or not. Default 7 days (env: OperatorAuth__MaxLifetimeHours).</summary>
+    public int MaxLifetimeHours { get; init; } = 168;
 
     /// <summary>
     ///     Keeps <c>POST /api/auth/register</c> open after the first account exists. Off by default: the

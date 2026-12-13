@@ -228,8 +228,9 @@ services:
       Ingest__BaseUrl: "${INGEST_BASE_URL:-}"
       # Published port of the ingest API, used when deriving the URL above.
       Ingest__Port: "${INGEST_API_PORT:-5000}"
-      # Optionally tune the login session lifetime (default 30 days):
-      # OperatorAuth__SessionTtlHours: "720"
+      # A login session ends after 24 hours without activity and at most 7 days after sign-in:
+      # OperatorAuth__IdleTimeoutHours: "24"
+      # OperatorAuth__MaxLifetimeHours: "168"
     healthcheck:
       test: ["CMD", "dotnet", "Metriquee.QueryApi.dll", "--healthcheck"]
       interval: 10s
