@@ -119,6 +119,10 @@ services:
   rabbitmq:
     image: rabbitmq:4.3.2-management
     container_name: rabbitmq
+    # RabbitMQ keeps its data under its node name (rabbit@<hostname>). Without a fixed hostname every
+    # recreated container (an image upgrade, a changed setting) starts a new, empty node and the
+    # queued messages in the volume are left behind.
+    hostname: rabbitmq
     restart: unless-stopped
     networks: [metriquee-net]
     environment:
