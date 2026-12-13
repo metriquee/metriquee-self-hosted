@@ -20,11 +20,12 @@ FROM nginx:alpine
 # /etc/nginx/conf.d/default.conf. That makes the API upstream a runtime setting,
 # so pointing the dashboard at a different Query API is a restart, not a rebuild.
 #
-# ENVSUBST_FILTER pins substitution to just these two names — without it envsubst
+# ENVSUBST_FILTER pins substitution to just these names — without it envsubst
 # would also eat nginx's own $host / $request_uri / $scheme variables.
 ENV QUERY_API_UPSTREAM=http://query-api:8080 \
+    INGEST_API_UPSTREAM=http://ingest-api:8080 \
     NGINX_RESOLVER=127.0.0.11 \
-    NGINX_ENVSUBST_FILTER="^(QUERY_API_UPSTREAM|NGINX_RESOLVER)\$"
+    NGINX_ENVSUBST_FILTER="^(QUERY_API_UPSTREAM|INGEST_API_UPSTREAM|NGINX_RESOLVER)\$"
 
 # The build this image is. The SPA shows the *Query API's* version (one source of
 # truth for the running stack), so these are here for `docker exec` / inspection

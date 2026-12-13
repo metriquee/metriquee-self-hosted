@@ -93,8 +93,7 @@ Set every `*_PASSWORD` in `.env` (they are empty in `.env.example`; there are no
 and `docker compose` refuses to start while one is missing). `openssl rand -hex 16` gives a good
 URL-safe value.
 
-For the dev overlay also fetch `docker-compose.dev.yml` and `nginx/default.conf` (the `nginx` service
-bind-mounts it).
+For the dev overlay also fetch `docker-compose.dev.yml`.
 
 Each GitHub release also attaches `metriquee-<version>.tar.gz` containing the compose files,
 `.env.example`, and both installers, pinned to that version — useful for air-gapped installs
@@ -120,7 +119,7 @@ The stack is split into compose files so production users only run the core plat
 | File | Contents |
 |---|---|
 | `docker-compose.yml` | **Production** — Elasticsearch, RabbitMQ, MongoDB, ingest/worker/query APIs, dashboard. |
-| `docker-compose.dev.yml` | **Dev/admin overlay** — nginx reverse proxy, Kibana, mongo-express, Nginx Proxy Manager. |
+| `docker-compose.dev.yml` | **Dev/admin overlay** — direct API ports (5000/5001), storage ports, Kibana, mongo-express, Nginx Proxy Manager. |
 | `docker-compose.build.yml` | **Build overlay** — replaces the four published images with local builds. |
 
 ```bash
@@ -131,9 +130,97 @@ docker compose up -d
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
 ```
 
-In production there is no bundled proxy: apps ingest directly to the ingest API (`INGEST_API_PORT`,
-default `5000`), or you put your own ingress/TLS in front and set `INGEST_BASE_URL` accordingly. The
-dev overlay adds an nginx convenience proxy on `INGEST_PORT` (default `8080`).
+## One port, and HTTPS in front of it
+
+A Metriquee install publishes **one port, `METRIQUEE_PORT` (default `8380`)**. The dashboard
+container's nginx routes it:
+
+| Path | Goes to |
+|---|---|
+| `/` | the dashboard (static SPA) |
+| `/api/` | the Query API |
+| `/ingest/` | the ingest API, with the `/ingest` prefix stripped |
+
+Connection strings handed to apps therefore look like `http(s)://<key>@<host>:<port>/ingest`. The
+Query API builds them from the address the operator opened the dashboard on, so they are right for
+whatever host you use. Set `INGEST_BASE_URL` only when apps must reach ingest somewhere else.
+
+That port speaks **plain HTTP**. Session cookies and ingest keys cross the network in clear text, so
+anything beyond a trusted LAN needs TLS in front. Point your reverse proxy at `METRIQUEE_PORT` and
+pass the original host and scheme along; Metriquee marks its session cookie `Secure` and turns on HSTS
+when the request arrived over HTTPS.
+
+**Trusted proxies.** Metriquee believes `X-Forwarded-For/-Proto/-Host` only from the Docker network
+its services share, which includes that network's gateway, the address connections from the host
+itself arrive from. So a proxy running as a container on that network, or on the same host, needs
+nothing else. A proxy on another machine must be listed in `.env`:
+
+```bash
+TRUSTED_PROXIES=10.0.0.5            # IPs or CIDRs, comma-separated
+```
+
+Bind the published port to loopback (or firewall it) so clients cannot skip the proxy:
+`METRIQUEE_PORT=127.0.0.1:8380`.
+
+### Caddy
+
+Caddy fetches and renews the certificate itself:
+
+```caddyfile
+metriquee.example.com {
+    reverse_proxy 127.0.0.1:8380
+}
+```
+
+Caddy sends `X-Forwarded-For/-Proto/-Host` by default.
+
+### nginx
+
+```nginx
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name metriquee.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/metriquee.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/metriquee.example.com/privkey.pem;
+
+    client_max_body_size 10m;   # one ingest batch
+
+    location / {
+        proxy_pass http://127.0.0.1:8380;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Forwarded-Host  $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+    }
+}
+
+server {
+    listen 80;
+    server_name metriquee.example.com;
+    return 301 https://$host$request_uri;
+}
+```
+
+### Traefik
+
+With Traefik running as a container attached to Metriquee's network (`metriquee-platform_metriquee-net`),
+label the dashboard service in a `docker-compose.override.yml` next to `docker-compose.yml`:
+
+```yaml
+services:
+  dashboard:
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.metriquee.rule=Host(`metriquee.example.com`)
+      - traefik.http.routers.metriquee.entrypoints=websecure
+      - traefik.http.routers.metriquee.tls.certresolver=letsencrypt
+      - traefik.http.services.metriquee.loadbalancer.server.port=80
+```
+
+Traefik sets the forwarded headers itself, and because it shares the Docker network no
+`TRUSTED_PROXIES` entry is needed.
 
 ## Building from source
 
@@ -173,8 +260,8 @@ not surface until someone cut a release.
   local development, and the compose files refuse to start while any `*_PASSWORD` is empty.
 - App settings are environment-overridable (`Section__Key` / `Section__Key__0`); committed
   `appsettings.json` files carry no credentials — compose passes them in from `.env`.
-- Alerting secrets (Telegram `botToken`, webhook `secret`) live in Mongo and are write-only over the
-  API; encryption-at-rest is a deployment concern. Signed webhooks use
+- Alerting secrets (Telegram `botToken`, webhook `secret`, webhook headers) are encrypted in Mongo with
+  `SECRETS_ENCRYPTION_KEY` (AES-256-GCM) and shown masked in the API; admins can reveal them. Signed webhooks use
   `X-Metriquee-Signature: sha256=<hmac>`.
 
 See [`../infrastructure/README.md`](../infrastructure/README.md) for the full port/credential tables.

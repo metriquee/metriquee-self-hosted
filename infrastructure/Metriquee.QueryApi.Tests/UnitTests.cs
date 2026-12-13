@@ -134,10 +134,9 @@ public class UnitTests
     // into its config, so "localhost" leaking out is a broken install for anyone
     // running the app on a different machine.
 
-    private static IngestBaseUrlResolver Resolver(
-        string configuredBaseUrl, int port = 5000, HttpContext? context = null)
+    private static IngestBaseUrlResolver Resolver(string configuredBaseUrl, HttpContext? context = null)
     {
-        var settings = new IngestSettings { BaseUrl = configuredBaseUrl, Port = port };
+        var settings = new IngestSettings { BaseUrl = configuredBaseUrl };
         var accessor = new HttpContextAccessor { HttpContext = context };
         return new IngestBaseUrlResolver(Options.Create(settings), accessor);
     }
@@ -161,8 +160,8 @@ public class UnitTests
     [Fact]
     public void Ingest_url_follows_the_host_the_operator_used()
     {
-        var resolver = Resolver("", context: Request("192.168.1.50:3000"));
-        Assert.Equal("http://192.168.1.50:5000", resolver.Resolve());
+        var resolver = Resolver("", context: Request("192.168.1.50:8380"));
+        Assert.Equal("http://192.168.1.50:8380/ingest", resolver.Resolve());
     }
 
     [Fact]
@@ -170,12 +169,12 @@ public class UnitTests
     {
         // Raw headers from an untrusted sender stay on the request but must not steer the URL.
         var ctx = Request("query-api", "http", "X-Forwarded-Host", "evil.example", "X-Forwarded-Proto", "https");
-        Assert.Equal("http://query-api:5000", Resolver("", context: ctx).Resolve());
+        Assert.Equal("http://query-api/ingest", Resolver("", context: ctx).Resolve());
     }
 
     [Theory]
-    [InlineData("172.30.0.5", "https://metriquee.example.com:5000")] // the bundled nginx (trusted)
-    [InlineData("203.0.113.9", "http://query-api:5000")] // anyone else: headers ignored
+    [InlineData("172.30.0.5", "https://metriquee.example.com:8380/ingest")] // the bundled nginx (trusted)
+    [InlineData("203.0.113.9", "http://query-api/ingest")] // anyone else: headers ignored
     public async Task Forwarded_headers_apply_only_from_trusted_proxies(string remoteIp, string expected)
     {
         var config = new ConfigurationBuilder()
@@ -206,21 +205,21 @@ public class UnitTests
     [Fact]
     public void Ingest_url_keeps_ipv6_literals_bracketed()
     {
-        var resolver = Resolver("", context: Request("[fe80::1]:3000"));
-        Assert.Equal("http://[fe80::1]:5000", resolver.Resolve());
+        var resolver = Resolver("", context: Request("[fe80::1]:8380"));
+        Assert.Equal("http://[fe80::1]:8380/ingest", resolver.Resolve());
     }
 
     [Fact]
-    public void Ingest_url_honours_a_custom_ingest_port()
+    public void Ingest_url_keeps_the_port_the_operator_used()
     {
-        var resolver = Resolver("", 15000, Request("10.0.0.9:3000"));
-        Assert.Equal("http://10.0.0.9:15000", resolver.Resolve());
+        var resolver = Resolver("", Request("10.0.0.9:9443", "https"));
+        Assert.Equal("https://10.0.0.9:9443/ingest", resolver.Resolve());
     }
 
     [Fact]
     public void Ingest_url_falls_back_when_there_is_no_request()
     {
         // e.g. resolved from a background scope rather than an operator request.
-        Assert.Equal("http://localhost:5000", Resolver("").Resolve());
+        Assert.Equal("http://localhost:8380/ingest", Resolver("").Resolve());
     }
 }

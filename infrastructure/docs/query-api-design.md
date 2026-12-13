@@ -53,9 +53,9 @@ Metriquee.QueryApi/
 ```
 
 Compose: the existing `query-api` stub is now active, built from `Metriquee.QueryApi/Dockerfile`,
-exposed on `5001:8080`, depending on `mongo` + `elasticsearch`. It is reached **directly on `:5001`**
-(not via nginx) to avoid the `/api/*` path collision with the ingest API — nginx keeps proxying only
-the ingest API on `/`. (Routing both behind one nginx vhost remains a future option.)
+depending on `mongo` + `elasticsearch`. It publishes no host port: the dashboard's nginx proxies `/api`
+to it, and `/ingest` (prefix stripped) to the ingest API, all on the one `METRIQUEE_PORT` (8380). The
+dev overlay also publishes it directly on `5001`.
 
 ---
 

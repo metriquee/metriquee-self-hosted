@@ -86,7 +86,7 @@ Errors are RFC7807 `problem+json`: `400` (bad params), `401` (auth), `404` (unkn
   "RabbitMQ": { "Host": "rabbitmq", "Username": "...", "Password": "..." }, // app/key change events for the ingest API
   "ElasticSearch": { "Url": "http://elasticsearch:9200", "Username": "...", "Password": "...", "Index": "log-events" }, // same cluster the worker indexes into
   "OperatorAuth": { "IdleTimeoutHours": 24, "MaxLifetimeHours": 168 }, // session ends after 24h idle, 7 days at most
-  "Ingest":  { "BaseUrl": "", "Port": 5000 },        // ingest URL put into connection strings; empty = derive it from the request
+  "Ingest":  { "BaseUrl": "" },                      // ingest URL put into connection strings; empty = <request host>/ingest
   "QueryLimits": { "DefaultPageSize": 50, "MaxPageSize": 200, "MaxRangeDays": 31 }
 }
 ```
@@ -106,12 +106,12 @@ dotnet test Metriquee.QueryApi.Tests         # integration tests skip if Docker 
 docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build query-api
 ```
 
-In compose the query API is on **http://localhost:5001**. Sign in (curl keeps the session cookie in a
+In compose the query API is on **http://localhost:8380/api** (through the dashboard's nginx). Sign in (curl keeps the session cookie in a
 jar), then call it:
 
 ```bash
-curl -s -c jar.txt -X POST http://localhost:5001/api/auth/login \
+curl -s -c jar.txt -X POST http://localhost:8380/api/auth/login \
   -H "Content-Type: application/json" \
   -d '{"email":"you@example.com","password":"…"}'
-curl -s -b jar.txt http://localhost:5001/api/apps
+curl -s -b jar.txt http://localhost:8380/api/apps
 ```

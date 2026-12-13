@@ -5,11 +5,13 @@ all the heavy work done asynchronously.
 
 ```mermaid
 flowchart LR
-    Agent["Instrumented apps<br/>(Metriquee.NetCore)"] -->|"X-Api-Key"| Ingest["Ingest API :8080"]
+    Agent["Instrumented apps<br/>(Metriquee.NetCore)"] -->|"X-Api-Key, :8380/ingest"| Nginx["nginx :8380<br/>(dashboard container)"]
+    Operators["Operators (browser)"] -->|"session cookie, :8380/ and /api"| Nginx
+    Nginx -->|"/ingest"| Ingest["Ingest API"]
+    Nginx -->|"/api"| Query["Query API"]
     Ingest -->|"RabbitMQ"| Worker["Worker"]
     Worker --> Mongo[("MongoDB<br/>events + http_bodies")]
     Worker --> ES[("Elasticsearch")]
-    Dashboard["Dashboard / operators"] -->|"session cookie"| Query["Query API :5001"]
     Query --> Mongo
     Query --> ES
 ```

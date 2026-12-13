@@ -19,6 +19,6 @@ export function onSignedOut(listener: Listener): () => void {
 // Where the browser reaches the Query API: always the origin the dashboard was
 // loaded from. nginx proxies /api/ to the query-api container (see nginx.conf)
 // and the Vite dev server proxies the same path (see vite.config.ts), so a phone
-// or laptop opening http://<lan-ip>:3000 calls that same host instead of its own
+// or laptop opening http://<lan-ip>:8380 calls that same host instead of its own
 // localhost — no rebuild, no CORS, nothing baked into the bundle.
 export const QUERY_API_BASE: string = window.location.origin;

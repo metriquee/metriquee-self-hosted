@@ -95,9 +95,10 @@ identically.
 
 ```mermaid
 graph TD
-    Agent["agent"] --> nginx
-    nginx -->|proxy| ingest["ingest-api :5000/8080"]
-    Dashboard["dashboard"] --> query["query-api :5001"]
+    Agent["agent"] -->|":8380/ingest"| nginx["dashboard nginx :8380"]
+    Browser["operator browser"] -->|":8380/ and /api"| nginx
+    nginx -->|/ingest| ingest["ingest-api :8080"]
+    nginx -->|/api| query["query-api :8080"]
 
     ingest -->|publish| rabbitmq[("rabbitmq")]
     rabbitmq --> worker["worker-service"]

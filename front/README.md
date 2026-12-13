@@ -53,7 +53,7 @@ it into the instrumented app's `Metriquee:Sender:ConnectionString` (see the
 ## Docker
 
 `docker compose up -d dashboard` (from `../infrastructure`) serves the SPA on
-**http://localhost:3000**, and from `http://<host-ip>:3000` for any other device on the network. That
+**http://localhost:8380**, and from `http://<host-ip>:8380` for any other device on the network. That
 runs the published `ghcr.io/metriquee/dashboard` image; to run *this* checkout instead, add the build
 overlay:
 
@@ -61,7 +61,7 @@ overlay:
 docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build dashboard
 ```
 
-The image bundles nginx, which serves the static build *and* proxies `/api/` to `query-api:8080`
-(the container-internal port — `5001` is only the host-side publish). Nothing about the API host is
+The image bundles nginx, the single entry point of an install: it serves the static build, proxies
+`/api/` to `query-api:8080` and `/ingest/` to `ingest-api:8080` (prefix stripped). Nothing about the API host is
 baked into the JS, so the same image works at any address without rebuilding — which is exactly what
 makes shipping one prebuilt dashboard image viable.

@@ -236,6 +236,7 @@ public class QueryApiTests(MongoFixture mongo)
             .Content.ReadFromJsonAsync<RegisterAppResponse>(Json);
         var firstKey = new Uri(created!.ConnectionString).UserInfo;
         Assert.StartsWith("mq_live_", firstKey);
+        Assert.Equal("/ingest", new Uri(created.ConnectionString).AbsolutePath); // one port: <host>/ingest
         Assert.True(store.TryResolveKey(firstKey, out var resolved));
         Assert.Equal(created.AppId, resolved.AppId);
 

@@ -14,12 +14,16 @@ name: metriquee-platform
 #
 #   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 #
-# Development-only tools (nginx reverse proxy, Kibana, mongo-express, Nginx Proxy
-# Manager) live in docker-compose.dev.yml and are NOT started by the plain
-# `docker compose up`. The storage services (Elasticsearch, RabbitMQ, MongoDB)
-# publish no host ports here: they are reachable only on the internal
-# Docker network. docker-compose.dev.yml publishes them for local debugging. In production, apps ingest directly to the ingest API
-# (INGEST_API_PORT) or through your own ingress/TLS in front of it.
+# ONE port is published: METRIQUEE_PORT (default 8380), served by the dashboard's
+# nginx. Behind it: the dashboard at /, the Query API at /api and the ingest API
+# at /ingest (apps' connection strings point at http(s)://<host>:<port>/ingest).
+# There is no TLS in this stack; put your own reverse proxy (Caddy, nginx,
+# Traefik) in front for HTTPS (instructions/05-deployment.md). The other services
+# publish no host ports: they are reachable only on the internal Docker network.
+#
+# Development-only tools (Kibana, mongo-express, Nginx Proxy Manager) and host
+# ports for the APIs and storage services live in docker-compose.dev.yml and are
+# NOT started by the plain `docker compose up`.
 #
 # Ports and usernames are overridable from a `.env` file in this directory
 # (see .env.example). There are NO default passwords: every *_PASSWORD must be
@@ -155,8 +159,6 @@ services:
         condition: service_healthy
       mongo:
         condition: service_healthy
-    ports:
-      - "${INGEST_API_PORT:-5000}:8080"
     environment:
       ASPNETCORE_URLS: "http://+:8080"
       RabbitMQ__Username: "${RABBITMQ_USER:-admin}"
@@ -228,8 +230,6 @@ services:
       # Needs metriquee_reader to exist before it can authenticate search queries.
       elasticsearch-init:
         condition: service_completed_successfully
-    ports:
-      - "${QUERY_API_PORT:-5001}:8080"
     environment:
       ASPNETCORE_URLS: "http://+:8080"
       RabbitMQ__Username: "${RABBITMQ_USER:-admin}"
@@ -240,14 +240,11 @@ services:
       ElasticSearch__Password: "${ES_READER_PASSWORD:?set it in .env}"
       # Encrypts alert channel secrets at rest (AES-256-GCM).
       Secrets__EncryptionKey: "${SECRETS_ENCRYPTION_KEY:?set it in .env}"
-      # Public ingest API URL embedded in the connection string handed to apps on registration.
-      # Empty by default: the URL is then derived from the host the operator reached the dashboard
-      # on, so registering from http://<lan-ip>:3000 hands out http://<lan-ip>:${INGEST_API_PORT}
-      # instead of a localhost that only resolves on this machine. Set INGEST_BASE_URL explicitly
-      # when the ingest API sits behind your own proxy/TLS or a different hostname.
+      # Public ingest URL embedded in the connection string handed to apps on registration.
+      # Empty by default: it is then <the address the operator opened the dashboard on>/ingest,
+      # e.g. http://192.168.1.50:8380/ingest. Set INGEST_BASE_URL only when apps must reach
+      # ingest at a different address than operators reach the dashboard.
       Ingest__BaseUrl: "${INGEST_BASE_URL:-}"
-      # Published port of the ingest API, used when deriving the URL above.
-      Ingest__Port: "${INGEST_API_PORT:-5000}"
       # Extra proxies (IPs/CIDRs) allowed to set X-Forwarded-*; the Docker network is trusted already.
       TrustedProxies: "${TRUSTED_PROXIES:-}"
       # A login session ends after 24 hours without activity and at most 7 days after sign-in:
@@ -260,8 +257,8 @@ services:
       retries: 10
 
   # -------------------------
-  # Dashboard (React SPA — consumes the Query API from the browser)
-  # URL: http://localhost:3000 · create an operator account / sign in with email + password
+  # Dashboard + the single entry point (nginx): / dashboard, /api Query API, /ingest ingest API
+  # URL: http://localhost:8380 · create an operator account / sign in with email + password
   # -------------------------
   dashboard:
     image: ${METRIQUEE_IMAGE_NAMESPACE:-ghcr.io/metriquee}/dashboard:${METRIQUEE_VERSION:-latest}
@@ -271,10 +268,12 @@ services:
     depends_on:
       query-api:
         condition: service_healthy
+      ingest-api:
+        condition: service_healthy
     environment:
-      # Where nginx proxies /api/ to. Runtime setting, not baked into the image —
-      # change it and restart the container, no rebuild. 8080 is the Query API's
-      # in-container port (5001 is only the host-side publish).
+      # Where nginx proxies /api/ and /ingest/ to. Runtime settings, not baked into the
+      # image: change them and restart the container, no rebuild.
       QUERY_API_UPSTREAM: "${QUERY_API_UPSTREAM:-http://query-api:8080}"
+      INGEST_API_UPSTREAM: "${INGEST_API_UPSTREAM:-http://ingest-api:8080}"
     ports:
-      - "${DASHBOARD_PORT:-3000}:80"
+      - "${METRIQUEE_PORT:-8380}:80"

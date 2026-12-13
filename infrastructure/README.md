@@ -28,11 +28,13 @@ together with `docker compose`.
 
 ```mermaid
 flowchart LR
-    Agent["Instrumented apps<br/>(Metriquee.NetCore)"] -->|"X-Api-Key"| Ingest["Ingest API :8080"]
+    Agent["Instrumented apps<br/>(Metriquee.NetCore)"] -->|"X-Api-Key, :8380/ingest"| Nginx["nginx :8380<br/>(dashboard container)"]
+    Operators["Operators (browser)"] -->|"session cookie, :8380/ and /api"| Nginx
+    Nginx -->|"/ingest"| Ingest["Ingest API"]
+    Nginx -->|"/api"| Query["Query API"]
     Ingest -->|"RabbitMQ"| Worker["Worker"]
     Worker --> Mongo[("MongoDB<br/>events + http_bodies")]
     Worker --> ES[("Elasticsearch")]
-    Dashboard["Dashboard / operators"] -->|"session cookie"| Query["Query API :5001"]
     Query --> Mongo
     Query --> ES
 ```
@@ -96,7 +98,7 @@ Only when you're changing the code — this replaces the published images with l
 docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ```
 
-Open the dashboard at **http://localhost:3000**, create the first operator account (it becomes the superadmin; registration then closes), and click **Register
+Open the dashboard at **http://localhost:8380**, create the first operator account (it becomes the superadmin; registration then closes), and click **Register
 app** to get a connection string — paste it into your app's `Metriquee:Sender:ConnectionString` (see
 the [agent package](../../Packages/metriquee-netcore/README.md)).
 
@@ -107,12 +109,13 @@ The stack is split into two compose files so production users only run the core 
 | File | Contents |
 |---|---|
 | `docker-compose.yml` | **Production** — Elasticsearch, RabbitMQ, MongoDB, ingest/worker/query APIs, dashboard. |
-| `docker-compose.dev.yml` | **Dev/admin tools** overlay — nginx reverse proxy, Kibana, mongo-express, Nginx Proxy Manager (data-inspection / ops UIs not needed in production). |
+| `docker-compose.dev.yml` | **Dev/admin tools** overlay — direct API and storage ports, Kibana, mongo-express, Nginx Proxy Manager (data-inspection / ops UIs not needed in production). |
 | `docker-compose.build.yml` | **Build overlay** — swaps the published images for local source builds. |
 
-In production there is no bundled proxy: apps ingest directly to the ingest API (`INGEST_API_PORT`, default
-`5000`), or you put your own ingress/TLS in front of it and set `INGEST_BASE_URL` accordingly. The dev
-overlay adds an nginx convenience proxy on `INGEST_PORT` (default `8080`).
+One port is published: `METRIQUEE_PORT` (default `8380`). The dashboard container's nginx serves the
+dashboard at `/`, the Query API at `/api` and the ingest API at `/ingest`; apps' connection strings
+point at `http(s)://<host>:8380/ingest`. It is plain HTTP: for HTTPS put your own reverse proxy in
+front (Caddy, nginx, Traefik; see [instructions/05-deployment.md](../instructions/05-deployment.md)).
 
 ```bash
 # Production
@@ -142,19 +145,17 @@ dotnet run   --project Metriquee.QueryApi
 
 | URL | Service | Stack |
 |---|---|---|
-| http://localhost:3000 | Dashboard | production |
-| http://localhost:5000 | Ingest API | production |
-| http://localhost:5001 | Query API | production |
+| http://localhost:8380 | Dashboard (`/`), Query API (`/api`), ingest API (`/ingest`) | production |
+| http://localhost:5000 | Ingest API, direct | **dev only** |
+| http://localhost:5001 | Query API, direct | **dev only** |
 | http://localhost:15672 | RabbitMQ (`RABBITMQ_USER` / `RABBITMQ_PASSWORD`) | **dev only** |
 | localhost:27017 / :9200 / :5672 | MongoDB / Elasticsearch / AMQP | **dev only** |
-| http://localhost:8080 | nginx (reverse proxy → ingest API) | **dev only** |
 | http://localhost:5601 | Kibana (`elastic` / `ELASTIC_PASSWORD`) | **dev only** |
 | http://localhost:8081 | mongo-express (`MONGO_EXPRESS_USER` / `MONGO_EXPRESS_PASSWORD`) | **dev only** |
 | http://localhost:81 | Nginx Proxy Manager (`admin@example.com` / `changeme`) | **dev only** |
 
-Logins come from `.env`. In production the storage services
-(MongoDB, Elasticsearch, RabbitMQ) publish no host ports; they are reachable only on the
-internal Docker network.
+Logins come from `.env`. In production only `METRIQUEE_PORT` is published; the APIs and the storage
+services (MongoDB, Elasticsearch, RabbitMQ) are reachable only on the internal Docker network.
 
 ---
 
