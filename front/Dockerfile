@@ -13,7 +13,9 @@ RUN npm ci
 COPY . .
 RUN npm run build
 
-FROM nginx:alpine
+# The unprivileged variant runs as uid 101 and listens on 8080; compose also gives it
+# a read-only root filesystem (only /tmp and /etc/nginx/conf.d are writable).
+FROM nginxinc/nginx-unprivileged:alpine
 
 # nginx.conf is a template: the official entrypoint runs envsubst over
 # /etc/nginx/templates/*.template at container start and writes the result to
@@ -37,4 +39,4 @@ ENV METRIQUEE_VERSION=${APP_VERSION} \
 
 COPY nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
-EXPOSE 80
+EXPOSE 8080

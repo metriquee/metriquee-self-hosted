@@ -216,7 +216,7 @@ services:
       - traefik.http.routers.metriquee.rule=Host(`metriquee.example.com`)
       - traefik.http.routers.metriquee.entrypoints=websecure
       - traefik.http.routers.metriquee.tls.certresolver=letsencrypt
-      - traefik.http.services.metriquee.loadbalancer.server.port=80
+      - traefik.http.services.metriquee.loadbalancer.server.port=8080
 ```
 
 Traefik sets the forwarded headers itself, and because it shares the Docker network no

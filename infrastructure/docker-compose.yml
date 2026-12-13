@@ -40,6 +40,13 @@ name: metriquee-platform
 # never satisfy.
 # =============================================================================
 
+# The four Metriquee services run as non-root with a read-only root filesystem and
+# cannot gain privileges (setuid etc.); only /tmp is writable, in memory.
+x-hardened: &hardened
+  read_only: true
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:mode=1777"]
+
 networks:
   metriquee-net:
 
@@ -148,6 +155,7 @@ services:
   # ASP.NET Core Ingest API
   # -------------------------
   ingest-api:
+    <<: *hardened
     # Prebuilt image. METRIQUEE_IMAGE_NAMESPACE lets a fork or an internal
     # mirror serve the images without editing this file.
     image: ${METRIQUEE_IMAGE_NAMESPACE:-ghcr.io/metriquee}/ingest-api:${METRIQUEE_VERSION:-latest}
@@ -181,6 +189,7 @@ services:
   # threshold evaluator, and the alerts-queue delivery consumer (Telegram/webhook). Reuses RabbitMQ + Mongo.
   # -------------------------
   worker-service:
+    <<: *hardened
     image: ${METRIQUEE_IMAGE_NAMESPACE:-ghcr.io/metriquee}/worker-service:${METRIQUEE_VERSION:-latest}
     container_name: worker-service
     restart: unless-stopped
@@ -216,6 +225,7 @@ services:
   # set OperatorAuth__AllowRegistration: "true" below to keep it open.
   # -------------------------
   query-api:
+    <<: *hardened
     image: ${METRIQUEE_IMAGE_NAMESPACE:-ghcr.io/metriquee}/query-api:${METRIQUEE_VERSION:-latest}
     container_name: query-api
     restart: unless-stopped
@@ -261,6 +271,9 @@ services:
   # URL: http://localhost:8380 · create an operator account / sign in with email + password
   # -------------------------
   dashboard:
+    <<: *hardened
+    # nginx writes its generated config (from the template) and temp files at start.
+    tmpfs: ["/tmp:mode=1777", "/etc/nginx/conf.d:uid=101,gid=101,mode=0755"]
     image: ${METRIQUEE_IMAGE_NAMESPACE:-ghcr.io/metriquee}/dashboard:${METRIQUEE_VERSION:-latest}
     container_name: metriquee-dashboard
     restart: unless-stopped
@@ -276,4 +289,5 @@ services:
       QUERY_API_UPSTREAM: "${QUERY_API_UPSTREAM:-http://query-api:8080}"
       INGEST_API_UPSTREAM: "${INGEST_API_UPSTREAM:-http://ingest-api:8080}"
     ports:
-      - "${METRIQUEE_PORT:-8380}:80"
+      # nginx runs unprivileged (uid 101), so it listens on 8080 inside the container.
+      - "${METRIQUEE_PORT:-8380}:8080"
