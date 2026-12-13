@@ -1,80 +1,123 @@
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
+using Metriquee.Shared.Configuration;
 using RabbitMQ.Client;
+using RabbitMQ.Client.Exceptions;
 
 namespace Metriquee.Shared.Services;
 
-public sealed class RabbitMqPublisher(IConnection connection) : IRabbitMqPublisher, IAsyncDisposable
+/// <summary>
+///     Publishes JSON messages with publisher confirms: <see cref="PublishToAsync{T}" /> returns only after the
+///     broker has stored the (persistent) message in its durable queue. A nack, an unroutable message, no
+///     confirm within <see cref="ConfirmTimeout" /> or a missing connection throws
+///     <see cref="BrokerUnavailableException" />, so a caller never reports success for a message the broker
+///     did not take.
+///     <para>
+///         RabbitMQ.Client 7.x channels must not be shared between concurrent callers, so each publish rents a
+///         channel from a small pool (at most <see cref="MaxChannels" />, created on demand) and returns it
+///         afterwards. A channel that failed is disposed rather than returned.
+///     </para>
+/// </summary>
+public sealed class RabbitMqPublisher(RabbitMqConnection rabbit) : IRabbitMqPublisher, IAsyncDisposable
 {
-    private const string ExchangeName = "batch-log-received";
+    public const int MaxChannels = 8;
+    public static readonly TimeSpan ConfirmTimeout = TimeSpan.FromSeconds(5);
 
-    // Exchanges already declared on the current channel. Cleared whenever the channel is recreated.
-    private readonly HashSet<string> _declared = new(StringComparer.Ordinal);
+    private static readonly CreateChannelOptions ConfirmedChannel = new(
+        publisherConfirmationsEnabled: true,
+        publisherConfirmationTrackingEnabled: true);
 
-    // RabbitMQ.Client 7.x channels are not safe for concurrent use. The publisher owns a single
-    // channel and serializes access to it with this semaphore. (A channel pool is the scale path.)
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    private IChannel? _channel;
+    private readonly ConcurrentDictionary<IChannel, HashSet<string>> _declared = new();
+    private readonly ConcurrentBag<IChannel> _idle = [];
+    private readonly SemaphoreSlim _slots = new(MaxChannels, MaxChannels);
 
     public async ValueTask DisposeAsync()
     {
-        if (_channel is not null) await _channel.DisposeAsync();
-        _gate.Dispose();
+        while (_idle.TryTake(out var channel)) await channel.DisposeAsync();
+        _slots.Dispose();
     }
 
     public Task PublishAsync<T>(T message, CancellationToken ct = default)
     {
-        return PublishToAsync(ExchangeName, message, ct);
+        return PublishToAsync(RabbitMqSettings.ExchangeName, message, ct);
     }
 
     public async Task PublishToAsync<T>(string exchange, T message, CancellationToken ct = default)
     {
-        var json = JsonSerializer.Serialize(message);
-        var body = Encoding.UTF8.GetBytes(json);
-
+        var body = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(message));
         var properties = new BasicProperties
         {
             ContentType = "application/json",
             DeliveryMode = DeliveryModes.Persistent,
             MessageId = Guid.NewGuid().ToString("N")
         };
+        // Broadcast exchanges (app-registry) may have no listener at all; that is not a failure.
+        var mandatory = RabbitMqTopology.ForExchange(exchange) is not null;
 
-        await _gate.WaitAsync(ct);
+        await _slots.WaitAsync(ct);
+        IChannel? channel = null;
         try
         {
-            var channel = await EnsureChannelAsync(exchange, ct);
+            channel = await RentAsync(ct);
+            await EnsureDeclaredAsync(channel, exchange, ct);
 
-            await channel.BasicPublishAsync(
-                exchange,
-                string.Empty,
-                false,
-                properties,
-                body,
-                ct);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(ConfirmTimeout);
+            await channel.BasicPublishAsync(exchange, string.Empty, mandatory, properties, body, timeout.Token);
+
+            _idle.Add(channel);
+            channel = null;
+        }
+        catch (PublishException ex)
+        {
+            throw new BrokerUnavailableException(
+                ex.IsReturn ? $"No queue is bound to '{exchange}'." : "RabbitMQ did not accept the message.", ex);
+        }
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            throw new BrokerUnavailableException("RabbitMQ did not confirm the message in time.", ex);
+        }
+        catch (Exception ex) when (ex is AlreadyClosedException or OperationInterruptedException
+                                       or BrokerUnreachableException)
+        {
+            throw new BrokerUnavailableException("The RabbitMQ connection is not available.", ex);
         }
         finally
         {
-            _gate.Release();
+            if (channel is not null)
+            {
+                _declared.TryRemove(channel, out _);
+                await channel.DisposeAsync();
+            }
+
+            _slots.Release();
         }
     }
 
-    // Caller must hold _gate.
-    private async Task<IChannel> EnsureChannelAsync(string exchange, CancellationToken ct)
+    private async Task<IChannel> RentAsync(CancellationToken ct)
     {
-        if (_channel is not { IsOpen: true })
+        while (_idle.TryTake(out var idle))
         {
-            _channel = await connection.CreateChannelAsync(cancellationToken: ct);
-            _declared.Clear();
+            if (idle.IsOpen) return idle;
+            _declared.TryRemove(idle, out _);
+            await idle.DisposeAsync();
         }
 
-        if (_declared.Add(exchange))
-            await _channel.ExchangeDeclareAsync(
-                exchange,
-                ExchangeType.Fanout,
-                true,
-                false,
-                cancellationToken: ct);
+        if (rabbit is not { IsConnected: true, Current: { } connection })
+            throw new BrokerUnavailableException("Not connected to RabbitMQ.");
 
-        return _channel;
+        var channel = await connection.CreateChannelAsync(ConfirmedChannel, ct);
+        _declared[channel] = new HashSet<string>(StringComparer.Ordinal);
+        return channel;
+    }
+
+    private async Task EnsureDeclaredAsync(IChannel channel, string exchange, CancellationToken ct)
+    {
+        var declared = _declared.GetOrAdd(channel, _ => new HashSet<string>(StringComparer.Ordinal));
+        if (declared.Contains(exchange)) return;
+
+        await RabbitMqTopology.DeclareAsync(channel, exchange, ct);
+        declared.Add(exchange);
     }
 }

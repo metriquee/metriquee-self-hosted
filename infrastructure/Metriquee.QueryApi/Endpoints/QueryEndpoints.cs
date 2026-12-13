@@ -26,6 +26,7 @@ public static class QueryEndpoints
         MapMetrics(api);
         MapHealth(api);
         AlertEndpoints.Map(api);
+        DeadLetterEndpoints.Map(api);
         MapAdmin(api);
 
         return app;
@@ -36,10 +37,9 @@ public static class QueryEndpoints
         api.MapGet("/apps", async Task<IResult> (AppReads reads, CancellationToken ct) =>
             Results.Ok(await reads.AllAsync(ct)));
 
-        // Register a new app: generates an ingest key (returned once), persists it, and makes it
-        // immediately valid for ingestion (the app-registry event makes the ingest API reload its key
-        // cache at once) and drillable here. The response includes a ready-to-paste connection string
-        // (endpoint + key combined).
+        // Register a new app with its first ingest key. The full key (as a ready-to-paste connection
+        // string) is in this response only; the registry keeps just its hash. The app-registry event makes
+        // the ingest API accept the key at once.
         api.MapPost("/apps", async Task<IResult> (
             RegisterAppRequest? request, RegisteredAppStore store, AppRegistryEvents events,
             IngestBaseUrlResolver ingest, CancellationToken ct) =>
@@ -48,20 +48,49 @@ public static class QueryEndpoints
                 return ApiResults.BadRequest("Field 'name' is required.");
 
             var env = string.IsNullOrWhiteSpace(request.Env) ? "prod" : request.Env.Trim();
-            var doc = await store.RegisterAsync(request.Name.Trim(), env, ct);
+            var (doc, rawKey) = await store.RegisterAsync(request.Name.Trim(), env, ct);
             await events.PublishAsync(doc.AppId, AppRegistryChanges.AppCreated, ct);
 
-            return Results.Created($"/api/apps/{doc.AppId}", new
-            {
-                appId = doc.AppId,
-                name = doc.Name,
-                env = doc.Env,
-                apiKey = doc.ApiKey,
-                connectionString = ConnectionStrings.Build(ingest.Resolve(), doc.ApiKey)
-            });
+            return Results.Created($"/api/apps/{doc.AppId}", new RegisterAppResponse(
+                doc.AppId, doc.Name, doc.Env, IngestKeyView.From(doc.Keys[0]),
+                ConnectionStrings.Build(ingest.Resolve(), rawKey)));
+        }).RequireRole(OperatorRoles.Admin);
+
+        // The app's ingest keys, newest first. Only the display prefix of each key is ever returned.
+        api.MapGet("/apps/{appId}/keys", (string appId, RegisteredAppStore store) =>
+        {
+            var app = store.ByAppId(appId);
+            return app is null
+                ? ApiResults.NotFound($"No registered app '{appId}'.")
+                : Results.Ok(app.Keys.OrderByDescending(k => k.CreatedAt).Select(IngestKeyView.From).ToList());
         });
 
-        // Rename an app. The connection string / appId / ingest key are immutable — only the name changes.
+        // Add a key to the app (the first step of a manual rotation: new key -> update the app -> revoke
+        // the old key). As at registration, the full key is in this response only.
+        api.MapPost("/apps/{appId}/keys", async Task<IResult> (
+            string appId, RegisteredAppStore store, AppRegistryEvents events, IngestBaseUrlResolver ingest,
+            CancellationToken ct) =>
+        {
+            var created = await store.CreateKeyAsync(appId, ct);
+            if (created is not { } c) return ApiResults.NotFound($"No registered app '{appId}'.");
+
+            await events.PublishAsync(appId, AppRegistryChanges.KeyCreated, ct);
+            return Results.Created($"/api/apps/{appId}/keys/{c.Key.KeyId}", new CreatedKeyResponse(
+                IngestKeyView.From(c.Key), ConnectionStrings.Build(ingest.Resolve(), c.RawKey)));
+        }).RequireRole(OperatorRoles.Admin);
+
+        // Revoke one key. It stops working at once; the app's other keys keep working.
+        api.MapDelete("/apps/{appId}/keys/{keyId}", async Task<IResult> (
+            string appId, string keyId, RegisteredAppStore store, AppRegistryEvents events, CancellationToken ct) =>
+        {
+            var key = await store.RevokeKeyAsync(appId, keyId, ct);
+            if (key is null) return ApiResults.NotFound($"No key '{keyId}' on app '{appId}'.");
+
+            await events.PublishAsync(appId, AppRegistryChanges.KeyRevoked, ct);
+            return Results.Ok(IngestKeyView.From(key));
+        }).RequireRole(OperatorRoles.Admin);
+
+        // Rename an app. The appId and keys do not change — only the name does.
         api.MapPut("/apps/{appId}", async Task<IResult> (
             string appId, UpdateAppRequest? request, RegisteredAppStore store, CancellationToken ct) =>
         {
@@ -72,32 +101,33 @@ public static class QueryEndpoints
             return doc is null
                 ? ApiResults.NotFound($"No registered app '{appId}'.")
                 : Results.Ok(new { appId = doc.AppId, name = doc.Name, env = doc.Env });
-        });
+        }).RequireRole(OperatorRoles.Admin);
 
         // Delete an app: removes it from the registry; the app-registry event makes the ingest API drop
-        // its key at once. Stored telemetry is left to age out by retention.
+        // all of its keys at once. Stored telemetry is left to age out by retention.
         api.MapDelete("/apps/{appId}", async Task<IResult> (
             string appId, RegisteredAppStore store, AppRegistryEvents events, CancellationToken ct) =>
         {
             var deleted = await store.DeleteAsync(appId, ct);
             if (deleted) await events.PublishAsync(appId, AppRegistryChanges.AppDeleted, ct);
             return deleted ? Results.NoContent() : ApiResults.NotFound($"No registered app '{appId}'.");
-        });
+        }).RequireRole(OperatorRoles.Admin);
 
         api.MapGet("/apps/{appId}/overview", async Task<IResult> (
             string appId, string? from, string? to, string? env, string? release,
-            AppRegistry registry, HttpReads http, MetricsReads metrics, HealthReads health,
+            AppRegistry registry, HttpReads http, MetricsReads metrics, HealthReads health, AppReads apps,
             IOptions<QueryLimitsSettings> limits, CancellationToken ct) =>
         {
             if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
             if (!TryRange(from, to, limits.Value, out var range, out var rangeError)) return rangeError;
 
-            var httpStats = await http.OverviewAsync(resolved.ApiKey, range, ct, env, release);
-            var resources = await metrics.ResourcesAsync(resolved.ApiKey, range, ct, env, release);
-            var healthSummary = await health.CurrentSummaryAsync(resolved.ApiKey, ct);
+            var httpStats = await http.OverviewAsync(resolved.AppId, range, ct, env, release);
+            var resources = await metrics.ResourcesAsync(resolved.AppId, range, ct, env, release);
+            var healthSummary = await health.CurrentSummaryAsync(resolved.AppId, ct);
+            var dropped = await apps.DroppedAsync(resolved.AppId, range, ct, env, release);
 
             return Results.Ok(new OverviewResponse(resolved.AppId, range.From, range.To, httpStats, healthSummary,
-                resources));
+                resources, dropped));
         });
 
         // Distinct environment / release values this app has reported — powers the filter dropdowns.
@@ -105,7 +135,7 @@ public static class QueryEndpoints
             string appId, AppRegistry registry, AppReads reads, CancellationToken ct) =>
         {
             if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
-            return Results.Ok(await reads.DimensionsAsync(resolved.ApiKey, ct));
+            return Results.Ok(await reads.DimensionsAsync(resolved.AppId, ct));
         });
     }
 
@@ -130,7 +160,7 @@ public static class QueryEndpoints
             Cursor? keyset = null;
             if (Cursor.TryDecode(cursor, out var c)) keyset = c;
 
-            var page = await http.ListAsync(resolved.ApiKey, range, path, method, statusFilter, minDuration,
+            var page = await http.ListAsync(resolved.AppId, range, path, method, statusFilter, minDuration,
                 keyset, ResolveLimit(limit, limits.Value), ct, env, release);
             return Results.Ok(page);
         });
@@ -140,7 +170,7 @@ public static class QueryEndpoints
         {
             if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
 
-            var detail = await http.DetailAsync(resolved.ApiKey, eventId, ct);
+            var detail = await http.DetailAsync(resolved.AppId, eventId, ct);
             return detail is null ? ApiResults.NotFound($"No http event '{eventId}'.") : Results.Ok(detail);
         });
 
@@ -151,7 +181,7 @@ public static class QueryEndpoints
             if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
             if (!TryRange(from, to, limits.Value, out var range, out var rangeError)) return rangeError;
 
-            return Results.Ok(await http.EndpointsAsync(resolved.ApiKey, range, ct, env, release));
+            return Results.Ok(await http.EndpointsAsync(resolved.AppId, range, ct, env, release));
         });
     }
 
@@ -166,7 +196,7 @@ public static class QueryEndpoints
             if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
             if (!TryRange(from, to, limits.Value, out var range, out var rangeError)) return rangeError;
 
-            var page = await exceptions.GroupsAsync(resolved.ApiKey, range, type, path,
+            var page = await exceptions.GroupsAsync(resolved.AppId, range, type, path,
                 OffsetCursor.Decode(cursor), ResolveLimit(limit, limits.Value), ct, env, release, status, assignee);
             return Results.Ok(page);
         });
@@ -185,10 +215,10 @@ public static class QueryEndpoints
             if (!string.IsNullOrEmpty(request.Status) && !ExceptionIssueStore.IsValidStatus(request.Status))
                 return ApiResults.BadRequest("Status must be one of: open, resolved, ignored.");
 
-            var updated = await issues.ApplyAsync(resolved.ApiKey, type, message, request,
+            var updated = await issues.ApplyAsync(resolved.AppId, type, message, request,
                 http.RequireOperator().Email, ct);
             return Results.Ok(ExceptionIssueStore.ToView(updated));
-        });
+        }).RequireRole(OperatorRoles.Admin);
 
         // Append an operator comment to an exception issue.
         api.MapPost("/apps/{appId}/exceptions/{groupId}/comments", async Task<IResult> (
@@ -201,10 +231,10 @@ public static class QueryEndpoints
             if (request is null || string.IsNullOrWhiteSpace(request.Text))
                 return ApiResults.BadRequest("Field 'text' is required.");
 
-            var updated = await issues.AddCommentAsync(resolved.ApiKey, type, message, request.Text.Trim(),
+            var updated = await issues.AddCommentAsync(resolved.AppId, type, message, request.Text.Trim(),
                 http.RequireOperator().Email, ct);
             return Results.Ok(ExceptionIssueStore.ToView(updated));
-        });
+        }).RequireRole(OperatorRoles.Admin);
 
         api.MapGet("/apps/{appId}/exceptions/{groupId}", async Task<IResult> (
             string appId, string groupId, string? from, string? to, string? env, string? release,
@@ -218,7 +248,7 @@ public static class QueryEndpoints
             Cursor? keyset = null;
             if (Cursor.TryDecode(cursor, out var c)) keyset = c;
 
-            var detail = await exceptions.GroupDetailAsync(resolved.ApiKey, groupId, range, keyset,
+            var detail = await exceptions.GroupDetailAsync(resolved.AppId, groupId, range, keyset,
                 ResolveLimit(limit, limits.Value), ct, env, release);
             return detail is null
                 ? ApiResults.NotFound($"No exception group '{groupId}' in range.")
@@ -246,7 +276,7 @@ public static class QueryEndpoints
                 statusFilter = parsed;
             }
 
-            var page = await search.SearchAsync(resolved.ApiKey, range, q, type, path, method, statusFilter,
+            var page = await search.SearchAsync(resolved.AppId, range, q, type, path, method, statusFilter,
                 traceId, env, release, cursor, ResolveLimit(limit, limits.Value), ct);
             return Results.Ok(page);
         });
@@ -260,8 +290,8 @@ public static class QueryEndpoints
         {
             if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
 
-            var httpEvents = await http.ByTraceAsync(resolved.ApiKey, traceId, ct);
-            var exceptionEvents = await exceptions.ByTraceAsync(resolved.ApiKey, traceId, ct);
+            var httpEvents = await http.ByTraceAsync(resolved.AppId, traceId, ct);
+            var exceptionEvents = await exceptions.ByTraceAsync(resolved.AppId, traceId, ct);
 
             if (httpEvents.Count == 0 && exceptionEvents.Count == 0)
                 return ApiResults.NotFound($"No events for traceId '{traceId}'.");
@@ -284,7 +314,7 @@ public static class QueryEndpoints
             if (!StepSpec.TryParse(step, range, out var stepSpec, out var stepError))
                 return ApiResults.BadRequest(stepError!);
 
-            return Results.Ok(await metrics.SeriesAsync(resolved.ApiKey, range, groups, stepSpec, ct, env, release));
+            return Results.Ok(await metrics.SeriesAsync(resolved.AppId, range, groups, stepSpec, ct, env, release));
         });
     }
 
@@ -300,7 +330,7 @@ public static class QueryEndpoints
             Cursor? keyset = null;
             if (Cursor.TryDecode(cursor, out var c)) keyset = c;
 
-            return Results.Ok(await health.GetAsync(resolved.ApiKey, range, keyset,
+            return Results.Ok(await health.GetAsync(resolved.AppId, range, keyset,
                 ResolveLimit(limit, limits.Value), ct, env, release));
         });
     }

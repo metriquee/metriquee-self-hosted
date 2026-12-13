@@ -124,8 +124,8 @@ if [ -f "docker-compose.yml" ] && grep -q "metriquee-platform" docker-compose.ym
 else
   TARGET="${METRIQUEE_DIR:-metriquee}"
   info "Downloading compose files into ${TARGET}/ ..."
-  mkdir -p "$TARGET/nginx"
-  for f in docker-compose.yml docker-compose.dev.yml docker-compose.build.yml .env.example nginx/default.conf; do
+  mkdir -p "$TARGET"
+  for f in docker-compose.yml docker-compose.dev.yml docker-compose.build.yml .env.example; do
     curl -fsSL "${RAW_BASE}/${REF}/infrastructure/${f}" -o "${TARGET}/${f}" \
       || die "Failed to download ${f} from ${REF}. Check the version and your network."
   done
@@ -171,11 +171,14 @@ choose CRED_CHOICE "How should credentials be set?" 1 \
 
 MONGO_USER=root
 RABBITMQ_USER=admin
-ES_APP_USER=metriquee
 MONGO_EXPRESS_USER=admin
 MONGO_PASSWORD="$(gen_pass)"; RABBITMQ_PASSWORD="$(gen_pass)"
-ELASTIC_PASSWORD="$(gen_pass)"; ES_APP_PASSWORD="$(gen_pass)"; KIBANA_PASSWORD="$(gen_pass)"
+ELASTIC_PASSWORD="$(gen_pass)"; KIBANA_PASSWORD="$(gen_pass)"
+ES_WRITER_PASSWORD="$(gen_pass)"; ES_READER_PASSWORD="$(gen_pass)"
 MONGO_EXPRESS_PASSWORD="$(gen_pass)"
+# Encrypts stored alert secrets; never asked for, always generated.
+if command -v openssl >/dev/null 2>&1; then SECRETS_ENCRYPTION_KEY="$(openssl rand -hex 32)"
+else SECRETS_ENCRYPTION_KEY="$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')"; fi
 
 case "$CRED_CHOICE" in
   2)
@@ -184,7 +187,8 @@ case "$CRED_CHOICE" in
     ask RABBITMQ_USER    "RabbitMQ username"       "$RABBITMQ_USER"
     ask RABBITMQ_PASSWORD "RabbitMQ password"      "$RABBITMQ_PASSWORD"
     ask ELASTIC_PASSWORD "Elasticsearch 'elastic' password" "$ELASTIC_PASSWORD"
-    ask ES_APP_PASSWORD  "Elasticsearch app-user password"  "$ES_APP_PASSWORD"
+    ask ES_WRITER_PASSWORD "Elasticsearch metriquee_writer password" "$ES_WRITER_PASSWORD"
+    ask ES_READER_PASSWORD "Elasticsearch metriquee_reader password" "$ES_READER_PASSWORD"
     ;;
   *)
     ok "Generated strong random passwords."
@@ -195,22 +199,19 @@ esac
 echo
 ask PUBLIC_HOST "Public hostname/IP the browser will use to reach this server" "localhost"
 
-INGEST_API_PORT=5000; QUERY_API_PORT=5001; DASHBOARD_PORT=3000; INGEST_PORT=8080
+METRIQUEE_PORT=8380; INGEST_API_PORT=5000; QUERY_API_PORT=5001
 ELASTIC_HTTP_PORT=9200; ELASTIC_TRANSPORT_PORT=9300
 RABBITMQ_AMQP_PORT=5672; RABBITMQ_MGMT_PORT=15672; MONGO_PORT=27017
 KIBANA_PORT=5601; MONGO_EXPRESS_PORT=8081; NPM_ADMIN_PORT=81; NPM_HTTP_PORT=8090; NPM_HTTPS_PORT=443
 
 if ask _CUSTOM "Customize host ports? (y/N)" "N"; [ "${_CUSTOM:0:1}" = "y" ] || [ "${_CUSTOM:0:1}" = "Y" ]; then
-  ask DASHBOARD_PORT "Dashboard port"      "$DASHBOARD_PORT"
-  ask QUERY_API_PORT "Query API port"      "$QUERY_API_PORT"
-  ask INGEST_API_PORT "Ingest API port" "$INGEST_API_PORT"
+  ask METRIQUEE_PORT "Metriquee port (dashboard, /api and /ingest)" "$METRIQUEE_PORT"
 fi
 
 # PUBLIC_HOST is only used for the summary below. No URL settings go into .env:
-# the dashboard reaches the Query API on its own origin through its bundled nginx,
-# and the Query API derives the ingest URL from the host the operator reached it
-# on, so both are right from whatever address you open. INGEST_BASE_URL stays
-# available as a manual override when ingest sits behind your own proxy/TLS.
+# one port serves the dashboard, the Query API (/api) and ingest (/ingest), and
+# the Query API derives the ingest URL from the address the operator opened, so
+# it is right from wherever you open it.
 
 # --- 7. write .env ----------------------------------------------------------
 if [ -f .env ]; then
@@ -230,14 +231,18 @@ MONGO_PASSWORD=${MONGO_PASSWORD}
 RABBITMQ_USER=${RABBITMQ_USER}
 RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD}
 ELASTIC_PASSWORD=${ELASTIC_PASSWORD}
-ES_APP_USER=${ES_APP_USER}
-ES_APP_PASSWORD=${ES_APP_PASSWORD}
+ES_WRITER_PASSWORD=${ES_WRITER_PASSWORD}
+ES_READER_PASSWORD=${ES_READER_PASSWORD}
+# Encrypts stored alert secrets. Back it up with the data: without it they cannot be read.
+SECRETS_ENCRYPTION_KEY=${SECRETS_ENCRYPTION_KEY}
 ES_JAVA_OPTS=-Xms512m -Xmx512m
 
+# The one published port: dashboard at /, Query API at /api, ingest at /ingest.
+METRIQUEE_PORT=${METRIQUEE_PORT}
+
+# Development overlay only (docker-compose.dev.yml)
 INGEST_API_PORT=${INGEST_API_PORT}
 QUERY_API_PORT=${QUERY_API_PORT}
-DASHBOARD_PORT=${DASHBOARD_PORT}
-INGEST_PORT=${INGEST_PORT}
 ELASTIC_HTTP_PORT=${ELASTIC_HTTP_PORT}
 ELASTIC_TRANSPORT_PORT=${ELASTIC_TRANSPORT_PORT}
 RABBITMQ_AMQP_PORT=${RABBITMQ_AMQP_PORT}
@@ -282,12 +287,12 @@ fi
 # --- 9. summary -------------------------------------------------------------
 echo
 ok "Metriquee ${VERSION} is starting. Endpoints:"
-printf '   %-22s %s\n' "Dashboard"        "http://${PUBLIC_HOST}:${DASHBOARD_PORT}"
-printf '   %-22s %s\n' "Ingest API"       "http://${PUBLIC_HOST}:${INGEST_API_PORT}"
-printf '   %-22s %s\n' "Query API"        "http://${PUBLIC_HOST}:${QUERY_API_PORT}"
+printf '   %-22s %s\n' "Dashboard"        "http://${PUBLIC_HOST}:${METRIQUEE_PORT}"
+printf '   %-22s %s\n' "Ingest"           "http://${PUBLIC_HOST}:${METRIQUEE_PORT}/ingest"
 if [ "$MODE" = "development" ]; then
+  printf '   %-22s %s\n' "Ingest API"    "http://${PUBLIC_HOST}:${INGEST_API_PORT} (direct)"
+  printf '   %-22s %s\n' "Query API"     "http://${PUBLIC_HOST}:${QUERY_API_PORT} (direct)"
   printf '   %-22s %s\n' "RabbitMQ UI"   "http://${PUBLIC_HOST}:${RABBITMQ_MGMT_PORT} (${RABBITMQ_USER})"
-  printf '   %-22s %s\n' "nginx proxy"   "http://${PUBLIC_HOST}:${INGEST_PORT} -> ingest API"
   printf '   %-22s %s\n' "Kibana"        "http://${PUBLIC_HOST}:${KIBANA_PORT} (elastic)"
   printf '   %-22s %s\n' "mongo-express" "http://${PUBLIC_HOST}:${MONGO_EXPRESS_PORT} (${MONGO_EXPRESS_USER})"
   printf '   %-22s %s\n' "Proxy Manager" "http://${PUBLIC_HOST}:${NPM_ADMIN_PORT} (admin@example.com / changeme)"
@@ -297,3 +302,14 @@ info "Open the dashboard, create an operator account, then 'Register app' to get
 info "Installed in: $(pwd)"
 info "Upgrade:  edit METRIQUEE_VERSION in .env, then  $DC ${COMPOSE_FILES[*]} pull && $DC ${COMPOSE_FILES[*]} up -d"
 info "Stop:     $DC ${COMPOSE_FILES[*]} down"
+
+# Plain HTTP: session cookies and ingest keys cross the network unencrypted.
+case "$PUBLIC_HOST" in
+  localhost|127.0.0.1|::1) : ;;
+  *)
+    echo
+    warn "Metriquee is served over plain HTTP on port ${METRIQUEE_PORT}. Anyone on the network path can"
+    warn "read sign-in sessions and ingest keys. For anything beyond a trusted LAN, put an HTTPS"
+    warn "reverse proxy (Caddy, nginx, Traefik) in front: see instructions/05-deployment.md."
+    ;;
+esac

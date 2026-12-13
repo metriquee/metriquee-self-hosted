@@ -11,7 +11,7 @@ namespace Metriquee.QueryApi.Storage;
 public sealed class HttpEventReadModel
 {
     [BsonId] public ObjectId Id { get; set; }
-    public string ApiKey { get; set; } = "";
+    public string AppId { get; set; } = "";
     public string? Environment { get; set; }
     public string? Release { get; set; }
     public string? Host { get; set; }
@@ -23,6 +23,10 @@ public sealed class HttpEventReadModel
     public Dictionary<string, string?[]>? Headers { get; set; }
     public long? RequestSizeBytes { get; set; }
     public long? ResponseSizeBytes { get; set; }
+    public string? RequestBodyStatus { get; set; }
+    public string? ResponseBodyStatus { get; set; }
+    public string? RequestContentType { get; set; }
+    public string? ResponseContentType { get; set; }
     public string TraceId { get; set; } = "";
 }
 
@@ -30,7 +34,7 @@ public sealed class HttpEventReadModel
 public sealed class ExceptionEventReadModel
 {
     [BsonId] public ObjectId Id { get; set; }
-    public string ApiKey { get; set; } = "";
+    public string AppId { get; set; } = "";
     public string? Environment { get; set; }
     public string? Release { get; set; }
     public string? Host { get; set; }
@@ -49,7 +53,7 @@ public sealed class ExceptionEventReadModel
 public sealed class ExceptionIssueReadModel
 {
     [BsonId] public string IssueKey { get; set; } = "";
-    public string ApiKey { get; set; } = "";
+    public string AppId { get; set; } = "";
     public string Type { get; set; } = "";
     public string Message { get; set; } = "";
     public string Status { get; set; } = "open";
@@ -90,7 +94,7 @@ public sealed class InnerExceptionReadModel
 public sealed class HealthEventReadModel
 {
     [BsonId] public ObjectId Id { get; set; }
-    public string ApiKey { get; set; } = "";
+    public string AppId { get; set; } = "";
     public string? Environment { get; set; }
     public string? Release { get; set; }
     public string? Host { get; set; }

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import {
+  useRole,
   useApps,
   useChannels,
   useCreateChannel,
@@ -8,12 +9,14 @@ import {
   useDeleteRule,
   useRules,
   useTestChannel,
+  useRevealChannelSecrets,
   useUpdateChannel,
   useUpdateRule,
 } from "../lib/hooks";
 import { ALERT_CONDITIONS, type AlertChannel, type AlertRule } from "../lib/types";
 import { Badge, Card, EmptyState, PageHeader, ProblemBanner, Skeleton } from "../components/ui";
 import { Icon } from "../components/Icon";
+import { LIMITS } from "../lib/limits";
 
 const labelStyle: React.CSSProperties = {
   display: "block",
@@ -132,16 +135,19 @@ function Loading() {
 }
 
 function SectionHeader({ title, hint, onAdd, addLabel }: { title: string; hint: string; onAdd: () => void; addLabel: string }) {
+  const { canEdit } = useRole();
   return (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "13px 16px", borderBottom: "1px solid var(--border)", background: "var(--surface-2)" }}>
       <div>
         <div style={{ fontSize: "var(--fs-sm)", fontWeight: "var(--fw-bold)" }}>{title}</div>
         <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", marginTop: 2 }}>{hint}</div>
       </div>
-      <button onClick={onAdd} className="btn btn-primary" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "var(--fs-caption)", padding: "7px 12px" }}>
-        <Icon name="plus" size={14} strokeWidth={2} />
-        {addLabel}
-      </button>
+      {canEdit && (
+        <button onClick={onAdd} className="btn btn-primary" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "var(--fs-caption)", padding: "7px 12px" }}>
+          <Icon name="plus" size={14} strokeWidth={2} />
+          {addLabel}
+        </button>
+      )}
     </div>
   );
 }
@@ -150,6 +156,7 @@ function ChannelRow({ channel, onEdit }: { channel: AlertChannel; onEdit: () => 
   const update = useUpdateChannel();
   const del = useDeleteChannel();
   const test = useTestChannel();
+  const { canEdit } = useRole();
   const tc = typeColor(channel.type);
   const target = channel.type === "telegram" ? channel.config.chatId : channel.config.url;
 
@@ -166,8 +173,8 @@ function ChannelRow({ channel, onEdit }: { channel: AlertChannel; onEdit: () => 
         </div>
         <div className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", marginTop: 4, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
           {target || "—"}
-          {channel.config.botTokenSet && " · token set"}
-          {channel.config.secretSet && " · signed"}
+          {channel.config.botToken && ` · token ${channel.config.botToken}`}
+          {channel.config.secret && ` · signed ${channel.config.secret}`}
         </div>
         {test.data && (
           <div style={{ fontSize: "var(--fs-caption)", marginTop: 5, color: test.data.success ? "var(--ok)" : "var(--err)" }}>
@@ -175,14 +182,14 @@ function ChannelRow({ channel, onEdit }: { channel: AlertChannel; onEdit: () => 
           </div>
         )}
       </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+      {canEdit && <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
         <button onClick={() => test.mutate(channel.id)} disabled={test.isPending} className="btn" style={{ fontSize: "var(--fs-caption)", padding: "6px 10px" }}>
           {test.isPending ? "Sending…" : "Test"}
         </button>
         <Toggle on={channel.enabled} pending={update.isPending} onChange={(v) => update.mutate({ id: channel.id, body: { enabled: v } })} />
         <IconBtn name="edit" onClick={onEdit} title="Edit" />
         <IconBtn name="trash" onClick={onDelete} title="Delete" danger />
-      </div>
+      </div>}
     </div>
   );
 }
@@ -190,6 +197,7 @@ function ChannelRow({ channel, onEdit }: { channel: AlertChannel; onEdit: () => 
 function RuleRow({ rule, channelById, onEdit }: { rule: AlertRule; channelById: Map<string, AlertChannel>; onEdit: () => void }) {
   const update = useUpdateRule();
   const del = useDeleteRule();
+  const { canEdit } = useRole();
   const sc = severityColor(rule.severity);
   const meta = CONDITION_META[rule.conditionType];
 
@@ -220,11 +228,11 @@ function RuleRow({ rule, channelById, onEdit }: { rule: AlertRule; channelById: 
           → {channelNames || "no channels"} · cooldown {Math.round(rule.cooldownSeconds / 60) || 1}m
         </div>
       </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+      {canEdit && <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
         <Toggle on={rule.enabled} pending={update.isPending} onChange={(v) => update.mutate({ id: rule.id, body: { enabled: v } })} />
         <IconBtn name="edit" onClick={onEdit} title="Edit" />
         <IconBtn name="trash" onClick={onDelete} title="Delete" danger />
-      </div>
+      </div>}
     </div>
   );
 }
@@ -254,7 +262,9 @@ function Toggle({ on, onChange, pending }: { on: boolean; onChange: (v: boolean)
 function ChannelModal({ edit, onClose }: { edit?: AlertChannel; onClose: () => void }) {
   const create = useCreateChannel();
   const update = useUpdateChannel();
+  const reveal = useRevealChannelSecrets();
   const isEdit = !!edit;
+  const [shown, setShown] = useState(false);
 
   const [type, setType] = useState(edit?.type ?? "telegram");
   const [name, setName] = useState(edit?.name ?? "");
@@ -267,7 +277,23 @@ function ChannelModal({ edit, onClose }: { edit?: AlertChannel; onClose: () => v
   );
 
   const pending = create.isPending || update.isPending;
-  const error = create.error || update.error;
+  const error = create.error || update.error || reveal.error;
+
+  // "Show": put the real values in the fields. Untouched masked values are kept by the server anyway.
+  const showSecrets = () =>
+    reveal.mutate(edit!.id, {
+      onSuccess: (s) => {
+        setBotToken(s.botToken ?? "");
+        setSecret(s.secret ?? "");
+        setHeaders(s.headers ? Object.entries(s.headers).map(([k, v]) => `${k}: ${v}`).join("\n") : "");
+        setShown(true);
+      },
+    });
+  const showButton = isEdit && !shown && (edit!.config.botToken || edit!.config.secret || edit!.config.headers) && (
+    <button type="button" className="btn-ghost" onClick={showSecrets} disabled={reveal.isPending} style={{ fontSize: "var(--fs-caption)", color: "var(--accent-2)", marginBottom: 10 }}>
+      {reveal.isPending ? "Loading…" : "Show secrets"}
+    </button>
+  );
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -303,23 +329,25 @@ function ChannelModal({ edit, onClose }: { edit?: AlertChannel; onClose: () => v
         </div>
 
         <label style={labelStyle}>Name</label>
-        <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Ops Telegram" style={inputStyle} />
+        <input autoFocus value={name} maxLength={LIMITS.name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Ops Telegram" style={inputStyle} />
 
         {type === "telegram" ? (
           <>
             <label style={labelStyle}>Bot token</label>
-            <input value={botToken} onChange={(e) => setBotToken(e.target.value)} type="password" placeholder={isEdit && edit!.config.botTokenSet ? "•••••• (leave blank to keep)" : "123456:ABC-DEF…"} style={inputStyle} />
+            <input value={botToken} maxLength={LIMITS.secret} onChange={(e) => setBotToken(e.target.value)} type={shown ? "text" : "password"} placeholder={isEdit && edit!.config.botToken ? `${edit!.config.botToken} (leave blank to keep)` : "123456:ABC-DEF…"} style={inputStyle} />
             <label style={labelStyle}>Chat ID</label>
-            <input value={chatId} onChange={(e) => setChatId(e.target.value)} className="mono" placeholder="-1001234567890 or @channel" style={inputStyle} />
+            <input value={chatId} maxLength={LIMITS.name} onChange={(e) => setChatId(e.target.value)} className="mono" placeholder="-1001234567890 or @channel" style={inputStyle} />
+            {showButton}
           </>
         ) : (
           <>
             <label style={labelStyle}>Webhook URL</label>
-            <input value={url} onChange={(e) => setUrl(e.target.value)} className="mono" placeholder="https://example.com/hooks/metriquee" style={inputStyle} />
+            <input value={url} maxLength={LIMITS.url} onChange={(e) => setUrl(e.target.value)} className="mono" placeholder="https://example.com/hooks/metriquee" style={inputStyle} />
             <label style={labelStyle}>Signing secret (optional)</label>
-            <input value={secret} onChange={(e) => setSecret(e.target.value)} type="password" placeholder={isEdit && edit!.config.secretSet ? "•••••• (leave blank to keep)" : "HMAC-SHA256 secret"} style={inputStyle} />
+            <input value={secret} maxLength={LIMITS.secret} onChange={(e) => setSecret(e.target.value)} type={shown ? "text" : "password"} placeholder={isEdit && edit!.config.secret ? `${edit!.config.secret} (leave blank to keep)` : "HMAC-SHA256 secret"} style={inputStyle} />
             <label style={labelStyle}>Headers (one per line, “Key: Value”)</label>
             <textarea value={headers} onChange={(e) => setHeaders(e.target.value)} className="mono" placeholder="Authorization: Bearer …" rows={3} style={{ ...inputStyle, resize: "vertical" }} />
+            {showButton}
           </>
         )}
 
@@ -396,7 +424,7 @@ function RuleModal({ edit, channels, onClose }: { edit?: AlertRule; channels: Al
     <Modal title={isEdit ? "Edit rule" : "Add rule"} onClose={onClose}>
       <form onSubmit={submit} style={{ padding: 18 }}>
         <label style={labelStyle}>Name</label>
-        <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Prod 5xx spike" style={inputStyle} />
+        <input autoFocus value={name} maxLength={LIMITS.name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Prod 5xx spike" style={inputStyle} />
 
         <div style={{ display: "flex", gap: 12 }}>
           <div style={{ flex: 1 }}>
@@ -445,7 +473,7 @@ function RuleModal({ edit, channels, onClose }: { edit?: AlertRule; channels: Al
         <div style={{ display: "flex", gap: 12 }}>
           <div style={{ flex: 1 }}>
             <label style={labelStyle}>Environment filter (optional)</label>
-            <input value={environmentFilter} onChange={(e) => setEnvironmentFilter(e.target.value)} className="mono" placeholder="prod" style={inputStyle} />
+            <input value={environmentFilter} maxLength={LIMITS.name} onChange={(e) => setEnvironmentFilter(e.target.value)} className="mono" placeholder="prod" style={inputStyle} />
           </div>
           <div style={{ flex: 1 }}>
             <label style={labelStyle}>Cooldown (minutes)</label>

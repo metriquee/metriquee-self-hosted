@@ -11,21 +11,22 @@ Conventions worth knowing before you change code. Authoritative detail:
   startup, and the query API announces each app create/delete on the RabbitMQ `app-registry` exchange,
   so a new key works and a deleted one stops working at once (a full reload every 5 minutes covers a
   missed event).
-- **Query / dashboard** → `Authorization: Bearer <session-token>`. Operators register / sign in with
+- **Query / dashboard** → the httpOnly `mq_session` cookie. Operators register / sign in with
   email + password; accounts live in Mongo (passwords PBKDF2-hashed). No auth secrets in config.
   Only the first account can self-register (it becomes the superadmin); registration then closes
   unless `OperatorAuth__AllowRegistration=true`.
-- Apps are addressed by a **non-secret** `appId = SHA-256(apiKey)[..16]`; the raw key never appears in
-  query URLs.
+- Apps are addressed by a fixed, **non-secret** `appId` (a GUID given at registration). An app may have
+  several ingest keys, stored as SHA-256 hashes; a raw key is shown once and never appears in URLs.
 
 ## Backend (.NET)
 
-- **.NET 9**, minimal APIs. `Microsoft.NET.Sdk.Web` for ingest/query, `.Worker` for the worker.
+- **.NET 10**, minimal APIs. `Microsoft.NET.Sdk.Web` for ingest/query, `.Worker` for the worker.
 - **BSON field names are PascalCase** (no camelCase convention registered). `DateTimeOffset` is stored
   as a native BSON UTC date, registered identically on the write and read sides.
-- **RabbitMQ**: durable fanout exchange `batch-log-received`, durable queue of the same name,
-  persistent messages stamped with a `MessageId`. The worker acks manually so its retry-then-drop
-  poison policy controls redelivery.
+- **RabbitMQ**: durable fanout exchanges (`batch-log-received`, `alerts`) feeding quorum queues
+  (`batch-logs`, `alert-deliveries`) with `x-delivery-limit` 5 and dead-letter queues (`batch-logs.dlq`,
+  `alerts.dlq`). Persistent messages stamped with a `MessageId`, published with confirms. The worker
+  acks manually; a failure is a nack with requeue, and the broker dead-letters after the limit.
 - **Read/write split**: ingest API + worker share contracts via `Metriquee.Shared`; the Query API keeps
   its **own** read models on purpose, coupled only by BSON field names + the `DateTimeOffset`
   representation.
@@ -39,7 +40,9 @@ Conventions worth knowing before you change code. Authoritative detail:
 - **React + TypeScript + Vite** SPA over the read-only Query API.
 - API access is centralized in [`../front/src/lib/api.ts`](../front/src/lib/api.ts); auth/session in
   `src/lib/auth.ts`; server-state via a query client (`src/lib/queryClient.ts`, `hooks.ts`).
-- The session token is kept in `localStorage` and sent as `Authorization: Bearer`.
+- The session lives in an httpOnly, SameSite=Strict cookie (Secure over HTTPS); page scripts never see
+  it. A session ends after 24 hours idle and 7 days at most. Writes whose `Origin` names another host
+  are refused.
 - The top bar's **environment** and **release** pickers are global filters that scope Overview, HTTP,
   Endpoints, Exceptions, Metrics, and Health; they appear only for apps whose agent reports those tags.
 - The Query API base is always the dashboard's own origin — nginx proxies `/api/` in the image, Vite

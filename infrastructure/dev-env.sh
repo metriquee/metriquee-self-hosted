@@ -18,6 +18,11 @@ if [ -f .env ] && [ "${1:-}" != "--force" ]; then
   exit 1
 fi
 
+gen_key() {
+  if command -v openssl >/dev/null 2>&1; then openssl rand -hex 32
+  else od -An -tx1 -N32 /dev/urandom | tr -d ' \n'; fi
+}
+
 gen_pass() {
   if command -v openssl >/dev/null 2>&1; then openssl rand -hex 16
   else LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 32; fi
@@ -28,6 +33,8 @@ while IFS= read -r line || [ -n "$line" ]; do
   line="${line%$'\r'}"
   if [[ "$line" =~ ^([A-Z_]*PASSWORD)=$ ]]; then
     printf '%s=%s\n' "${BASH_REMATCH[1]}" "$(gen_pass)" >> "$tmp"
+  elif [[ "$line" =~ ^([A-Z_]*_KEY)=$ ]]; then
+    printf '%s=%s\n' "${BASH_REMATCH[1]}" "$(gen_key)" >> "$tmp"
   else
     printf '%s\n' "$line" >> "$tmp"
   fi

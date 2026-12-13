@@ -34,12 +34,12 @@ ingest service. This repo already ships a working Mongo/ES pipeline, so per the 
 
 ## 2. Project shape
 
-New project **`Metriquee.QueryApi`** (ASP.NET Core Minimal API, .NET 9), added to `Metriquee.sln`:
+New project **`Metriquee.QueryApi`** (ASP.NET Core Minimal API, .NET 10), added to `Metriquee.sln`:
 
 ```
 Metriquee.QueryApi/
   Program.cs                      // DI, auth, OpenAPI, health, endpoint mapping
-  Auth/OperatorAuthFilter.cs      // Bearer session-token, validated via OperatorSessionStore
+  Auth/OperatorAuthFilter.cs      // session cookie, validated via OperatorSessionStore
   Apps/AppRegistry.cs             // appId <-> apiKey/name map from config
   Infrastructure/
     MongoModule.cs                // client + DateTimeOffset serializer alignment (§4)
@@ -53,23 +53,25 @@ Metriquee.QueryApi/
 ```
 
 Compose: the existing `query-api` stub is now active, built from `Metriquee.QueryApi/Dockerfile`,
-exposed on `5001:8080`, depending on `mongo` + `elasticsearch`. It is reached **directly on `:5001`**
-(not via nginx) to avoid the `/api/*` path collision with the ingest API — nginx keeps proxying only
-the ingest API on `/`. (Routing both behind one nginx vhost remains a future option.)
+depending on `mongo` + `elasticsearch`. It publishes no host port: the dashboard's nginx proxies `/api`
+to it, and `/ingest` (prefix stripped) to the ingest API, all on the one `METRIQUEE_PORT` (8380). The
+dev overlay also publishes it directly on `5001`.
 
 ---
 
 ## 3. AuthN/Z, tenancy, paging (cross-cutting)
 
-- **Operator auth** — `Authorization: Bearer <session-token>`. Operators register / sign in with email
-  + password (`POST /api/auth/register` | `/api/auth/login`), which issues a session token (accounts +
-  hashed sessions live in Mongo). Missing/invalid → `401`. This is **separate** from the ingest
-  `X-Api-Key`; ingest keys cannot read the query API. `/api/auth/*`, `GET /healthz`,`/readyz` and
+- **Operator auth** — the `mq_session` cookie (httpOnly, SameSite=Strict, Secure over HTTPS). Operators
+  register / sign in with email + password (`POST /api/auth/register` | `/api/auth/login`), which sets
+  it (accounts + hashed sessions live in Mongo). Missing/invalid → `401`. Writes whose `Origin` names
+  another host → `403`. This is **separate** from the ingest
+  `X-Api-Key`; ingest keys cannot read the query API. `/api/auth/*`, `GET /health/live`, `/health/ready` and
   OpenAPI are unauthenticated.
-- **Tenancy / `appId`** — `appId = hex(SHA256(apiKey))[..16]`. `AppRegistry` maps `appId → { apiKey,
-  name }` entirely from the shared Mongo `app_registry`, where apps are created at runtime via
-  `POST /api/apps` (see the Apps table in §6). There is no static app/key config. Every `{appId}`
-  route resolves to the raw key for Mongo/ES filters; unknown `appId` → `404`.
+- **Tenancy / `appId`** — `appId` is a fixed GUID given at registration; it never changes, however
+  many ingest keys the app has or rotates. `AppRegistry` maps `appId → { name, env }` from the shared
+  Mongo `app_registry`, where apps are created at runtime via `POST /api/apps` (see the Apps table in
+  §6). Keys are stored there only as SHA-256 hashes. Telemetry is stored and filtered by `AppId`;
+  unknown `appId` → `404`.
 - **Time range** — `from`/`to` are ISO-8601 UTC. Defaults: `to = now`, `from = to − 1h`. `to < from`
   or range > a configurable max (default 31d) → `400`.
 - **Pagination** — opaque cursor: base64url of `{ ts, id }` of the last row; sort is
@@ -111,6 +113,7 @@ Database `logging` (from worker config). Collections written by the worker:
 | `exception_events` | `ApiKey, Timestamp, Type, Message, StackTrace, InnerException, TraceId, Path, Method` |
 | `metrics_events` | `ApiKey, Timestamp, CpuProcessPercent, WorkingSetBytes, ManagedHeapBytes, Gen0/1/2Collections, ThreadPool*, RequestsPerSecond` |
 | `health_events` | `ApiKey, Timestamp, Category, Status, Entries{status,description,exceptionMessage,data,duration}` |
+| `sdk_drops` | `AppId, Timestamp, Dropped, Environment, Release, Host`: one per batch that reported events the SDK dropped (queue full) |
 
 Bodies live in the Mongo `http_bodies` collection (`_id` = the http event id, `AppId`, `Timestamp`, `Request`, `Response`); list queries never touch it. ES index
 `log-events` holds the flattened `LogSearchDocument` for full-text/grouping.
@@ -126,6 +129,7 @@ exception_events:  { ApiKey:1, Timestamp:-1 }
                    { ApiKey:1, Type:1, Message:1 }                // grouping
 metrics_events:    { ApiKey:1, Timestamp:-1 }
 health_events:     { ApiKey:1, Timestamp:-1 }
+sdk_drops:         { AppId:1, Timestamp:-1 }
 ```
 
 **Aggregation strategy.** Overview / endpoints / metrics-series / exception-groups are computed
@@ -175,7 +179,9 @@ Common query params: `from`, `to` (UTC), `limit`, `cursor`. All responses are JS
             "statusClasses": { "2xx": 1100, "3xx": 20, "4xx": 90, "5xx": 24 } },
   "health": { "status": "Healthy", "asOf": "…" },
   "resources": { "cpuPercentAvg": 3.1, "cpuPercentMax": 41.0,
-                 "workingSetBytesAvg": 1.0e8, "workingSetBytesMax": 1.4e8 }
+                 "workingSetBytesAvg": 1.0e8, "workingSetBytesMax": 1.4e8 },
+  // Events the SDK dropped in the range (its queue was full); null when none.
+  "dropped": { "count": 312, "lastAt": "…" }
 }
 ```
 Errors: `400` bad range, `401`, `404` unknown app, `503` storage.
@@ -185,11 +191,14 @@ Errors: `400` bad range, `401`, `404` unknown app, `503` storage.
 |---|---|---|---|
 | GET | `/api/apps/{appId}/http` | `from,to,path,method,status,minDuration,limit,cursor` | `{ items:[HttpListItem], nextCursor }` |
 | GET | `/api/apps/{appId}/http/{eventId}` | — | `HttpDetail` (incl. headers + request/response bodies read from `http_bodies`) |
-| GET | `/api/apps/{appId}/endpoints` | `from,to` | `[{ path, method, count, statusClasses, errorRatePct, latencyMs{p50,p95,p99}, throughputRps }]` |
+| GET | `/api/apps/{appId}/endpoints` | `from,to` | `[{ path, method, count, statusClasses, errorRatePct, latencyMs{p50,p95,p99}, throughputRps, avgResponseBytes }]` |
 
 - `HttpListItem`: `{ id, timestamp, path, method, statusCode, durationMs, traceId }`.
 - `HttpDetail`: list item + `headers`, `requestSizeBytes`, `responseSizeBytes`, `requestBody`,
-  `responseBody` (bodies `null` when the event has no `http_bodies` document).
+  `responseBody` (bodies `null` when the event has no `http_bodies` document), and per side
+  `requestBodyStatus` / `responseBodyStatus` (`full`, `truncated`, `binary`, `too_large`,
+  `unmaskable`; `null` from older SDKs) and `requestContentType` / `responseContentType`. The size
+  fields are the real body sizes the SDK counted, also when the body itself was cut or not sent.
 - `status` filter accepts an exact code (`503`) or a class (`5xx`). `eventId` is the Mongo `_id`.
 - Errors: `400`, `401`, `404` (unknown app or eventId), `503`.
 
@@ -249,8 +258,8 @@ Errors: `400` (bad series/step), `401`, `404`, `503`.
 ### Ingest API self-health (unauthenticated)
 | Method | Path | Success |
 |---|---|---|
-| GET | `/healthz` | `200 {status:"ok"}` (liveness) |
-| GET | `/readyz` | `200` if Mongo reachable, else `503` (readiness) |
+| GET | `/health/live` | `200` while the process answers (liveness, the container healthcheck) |
+| GET | `/health/ready` | `200` when MongoDB, Elasticsearch and RabbitMQ are reachable, else `503`, with one line per check (readiness) |
 
 ### Admin (documented; minimal/stubbed)
 | Method | Path | Auth | Notes |

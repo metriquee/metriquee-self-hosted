@@ -1,11 +1,18 @@
+using Metriquee.IngestApi;
+using Metriquee.IngestApi.Auth;
 using Metriquee.IngestApi.Endpoints;
+using Metriquee.Shared.Apps;
 using Metriquee.Shared.Extensions;
-using Microsoft.AspNetCore.HttpOverrides;
+using Metriquee.Shared.Hosting;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+
+if (HealthcheckCommand.TryRun(args, HealthEndpoints.LivePath) is { } healthcheckExitCode) return healthcheckExitCode;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // One ingest request may carry at most 10 MB (the SDK splits batches well below this; nginx in front
-// enforces the same limit). Larger bodies are rejected with 413 before they are read.
+// enforces the same limit). Larger bodies are rejected with 413 before they are read. The request
+// decompression middleware applies the same limit to the decompressed body, so a small gzip bomb is 413 too.
 const long maxRequestBodyBytes = 10 * 1024 * 1024;
 builder.WebHost.ConfigureKestrel(kestrel => kestrel.Limits.MaxRequestBodySize = maxRequestBodyBytes);
 
@@ -16,24 +23,36 @@ builder.Services.AddRabbitMq(builder.Configuration);
 // reload the cache at once, so a new key works (and a deleted one stops working) immediately.
 builder.Services.AddAppRegistry(builder.Configuration);
 builder.Services.AddAppRegistryChangeListener();
-builder.Services.AddHealthChecks();
-
-// Behind nginx (TLS terminated at the proxy). Honor X-Forwarded-* so scheme/client IP are correct.
-builder.Services.Configure<ForwardedHeadersOptions>(options =>
+// Each key's "last used" time, written to the registry at most once a minute per key.
+builder.Services.AddSingleton<KeyUsageTracker>();
+builder.Services.AddHostedService<KeyUsageFlushService>();
+builder.Services.AddIngestRateLimiting(builder.Configuration);
+// gzip only (IngestKeyMiddleware rejects other encodings with 415).
+builder.Services.AddRequestDecompression(options =>
 {
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-    // Trust the proxy network in front of the container.
-    options.KnownNetworks.Clear();
-    options.KnownProxies.Clear();
+    options.DecompressionProviders.Remove("br");
+    options.DecompressionProviders.Remove("deflate");
 });
+// Ready: RabbitMQ (added by AddRabbitMq) and the app registry's MongoDB.
+builder.Services.AddHealthChecks().Add(new HealthCheckRegistration("mongo",
+    sp => new MongoHealthCheck(() => sp.GetRequiredService<RegisteredAppStore>().Database), null, null));
+
+// Behind nginx. X-Forwarded-* is honoured only from trusted proxies (own Docker network + TRUSTED_PROXIES),
+// so client IP (rate limits) and scheme cannot be faked by a client.
+builder.Services.AddTrustedForwardedHeaders(builder.Configuration);
 
 var app = builder.Build();
 
 app.UseForwardedHeaders();
+// Ingest order: key check (401, body unread) → per-key rate limit (429) → gzip → 10 MB limit (413) → JSON.
+app.UseMiddleware<IngestKeyMiddleware>();
+app.UseRateLimiter();
+app.UseRequestDecompression();
 
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 
 app.MapLogsEndpoints();
-app.MapHealthChecks("/health/live");
+app.MapMetriqueeHealth();
 
 app.Run();
+return 0;

@@ -1,17 +1,25 @@
 import { QUERY_API_BASE } from "../lib/auth";
-import { useRetention, useVersion } from "../lib/hooks";
+import { useRetention, useRole, useVersion } from "../lib/hooks";
+import { UsersCard } from "../components/UsersCard";
+import { AccountCard } from "../components/AccountCard";
+import { DeadLettersCard } from "../components/DeadLettersCard";
 import { Card, ProblemBanner, Skeleton } from "../components/ui";
 
 export function SettingsPage() {
   const { data, isLoading, error, refetch } = useRetention();
   const version = useVersion();
+  const { isSuperAdmin, canEdit } = useRole();
 
   return (
     <div style={{ padding: "18px 22px 40px", maxWidth: 840 }}>
       <div style={{ marginBottom: 18 }}>
         <h1 style={{ margin: 0, fontSize: "var(--fs-subtitle)", fontWeight: "var(--fw-bold)" }}>Settings</h1>
-        <p style={{ margin: "4px 0 0", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>Read-only ingest API configuration exposed by the Query API.</p>
+        <p style={{ margin: "4px 0 0", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>Instance configuration and, for superadmins, user management.</p>
       </div>
+
+      <AccountCard />
+      {isSuperAdmin && <UsersCard />}
+      {canEdit && <DeadLettersCard />}
 
       <Card style={{ padding: "6px 18px", marginBottom: 14 }}>
         <div style={{ padding: "14px 0", fontSize: "var(--fs-sm)", fontWeight: "var(--fw-bold)", borderBottom: "1px solid var(--border)" }}>Data retention</div>
@@ -32,7 +40,7 @@ export function SettingsPage() {
         <div style={{ padding: "14px 0", fontSize: "var(--fs-sm)", fontWeight: "var(--fw-bold)", borderBottom: "1px solid var(--border)" }}>Connection</div>
         <Row label="Query API" value={QUERY_API_BASE} mono />
         <div style={{ padding: "13px 0", fontSize: "var(--fs-caption)", color: "var(--text-3)", lineHeight: 1.5 }}>
-          Capture/privacy toggles, masked-field patterns, and team management are not exposed by the Query API and are intentionally omitted from this read-only dashboard.
+          Capture/privacy toggles and masked-field patterns are configured in each app's SDK settings, not here.
         </div>
       </Card>
 

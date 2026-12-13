@@ -11,6 +11,7 @@ public sealed class MongoCollections(IMongoDatabase database)
     public const string ExceptionIssues = "exception_issues";
     public const string MetricsEvents = "metrics_events";
     public const string HealthEvents = "health_events";
+    public const string SdkDrops = "sdk_drops";
 
     public IMongoDatabase Database { get; } = database;
 

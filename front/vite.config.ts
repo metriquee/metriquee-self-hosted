@@ -18,7 +18,9 @@ export default defineConfig({
     proxy: {
       "/api": {
         target: process.env.VITE_DEV_API_TARGET ?? "http://localhost:5001",
-        changeOrigin: true,
+        // Keep the browser's Host: the Query API refuses writes whose Origin
+        // names another host, so a rewritten Host would break LAN access.
+        changeOrigin: false,
       },
     },
   },

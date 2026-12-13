@@ -220,8 +220,6 @@ async function main() {
       source: `
         try {
           localStorage.setItem('metriquee.theme', 'light');
-          localStorage.setItem('metriquee.operatorToken', 'capture-session');
-          localStorage.setItem('metriquee.userEmail', 'operator@example.com');
           localStorage.setItem('metriquee.lastApp', ${JSON.stringify(APP)});
           localStorage.setItem('metriquee.range', '24h');
         } catch {}

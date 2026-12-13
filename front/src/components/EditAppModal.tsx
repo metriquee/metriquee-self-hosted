@@ -3,6 +3,7 @@ import { useRenameApp } from "../lib/hooks";
 import type { AppSummary } from "../lib/types";
 import { Icon } from "./Icon";
 import { ProblemBanner } from "./ui";
+import { LIMITS } from "../lib/limits";
 
 export function EditAppModal({ app, onClose }: { app: AppSummary; onClose: () => void }) {
   const [name, setName] = useState(app.name);
@@ -29,7 +30,7 @@ export function EditAppModal({ app, onClose }: { app: AppSummary; onClose: () =>
 
         <form onSubmit={submit} style={{ padding: 18 }}>
           <label style={labelStyle}>Application name</label>
-          <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Orders Service" style={{ width: "100%", padding: "9px 12px", fontSize: "var(--fs-sm)", marginBottom: 8 }} />
+          <input autoFocus value={name} maxLength={LIMITS.name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Orders Service" style={{ width: "100%", padding: "9px 12px", fontSize: "var(--fs-sm)", marginBottom: 8 }} />
           <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", marginBottom: 16, lineHeight: 1.5 }}>
             Only the display name changes — the connection string and <span className="mono" style={{ color: "var(--text-2)" }}>appId</span> stay the same.
           </div>

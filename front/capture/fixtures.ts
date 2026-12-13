@@ -106,34 +106,34 @@ export const apps: AppSummary[] = [
   {
     appId: PRIMARY_APP,
     name: "payments-api",
-    registered: true,
+    env: "prod",
+    createdAt: iso(1000 * 60 * 60 * 24 * 40),
     lastSeenAt: iso(9_000),
     currentHealth: "Healthy",
-    connectionString: "Endpoint=https://telemetry.internal:4318;ApiKey=mq_live_9f2c…",
   },
   {
     appId: "checkout-web",
     name: "checkout-web",
-    registered: true,
+    env: "prod",
+    createdAt: iso(1000 * 60 * 60 * 24 * 40),
     lastSeenAt: iso(41_000),
     currentHealth: "Degraded",
-    connectionString: "Endpoint=https://telemetry.internal:4318;ApiKey=mq_live_3ab7…",
   },
   {
     appId: "notifications-worker",
     name: "notifications-worker",
-    registered: true,
+    env: "prod",
+    createdAt: iso(1000 * 60 * 60 * 24 * 40),
     lastSeenAt: iso(126_000),
     currentHealth: "Healthy",
-    connectionString: "Endpoint=https://telemetry.internal:4318;ApiKey=mq_live_c418…",
   },
   {
     appId: "legacy-billing",
     name: "legacy-billing",
-    registered: false,
+    env: "prod",
+    createdAt: iso(1000 * 60 * 60 * 24 * 40),
     lastSeenAt: iso(1000 * 60 * 60 * 30),
     currentHealth: null,
-    connectionString: "Endpoint=https://telemetry.internal:4318;ApiKey=mq_live_0d55…",
   },
 ];
 
@@ -253,6 +253,10 @@ export const httpDetail: HttpDetail = {
   host: "payments-api-7d9f4b6c8-x2mkq",
   requestSizeBytes: 412,
   responseSizeBytes: 274,
+  requestBodyStatus: "full",
+  responseBodyStatus: "full",
+  requestContentType: "application/json",
+  responseContentType: "application/json",
   headers: {
     "content-type": ["application/json; charset=utf-8"],
     accept: ["application/json"],
@@ -289,14 +293,14 @@ export const httpDetail: HttpDetail = {
 // ---------------------------------------------------------------- endpoints
 
 export const endpoints: EndpointAggregate[] = [
-  { method: "POST", path: "/api/v1/payments", count: 418_204, errorRatePct: 0.61, throughputRps: 4.84, latencyMs: { p50: 41, p95: 143, p99: 487 }, statusClasses: { "1xx": 0, "2xx": 402_119, "3xx": 0, "4xx": 13_534, "5xx": 2_551 } },
-  { method: "GET", path: "/api/v1/payments/{id}", count: 361_882, errorRatePct: 0.08, throughputRps: 4.19, latencyMs: { p50: 12, p95: 38, p99: 96 }, statusClasses: { "1xx": 0, "2xx": 356_402, "3xx": 4_180, "4xx": 1_010, "5xx": 290 } },
-  { method: "POST", path: "/api/v1/webhooks/stripe", count: 184_226, errorRatePct: 1.94, throughputRps: 2.13, latencyMs: { p50: 88, p95: 402, p99: 1_284 }, statusClasses: { "1xx": 0, "2xx": 176_118, "3xx": 0, "4xx": 4_534, "5xx": 3_574 } },
-  { method: "GET", path: "/api/v1/customers/{id}/methods", count: 121_744, errorRatePct: 0.03, throughputRps: 1.41, latencyMs: { p50: 18, p95: 54, p99: 121 }, statusClasses: { "1xx": 0, "2xx": 120_982, "3xx": 720, "4xx": 6, "5xx": 36 } },
-  { method: "POST", path: "/api/v1/refunds", count: 96_318, errorRatePct: 0.44, throughputRps: 1.11, latencyMs: { p50: 62, p95: 198, p99: 640 }, statusClasses: { "1xx": 0, "2xx": 93_902, "3xx": 0, "4xx": 1_992, "5xx": 424 } },
-  { method: "GET", path: "/api/v1/balance", count: 58_431, errorRatePct: 0.01, throughputRps: 0.67, latencyMs: { p50: 9, p95: 24, p99: 61 }, statusClasses: { "1xx": 0, "2xx": 58_402, "3xx": 21, "4xx": 2, "5xx": 6 } },
-  { method: "POST", path: "/api/v1/payouts", count: 27_904, errorRatePct: 2.81, throughputRps: 0.32, latencyMs: { p50: 214, p95: 892, p99: 2_410 }, statusClasses: { "1xx": 0, "2xx": 26_820, "3xx": 0, "4xx": 300, "5xx": 784 } },
-  { method: "GET", path: "/api/v1/mandates", count: 15_954, errorRatePct: 0.11, throughputRps: 0.18, latencyMs: { p50: 22, p95: 71, p99: 154 }, statusClasses: { "1xx": 0, "2xx": 15_920, "3xx": 16, "4xx": 0, "5xx": 18 } },
+  { method: "POST", path: "/api/v1/payments", count: 418_204, errorRatePct: 0.61, throughputRps: 4.84, avgResponseBytes: 412, latencyMs: { p50: 41, p95: 143, p99: 487 }, statusClasses: { "1xx": 0, "2xx": 402_119, "3xx": 0, "4xx": 13_534, "5xx": 2_551 } },
+  { method: "GET", path: "/api/v1/payments/{id}", count: 361_882, errorRatePct: 0.08, throughputRps: 4.19, avgResponseBytes: 1840, latencyMs: { p50: 12, p95: 38, p99: 96 }, statusClasses: { "1xx": 0, "2xx": 356_402, "3xx": 4_180, "4xx": 1_010, "5xx": 290 } },
+  { method: "POST", path: "/api/v1/webhooks/stripe", count: 184_226, errorRatePct: 1.94, throughputRps: 2.13, avgResponseBytes: 96, latencyMs: { p50: 88, p95: 402, p99: 1_284 }, statusClasses: { "1xx": 0, "2xx": 176_118, "3xx": 0, "4xx": 4_534, "5xx": 3_574 } },
+  { method: "GET", path: "/api/v1/customers/{id}/methods", count: 121_744, errorRatePct: 0.03, throughputRps: 1.41, avgResponseBytes: 2210, latencyMs: { p50: 18, p95: 54, p99: 121 }, statusClasses: { "1xx": 0, "2xx": 120_982, "3xx": 720, "4xx": 6, "5xx": 36 } },
+  { method: "POST", path: "/api/v1/refunds", count: 96_318, errorRatePct: 0.44, throughputRps: 1.11, avgResponseBytes: 388, latencyMs: { p50: 62, p95: 198, p99: 640 }, statusClasses: { "1xx": 0, "2xx": 93_902, "3xx": 0, "4xx": 1_992, "5xx": 424 } },
+  { method: "GET", path: "/api/v1/balance", count: 58_431, errorRatePct: 0.01, throughputRps: 0.67, avgResponseBytes: 154, latencyMs: { p50: 9, p95: 24, p99: 61 }, statusClasses: { "1xx": 0, "2xx": 58_402, "3xx": 21, "4xx": 2, "5xx": 6 } },
+  { method: "POST", path: "/api/v1/payouts", count: 27_904, errorRatePct: 2.81, throughputRps: 0.32, avgResponseBytes: 604, latencyMs: { p50: 214, p95: 892, p99: 2_410 }, statusClasses: { "1xx": 0, "2xx": 26_820, "3xx": 0, "4xx": 300, "5xx": 784 } },
+  { method: "GET", path: "/api/v1/mandates", count: 15_954, errorRatePct: 0.11, throughputRps: 0.18, avgResponseBytes: 8920, latencyMs: { p50: 22, p95: 71, p99: 154 }, statusClasses: { "1xx": 0, "2xx": 15_920, "3xx": 16, "4xx": 0, "5xx": 18 } },
 ];
 
 // ---------------------------------------------------------------- exceptions
@@ -610,7 +614,7 @@ export const channels: AlertChannel[] = [
     type: "telegram",
     name: "Ops Telegram",
     enabled: true,
-    config: { chatId: "-1001234567890", url: null, headers: null, botTokenSet: true, secretSet: false },
+    config: { chatId: "-1001234567890", url: null, headers: null, botToken: "••••k9Qz", secret: null },
     createdAt: iso(1000 * 60 * 60 * 24 * 26),
     updatedAt: iso(1000 * 60 * 60 * 30),
     updatedBy: "operator@example.com",
@@ -624,8 +628,8 @@ export const channels: AlertChannel[] = [
       chatId: null,
       url: "https://events.pagerduty.com/v2/enqueue",
       headers: { "X-Routing-Key": "***" },
-      botTokenSet: false,
-      secretSet: true,
+      botToken: null,
+      secret: "••••a1f3",
     },
     createdAt: iso(1000 * 60 * 60 * 24 * 19),
     updatedAt: iso(1000 * 60 * 60 * 72),
@@ -640,8 +644,8 @@ export const channels: AlertChannel[] = [
       chatId: null,
       url: "https://hooks.slack.com/services/T00/B00/XXXX",
       headers: null,
-      botTokenSet: false,
-      secretSet: true,
+      botToken: null,
+      secret: "••••a1f3",
     },
     createdAt: iso(1000 * 60 * 60 * 24 * 11),
     updatedAt: iso(1000 * 60 * 60 * 24 * 4),
@@ -820,6 +824,14 @@ const paged = <T,>(items: T[]): Paged<T> => ({ items, nextCursor: null });
 export function resolveFixture(method: string, path: string): unknown {
   if (method !== "GET") return null; // mutations succeed with an empty body
 
+  if (path === "/api/auth/me") return { email: "operator@example.com", role: "superadmin" };
+  if (path === "/api/auth/sessions") return [];
+  if (path === "/api/users") return { users: [], invites: [] };
+  if (path === "/api/system/dead-letters")
+    return [
+      { queue: "batch-logs.dlq", source: "batch-logs", messages: 0 },
+      { queue: "alerts.dlq", source: "alert-deliveries", messages: 0 },
+    ];
   if (path === "/api/apps") return apps;
   if (path === "/api/alerts/channels") return channels;
   if (path === "/api/alerts/rules") return rules;

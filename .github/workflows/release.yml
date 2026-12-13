@@ -266,14 +266,13 @@ jobs:
         run: |
           set -euo pipefail
           out="metriquee-${VERSION}"
-          mkdir -p "$out/nginx"
+          mkdir -p "$out"
           cp infrastructure/docker-compose.yml \
              infrastructure/docker-compose.dev.yml \
              infrastructure/.env.example \
              infrastructure/install.sh \
              infrastructure/install.ps1 \
              "$out/"
-          cp -r infrastructure/nginx/. "$out/nginx/"
 
           # Pin the bundle to the version it shipped with, so an offline install
           # from this tarball can never silently drift to `latest`.

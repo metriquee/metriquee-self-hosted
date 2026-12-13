@@ -34,7 +34,7 @@ persists and indexes it, and operators read it back through a dashboard.
 ## Two credentials, by design
 
 - **Ingestion** uses `X-Api-Key` — the app's ingest key, minted by **Register app**. No keys in config.
-- **Query / dashboard** uses `Authorization: Bearer <session-token>` — operators register / sign in
+- **Query / dashboard** uses the httpOnly `mq_session` cookie — operators register / sign in
   with email + password.
 
 See [06 — Conventions](06-conventions.md) for the full auth model.

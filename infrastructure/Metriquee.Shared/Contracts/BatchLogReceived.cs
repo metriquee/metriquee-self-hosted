@@ -2,7 +2,12 @@ namespace Metriquee.Shared.Contracts;
 
 public sealed record BatchLogReceived
 {
-    public required string ApiKey { get; init; }
+    /// <summary>The app the batch belongs to, from the ingest key that authenticated it. The key itself never travels.</summary>
+    public required string AppId { get; init; }
+
+    /// <summary>Which of the app's ingest keys sent the batch.</summary>
+    public required string KeyId { get; init; }
+
     public required DateTimeOffset FlushedAt { get; init; }
     public required DateTimeOffset ReceivedAt { get; init; }
 
@@ -12,6 +17,15 @@ public sealed record BatchLogReceived
     public string? Release { get; init; }
     public string? Host { get; init; }
 
+    /// <summary>Stable id of this batch; a resend of the same batch carries the same id. Null for older SDKs.</summary>
+    public Guid? BatchId { get; init; }
+
+    /// <summary>
+    ///     Events the SDK dropped since its last accepted batch because its in-memory queue was full (the
+    ///     platform was unreachable for long). Sent with the next batch; null or 0 when none were dropped.
+    /// </summary>
+    public long? DroppedEvents { get; init; }
+
     public List<HttpEventDto> HttpEvents { get; init; } = [];
     public List<ExceptionEventDto> ExceptionEvents { get; init; } = [];
     public List<MetricsEventDto> MetricsEvents { get; init; } = [];
@@ -20,21 +34,61 @@ public sealed record BatchLogReceived
 
 public sealed record HttpEventDto
 {
+    /// <summary>Stable id the SDK gives the event; a resend of the same event carries the same id. Null for older SDKs.</summary>
+    public Guid? Id { get; init; }
+
     public required DateTimeOffset Timestamp { get; init; }
     public required string Path { get; init; }
     public required string Method { get; init; }
     public required int StatusCode { get; init; }
     public required long DurationMs { get; init; }
     public required IReadOnlyDictionary<string, string?[]> Headers { get; init; }
+    /// <summary>Real size of the request / response body in bytes (counted, not only Content-Length).</summary>
     public long? RequestSizeBytes { get; init; }
+
     public long? ResponseSizeBytes { get; init; }
     public string? RequestBody { get; init; }
     public string? ResponseBody { get; init; }
+
+    /// <summary>What happened to each body: see <see cref="BodyStatus" />. Null from older SDKs.</summary>
+    public string? RequestBodyStatus { get; init; }
+
+    public string? ResponseBodyStatus { get; init; }
+
+    /// <summary>Media type of each body (e.g. <c>application/pdf</c>), without parameters.</summary>
+    public string? RequestContentType { get; init; }
+
+    public string? ResponseContentType { get; init; }
     public required string TraceId { get; init; }
+}
+
+/// <summary>Body status values the SDK reports for a captured request or response body.</summary>
+public static class BodyStatus
+{
+    /// <summary>The whole (masked) body was sent.</summary>
+    public const string Full = "full";
+
+    /// <summary>The masked body was cut at the size limit; the size field has the real size.</summary>
+    public const string Truncated = "truncated";
+
+    /// <summary>A content type that is not captured as text; only type and size are sent.</summary>
+    public const string Binary = "binary";
+
+    /// <summary>Too large to mask safely, so not sent.</summary>
+    public const string TooLarge = "too_large";
+
+    /// <summary>Could not be masked (e.g. declared JSON that does not parse), so not sent.</summary>
+    public const string Unmaskable = "unmaskable";
+
+    public static readonly IReadOnlySet<string> All =
+        new HashSet<string>(StringComparer.Ordinal) { Full, Truncated, Binary, TooLarge, Unmaskable };
 }
 
 public sealed record ExceptionEventDto
 {
+    /// <summary>Stable id the SDK gives the event; a resend of the same event carries the same id. Null for older SDKs.</summary>
+    public Guid? Id { get; init; }
+
     public required DateTimeOffset Timestamp { get; init; }
     public required string Type { get; init; }
     public required string Message { get; init; }
@@ -55,6 +109,9 @@ public sealed record InnerExceptionInfoDto
 
 public sealed record MetricsEventDto
 {
+    /// <summary>Stable id the SDK gives the event; a resend of the same event carries the same id. Null for older SDKs.</summary>
+    public Guid? Id { get; init; }
+
     public required DateTimeOffset Timestamp { get; init; }
     public double? CpuProcessPercent { get; init; }
     public long? WorkingSetBytes { get; init; }
@@ -71,6 +128,9 @@ public sealed record MetricsEventDto
 
 public sealed record HealthEventDto
 {
+    /// <summary>Stable id the SDK gives the event; a resend of the same event carries the same id. Null for older SDKs.</summary>
+    public Guid? Id { get; init; }
+
     public required DateTimeOffset Timestamp { get; init; }
     public required string Category { get; init; }
     public required string Status { get; init; }

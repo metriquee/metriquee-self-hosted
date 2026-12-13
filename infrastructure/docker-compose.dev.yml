@@ -33,22 +33,16 @@ services:
       - "${MONGO_PORT:-27017}:27017"
 
   # -------------------------
-  # Nginx (reverse proxy in front of the ingest API — convenience ingest entry
-  # for local/dev use on ${INGEST_PORT}. Production fronts the ingest API with
-  # your own ingress/TLS, or apps hit INGEST_API_PORT directly.)
+  # Direct host ports for the two APIs, for debugging them without the single
+  # entry point (production reaches them only through METRIQUEE_PORT).
   # -------------------------
-  nginx:
-    image: nginx:1.31.2-alpine
-    container_name: nginx
-    restart: always
-    networks: [metriquee-net]
+  ingest-api:
     ports:
-      - "${INGEST_PORT:-8080}:80"
-    volumes:
-      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
-    depends_on:
-      ingest-api:
-        condition: service_healthy
+      - "${INGEST_API_PORT:-5000}:8080"
+
+  query-api:
+    ports:
+      - "${QUERY_API_PORT:-5001}:8080"
 
   # -------------------------
   # Create the Kibana system user in Elasticsearch (dev only — Kibana is the
@@ -80,7 +74,7 @@ services:
   # URL: http://localhost:5601 · log in as elastic / ${ELASTIC_PASSWORD}
   # -------------------------
   kibana:
-    image: docker.elastic.co/kibana/kibana:9.4.2
+    image: docker.elastic.co/kibana/kibana:9.5.7
     container_name: kibana
     restart: unless-stopped
     networks: [metriquee-net]

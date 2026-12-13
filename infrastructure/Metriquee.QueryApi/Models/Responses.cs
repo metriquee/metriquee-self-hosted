@@ -1,4 +1,6 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
+using Metriquee.QueryApi.Auth;
 
 namespace Metriquee.QueryApi.Models;
 
@@ -6,16 +8,42 @@ namespace Metriquee.QueryApi.Models;
 public sealed record AppSummary(
     string AppId,
     string Name,
-    bool Registered,
+    string Env,
+    DateTime CreatedAt,
     DateTimeOffset? LastSeenAt,
-    string? CurrentHealth,
-    string ConnectionString);
+    string? CurrentHealth);
 
 // Registration request body for POST /api/apps.
-public sealed record RegisterAppRequest(string Name, string? Env);
+public sealed record RegisterAppRequest(
+    [property: StringLength(InputLimits.Name)] string Name,
+    [property: StringLength(InputLimits.Short)] string? Env);
+
+// One ingest key as the dashboard sees it: never the key itself, only its display prefix.
+public sealed record IngestKeyView(
+    string KeyId,
+    string Prefix,
+    DateTime CreatedAt,
+    DateTime? RevokedAt,
+    DateTime? LastUsedAt,
+    bool Active)
+{
+    public static IngestKeyView From(Metriquee.Shared.Apps.IngestKeyDocument k) =>
+        new(k.KeyId, k.Prefix, k.CreatedAt, k.RevokedAt, k.LastUsedAt, k.IsActive);
+}
+
+// POST /api/apps — the connection string holds the full key and is returned only here.
+public sealed record RegisterAppResponse(
+    string AppId,
+    string Name,
+    string Env,
+    IngestKeyView Key,
+    string ConnectionString);
+
+// POST /api/apps/{appId}/keys — the connection string holds the full key and is returned only here.
+public sealed record CreatedKeyResponse(IngestKeyView Key, string ConnectionString);
 
 // Rename request body for PUT /api/apps/{appId}. The connection string / appId stay immutable.
-public sealed record UpdateAppRequest(string Name);
+public sealed record UpdateAppRequest([property: StringLength(InputLimits.Name)] string Name);
 
 // Distinct tag values an app has reported, for dashboard filter dropdowns.
 public sealed record DimensionsResponse(
@@ -24,10 +52,46 @@ public sealed record DimensionsResponse(
 
 // ---- Auth ----
 // Login/register request body for POST /api/auth/{login,register}.
-public sealed record AuthRequest(string Email, string Password);
+public sealed record AuthRequest(
+    [property: StringLength(InputLimits.Email)] string Email,
+    [property: StringLength(PasswordRules.MaxLength)] string Password);
 
-// Issued on successful login/register. The token is an opaque bearer credential, returned once.
-public sealed record AuthResponse(string Token, string Email, DateTimeOffset ExpiresAt);
+public sealed record AcceptInviteRequest([property: StringLength(PasswordRules.MaxLength)] string Password);
+
+public sealed record ChangePasswordRequest(
+    [property: StringLength(PasswordRules.MaxLength)] string CurrentPassword,
+    [property: StringLength(PasswordRules.MaxLength)] string NewPassword);
+
+public sealed record CreateInviteRequest(
+    [property: StringLength(InputLimits.Email)] string Email,
+    [property: StringLength(InputLimits.Short)] string Role);
+
+/// <summary>Either field may be left out to keep its current value.</summary>
+public sealed record UpdateUserRequest([property: StringLength(InputLimits.Short)] string? Role, bool? Disabled);
+
+/// <summary>A successful sign-in. The session itself is in the httpOnly cookie, never in the body.</summary>
+public sealed record AuthResponse(string Email, DateTimeOffset ExpiresAt);
+
+// GET /api/auth/me
+public sealed record MeResponse(string Email, string Role);
+
+/// <summary>What an invite or password-reset link is for, shown before the password is set.</summary>
+public sealed record InviteInfoResponse(string Kind, string Email, string Role, DateTime ExpiresAt);
+
+/// <summary>One open login session; <c>Current</c> marks the one making the request.</summary>
+public sealed record SessionView(string Id, string? UserAgent, string? Ip, DateTime CreatedAt, DateTime LastSeenAt,
+    DateTime ExpiresAt, bool Current);
+
+public sealed record OperatorUserView(string Email, string Role, bool Disabled, DateTime CreatedAt);
+
+public sealed record PendingInviteView(string Id, string Email, string Role, string CreatedBy, DateTime CreatedAt,
+    DateTime ExpiresAt);
+
+public sealed record UsersResponse(IReadOnlyList<OperatorUserView> Users, IReadOnlyList<PendingInviteView> Invites);
+
+/// <summary>A new link. The token is returned only here; the dashboard builds the URL from it.</summary>
+public sealed record CreatedLinkResponse(string Id, string Kind, string Email, string Role, DateTime ExpiresAt,
+    string Token);
 
 /// <summary>Whether the sign-in screen may offer registration, and whether this is first-run setup.</summary>
 public sealed record AuthStatusResponse(bool RegistrationOpen, bool SetupRequired);
@@ -49,7 +113,11 @@ public sealed record OverviewResponse(
     DateTimeOffset To,
     HttpOverview Http,
     HealthSummary? Health,
-    ResourceSummary? Resources);
+    ResourceSummary? Resources,
+    // Events the app's SDK dropped in the range (queue full while the platform was unreachable).
+    DroppedEvents? Dropped = null);
+
+public sealed record DroppedEvents(long Count, DateTimeOffset LastAt);
 
 public sealed record HttpOverview(
     long Count,
@@ -94,7 +162,12 @@ public sealed record HttpDetail(
     string? ResponseBody,
     string? Environment = null,
     string? Release = null,
-    string? Host = null);
+    string? Host = null,
+    // "full", "truncated", "binary", "too_large", "unmaskable"; null from older SDKs.
+    string? RequestBodyStatus = null,
+    string? ResponseBodyStatus = null,
+    string? RequestContentType = null,
+    string? ResponseContentType = null);
 
 public sealed record EndpointAggregate(
     string Path,
@@ -103,7 +176,9 @@ public sealed record EndpointAggregate(
     StatusClasses StatusClasses,
     double ErrorRatePct,
     Percentiles LatencyMs,
-    double ThroughputRps);
+    double ThroughputRps,
+    // Mean response body size in bytes over requests that reported one; null when none did.
+    double? AvgResponseBytes = null);
 
 // ---- Exceptions ----
 public sealed record EndpointRef(string? Path, string? Method);
@@ -130,14 +205,14 @@ public sealed record IssueComment(string Author, string Text, DateTimeOffset At)
 // PATCH /api/apps/{appId}/exceptions/{groupId} — all fields optional; only provided ones change.
 // Assignee/LinkedIssueUrl: null = leave as-is, "" = clear.
 public sealed record UpdateIssueRequest(
-    string? Status,
-    string? Assignee,
-    string? ResolvedInRelease,
+    [property: StringLength(InputLimits.Short)] string? Status,
+    [property: StringLength(InputLimits.Email)] string? Assignee,
+    [property: StringLength(InputLimits.Name)] string? ResolvedInRelease,
     DateTimeOffset? IgnoredUntil,
-    string? LinkedIssueUrl);
+    [property: StringLength(InputLimits.Url)] string? LinkedIssueUrl);
 
 // POST /api/apps/{appId}/exceptions/{groupId}/comments
-public sealed record AddCommentRequest(string Text);
+public sealed record AddCommentRequest([property: StringLength(InputLimits.Comment)] string Text);
 
 // Returned by the issue mutation endpoints — the merged workflow state after the change.
 public sealed record IssueView(

@@ -5,6 +5,7 @@ using Metriquee.QueryApi.Common;
 using Metriquee.QueryApi.Configuration;
 using Metriquee.QueryApi.Models;
 using Metriquee.Shared.Alerting;
+using Metriquee.Shared.Security;
 using Microsoft.Extensions.Options;
 using static Metriquee.QueryApi.Endpoints.EndpointHelpers;
 
@@ -12,8 +13,8 @@ namespace Metriquee.QueryApi.Endpoints;
 
 /// <summary>
 ///     Operator CRUD for alert channels + rules, and a "send test" action to verify a channel (M4). All
-///     routes are mapped onto the already operator-authenticated <c>/api</c> group. Secrets are write-only:
-///     accepted on write, never returned (views expose only a "configured" flag).
+///     routes are mapped onto the already operator-authenticated <c>/api</c> group. Secrets are stored
+///     encrypted and returned masked; admins read the full values from <c>/alerts/channels/{id}/secrets</c>.
 /// </summary>
 internal static class AlertEndpoints
 {
@@ -56,7 +57,7 @@ internal static class AlertEndpoints
 
             await store.CreateAsync(doc, ct);
             return Results.Created($"/api/alerts/channels/{doc.Id}", MapChannel(doc));
-        });
+        }).RequireRole(OperatorRoles.Admin);
 
         api.MapPut("/alerts/channels/{id}", async Task<IResult> (
             string id, UpdateChannelRequest? request, HttpContext http,
@@ -79,13 +80,24 @@ internal static class AlertEndpoints
             doc.UpdatedBy = http.RequireOperator().Email;
             await store.ReplaceAsync(doc, ct);
             return Results.Ok(MapChannel(doc));
-        });
+        }).RequireRole(OperatorRoles.Admin);
 
         api.MapDelete("/alerts/channels/{id}", async Task<IResult> (
             string id, AlertChannelStore store, CancellationToken ct) =>
             await store.DeleteAsync(id, ct)
                 ? Results.NoContent()
-                : ApiResults.NotFound($"No alert channel '{id}'."));
+                : ApiResults.NotFound($"No alert channel '{id}'.")).RequireRole(OperatorRoles.Admin);
+
+        // The full secret values behind the masked ones ("Show" in the dashboard). Admins only.
+        api.MapGet("/alerts/channels/{id}/secrets", async Task<IResult> (
+            string id, AlertChannelStore store, CancellationToken ct) =>
+        {
+            var channel = await store.GetAsync(id, ct);
+            return channel is null
+                ? ApiResults.NotFound($"No alert channel '{id}'.")
+                : Results.Ok(new ChannelSecretsView(channel.Config.BotToken, channel.Config.Secret,
+                    channel.Config.Headers));
+        }).RequireRole(OperatorRoles.Admin);
 
         // Send a one-off test message so the operator can verify a bot token / webhook before relying on it.
         // Works even for a disabled channel (you're verifying config).
@@ -105,7 +117,7 @@ internal static class AlertEndpoints
 
             var result = await dispatcher.SendAsync(channel, notification, ct);
             return Results.Ok(new TestChannelResult(result.Success, result.Error));
-        });
+        }).RequireRole(OperatorRoles.Admin);
     }
 
     // ---------------- Rules ----------------
@@ -132,7 +144,7 @@ internal static class AlertEndpoints
             if (appId != AlertRuleDocument.GlobalAppId && !TryApp(registry, appId, out _, out var appError))
                 return appError;
             return await CreateRule(request, appId, http, rules, channels, ct);
-        });
+        }).RequireRole(OperatorRoles.Admin);
 
         // Create a rule scoped to a specific app.
         api.MapPost("/apps/{appId}/alerts/rules", async Task<IResult> (
@@ -141,7 +153,7 @@ internal static class AlertEndpoints
         {
             if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
             return await CreateRule(request, resolved.AppId, http, rules, channels, ct);
-        });
+        }).RequireRole(OperatorRoles.Admin);
 
         api.MapPut("/alerts/rules/{id}", async Task<IResult> (
             string id, UpdateRuleRequest? request, HttpContext http,
@@ -171,13 +183,13 @@ internal static class AlertEndpoints
             doc.UpdatedBy = http.RequireOperator().Email;
             await rules.ReplaceAsync(doc, ct);
             return Results.Ok(MapRule(doc));
-        });
+        }).RequireRole(OperatorRoles.Admin);
 
         api.MapDelete("/alerts/rules/{id}", async Task<IResult> (
             string id, AlertRuleStore rules, CancellationToken ct) =>
             await rules.DeleteAsync(id, ct)
                 ? Results.NoContent()
-                : ApiResults.NotFound($"No alert rule '{id}'."));
+                : ApiResults.NotFound($"No alert rule '{id}'.")).RequireRole(OperatorRoles.Admin);
     }
 
     // ---------------- History ----------------
@@ -214,7 +226,7 @@ internal static class AlertEndpoints
             }
 
             return Results.Ok(new Paged<AlertHistoryView>(rows.Select(MapHistory).ToList(), next));
-        });
+        }).RequireRole(OperatorRoles.Admin);
     }
 
     private static async Task<IResult> CreateRule(
@@ -252,6 +264,11 @@ internal static class AlertEndpoints
         "telegram" when string.IsNullOrWhiteSpace(config.ChatId) => "Telegram channel requires 'config.chatId'.",
         "webhook" when string.IsNullOrWhiteSpace(config.Url) => "Webhook channel requires 'config.url'.",
         "webhook" when !IsHttpUrl(config.Url!) => "Webhook 'config.url' must be an absolute http(s) URL.",
+        _ when config.Headers is { Count: > InputLimits.MaxHeaders } =>
+            $"At most {InputLimits.MaxHeaders} webhook headers are allowed.",
+        _ when config.Headers?.Any(h => h.Key.Length is 0 or > InputLimits.HeaderName
+                                        || h.Value.Length > InputLimits.Secret) == true =>
+            $"Webhook header names must be 1-{InputLimits.HeaderName} characters and values at most {InputLimits.Secret}.",
         _ => null
     };
 
@@ -278,7 +295,8 @@ internal static class AlertEndpoints
     }
 
     // Merge an incoming config patch over the existing one. Secret fields: null = keep, "" = clear,
-    // value = set. Non-secret fields: null = keep, value = set (send {} to clear headers).
+    // value = set. Non-secret fields: null = keep, value = set (send {} to clear headers). A value equal to
+    // the masked form of the current one (the dashboard sends back what it showed) keeps the current value.
     private static AlertChannelConfig BuildConfig(ChannelConfigRequest? patch, AlertChannelConfig current)
     {
         if (patch is null) return current;
@@ -288,12 +306,17 @@ internal static class AlertEndpoints
             Secret = MergeSecret(patch.Secret, current.Secret),
             ChatId = patch.ChatId ?? current.ChatId,
             Url = patch.Url ?? current.Url,
-            Headers = patch.Headers ?? current.Headers
+            Headers = patch.Headers?.ToDictionary(h => h.Key,
+                h => current.Headers?.TryGetValue(h.Key, out var old) == true && h.Value == SecretProtector.Mask(old)
+                    ? old
+                    : h.Value) ?? current.Headers
         };
     }
 
     private static string? MergeSecret(string? incoming, string? existing) =>
-        incoming is null ? existing : incoming.Length == 0 ? null : incoming;
+        incoming is null || incoming == SecretProtector.Mask(existing) ? existing
+        : incoming.Length == 0 ? null
+        : incoming;
 
     private static bool IsHttpUrl(string url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
@@ -302,9 +325,10 @@ internal static class AlertEndpoints
     private static ChannelView MapChannel(AlertChannelDocument c) => new(
         c.Id, c.Type, c.Name, c.Enabled,
         new ChannelConfigView(
-            c.Config.ChatId, c.Config.Url, c.Config.Headers,
-            BotTokenSet: !string.IsNullOrEmpty(c.Config.BotToken),
-            SecretSet: !string.IsNullOrEmpty(c.Config.Secret)),
+            c.Config.ChatId, c.Config.Url,
+            c.Config.Headers?.ToDictionary(h => h.Key, h => SecretProtector.Mask(h.Value) ?? string.Empty),
+            BotToken: SecretProtector.Mask(c.Config.BotToken),
+            Secret: SecretProtector.Mask(c.Config.Secret)),
         c.CreatedAt, c.UpdatedAt, c.UpdatedBy);
 
     private static RuleView MapRule(AlertRuleDocument r) => new(

@@ -12,14 +12,15 @@ Full endpoint contract and rationale: [`../docs/query-api-design.md`](../docs/qu
 | Concern | Credential |
 |---|---|
 | Ingestion (`/api/logs` on the ingest API) | `X-Api-Key` header |
-| Query (everything here) | `Authorization: Bearer <session-token>` |
+| Query (everything here) | `mq_session` cookie (httpOnly, SameSite=Strict) |
 
 Operators register / sign in with email + password (`POST /api/auth/register` | `/api/auth/login`),
-which issues a session token. Accounts and sessions live in Mongo (passwords PBKDF2-hashed, tokens
-stored hashed). `/api/auth/*`, `/healthz` and `/readyz` are unauthenticated.
+which sets the session cookie. Accounts and sessions live in Mongo (passwords PBKDF2-hashed, session
+tokens stored hashed). `/api/auth/*`, `/health/live` and `/health/ready` are unauthenticated.
 
-Apps are addressed by a non-secret `appId` = `SHA-256(apiKey)[..16]`, created via `POST /api/apps` and
-stored in the shared `app_registry`. The raw ingest key never appears in URLs.
+Apps are addressed by a fixed, non-secret `appId` (a GUID given at registration), created via
+`POST /api/apps` and stored in the shared `app_registry`. An app can have several ingest keys, stored
+hashed; a raw key is shown once and never appears in URLs.
 
 ## Endpoints
 
@@ -57,7 +58,7 @@ app reports as resource tags — see `GET .../dimensions`).
 | GET | `/api/apps/{appId}/alerts/history` | Fired / recovered alerts for an app, most-recent-first (`from`/`to`, `cursor`, `limit`). Each: `{ id, ruleName, conditionType, severity, summary, observed?, environment?, isRecovery, firedAt, deliveries[] }`; a delivery is `{ channelId, channelName, type, success, error? }`. |
 | GET | `/api/admin/retention` / `/api/admin/apps` | Read-only admin. |
 | GET | `/api/version` | Build this container is running (`version`, `revision`). Baked in at image build time; `0.0.0-dev` for source builds. Authenticated on purpose — an exact version is a targeting aid on a public instance. |
-| GET | `/healthz` / `/readyz` | Liveness / Mongo-readiness (unauthenticated). |
+| GET | `/health/live` / `/health/ready` | Liveness / readiness: MongoDB, Elasticsearch, RabbitMQ (unauthenticated, internal only). |
 
 Errors are RFC7807 `problem+json`: `400` (bad params), `401` (auth), `404` (unknown app/event/group),
 `503` (storage down — retryable; covers MongoDB **and** Elasticsearch outages). OpenAPI (Development):
@@ -84,8 +85,8 @@ Errors are RFC7807 `problem+json`: `400` (bad params), `401` (auth), `404` (unkn
   "Mongo":   { "ConnectionString": "...", "Database": "logging" },
   "RabbitMQ": { "Host": "rabbitmq", "Username": "...", "Password": "..." }, // app/key change events for the ingest API
   "ElasticSearch": { "Url": "http://elasticsearch:9200", "Username": "...", "Password": "...", "Index": "log-events" }, // same cluster the worker indexes into
-  "OperatorAuth": { "SessionTtlHours": 720 },        // login session lifetime
-  "Ingest":  { "BaseUrl": "", "Port": 5000 },        // ingest URL put into connection strings; empty = derive it from the request
+  "OperatorAuth": { "IdleTimeoutHours": 24, "MaxLifetimeHours": 168 }, // session ends after 24h idle, 7 days at most
+  "Ingest":  { "BaseUrl": "" },                      // ingest URL put into connection strings; empty = <request host>/ingest
   "QueryLimits": { "DefaultPageSize": 50, "MaxPageSize": 200, "MaxRangeDays": 31 }
 }
 ```
@@ -105,11 +106,12 @@ dotnet test Metriquee.QueryApi.Tests         # integration tests skip if Docker 
 docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build query-api
 ```
 
-In compose the query API is on **http://localhost:5001**. Sign in for a token, then call it:
+In compose the query API is on **http://localhost:8380/api** (through the dashboard's nginx). Sign in (curl keeps the session cookie in a
+jar), then call it:
 
 ```bash
-TOKEN=$(curl -s -X POST http://localhost:5001/api/auth/login \
+curl -s -c jar.txt -X POST http://localhost:8380/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"email":"you@example.com","password":"…"}' | jq -r .token)
-curl -s http://localhost:5001/api/apps -H "Authorization: Bearer $TOKEN"
+  -d '{"email":"you@example.com","password":"…"}'
+curl -s -b jar.txt http://localhost:8380/api/apps
 ```

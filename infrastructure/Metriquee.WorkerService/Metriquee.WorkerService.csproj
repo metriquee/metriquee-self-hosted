@@ -1,7 +1,7 @@
-<Project Sdk="Microsoft.NET.Sdk.Worker">
+<Project Sdk="Microsoft.NET.Sdk.Web">
 
     <PropertyGroup>
-        <TargetFramework>net9.0</TargetFramework>
+        <TargetFramework>net10.0</TargetFramework>
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
         <UserSecretsId>dotnet-Metriquee.WorkerService-7ab743c6-65b2-4d20-80c0-0cd76a3c49e0</UserSecretsId>
@@ -9,10 +9,10 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <!-- Client major must match the Elasticsearch server major (9.x in docker-compose). Keep in lockstep
+        <!-- Client minor must not be newer than the Elasticsearch server (9.5 in docker-compose). Keep in lockstep
              with the query API's client version so both serialize log-events fields identically. -->
-        <PackageReference Include="Elastic.Clients.Elasticsearch" Version="9.4.2"/>
-        <PackageReference Include="MongoDB.Driver" Version="3.6.0"/>
+        <PackageReference Include="Elastic.Clients.Elasticsearch" Version="9.5.4"/>
+        <PackageReference Include="MongoDB.Driver" Version="3.14.1"/>
     </ItemGroup>
 
     <ItemGroup>

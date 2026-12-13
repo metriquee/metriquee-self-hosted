@@ -15,7 +15,7 @@ SelfHosted/
 │  ├─ Dockerfile · nginx.conf · index.html · vite.config.ts · package.json
 │  └─ README.md
 │
-├─ infrastructure/            # .NET 9 backend + compose stack (was metriquee-infrastructure)
+├─ infrastructure/            # .NET 10 backend + compose stack (was metriquee-infrastructure)
 │  ├─ Metriquee.sln
 │  ├─ Metriquee.Shared/       # contracts, RabbitMQ publisher, shared app registry
 │  ├─ Metriquee.IngestApi/    # thin/fast ingestion API (X-Api-Key)

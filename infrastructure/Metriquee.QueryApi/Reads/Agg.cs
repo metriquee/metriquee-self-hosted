@@ -10,11 +10,11 @@ namespace Metriquee.QueryApi.Reads;
 /// </summary>
 internal static class Agg
 {
-    public static BsonDocument Match(string apiKey, TimeRange range, params BsonElement[] extra)
+    public static BsonDocument Match(string appId, TimeRange range, params BsonElement[] extra)
     {
         var doc = new BsonDocument
         {
-            { "ApiKey", apiKey },
+            { "AppId", appId },
             {
                 "Timestamp", new BsonDocument
                 {

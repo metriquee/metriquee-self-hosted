@@ -1,9 +1,17 @@
+using System.Net;
 using Metriquee.QueryApi.Apps;
 using Metriquee.QueryApi.Common;
 using Metriquee.QueryApi.Configuration;
 using Metriquee.QueryApi.Reads;
+using Metriquee.Shared.Apps;
 using Metriquee.Shared.Exceptions;
+using Metriquee.Shared.Hosting;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using MongoDB.Bson;
 using Xunit;
@@ -52,14 +60,24 @@ public class UnitTests
     }
 
     [Fact]
-    public void AppId_is_deterministic_and_not_the_raw_key()
+    public void Ingest_key_is_stored_as_hash_and_prefix_only()
     {
-        var a = AppRegistry.ComputeAppId("dev-api-key-change-me");
-        var b = AppRegistry.ComputeAppId("dev-api-key-change-me");
+        var key = IngestKeys.Generate("prod");
 
-        Assert.Equal(a, b);
-        Assert.Equal(16, a.Length);
-        Assert.DoesNotContain("dev-api-key", a);
+        Assert.StartsWith("mq_live_", key);
+        Assert.Equal(IngestKeys.Hash(key), IngestKeys.Hash(key));
+        Assert.Equal(64, IngestKeys.Hash(key).Length);
+        Assert.DoesNotContain(key, IngestKeys.Hash(key));
+        Assert.Equal(key[..IngestKeys.PrefixLength], IngestKeys.Prefix(key));
+        Assert.StartsWith("mq_test_", IngestKeys.Generate("staging"));
+    }
+
+    [Fact]
+    public void New_app_ids_are_unique_guids()
+    {
+        var a = AppId.New();
+        Assert.NotEqual(a, AppId.New());
+        Assert.True(Guid.TryParseExact(a, "N", out _));
     }
 
     [Fact]
@@ -116,10 +134,9 @@ public class UnitTests
     // into its config, so "localhost" leaking out is a broken install for anyone
     // running the app on a different machine.
 
-    private static IngestBaseUrlResolver Resolver(
-        string configuredBaseUrl, int port = 5000, HttpContext? context = null)
+    private static IngestBaseUrlResolver Resolver(string configuredBaseUrl, HttpContext? context = null)
     {
-        var settings = new IngestSettings { BaseUrl = configuredBaseUrl, Port = port };
+        var settings = new IngestSettings { BaseUrl = configuredBaseUrl };
         var accessor = new HttpContextAccessor { HttpContext = context };
         return new IngestBaseUrlResolver(Options.Create(settings), accessor);
     }
@@ -143,43 +160,66 @@ public class UnitTests
     [Fact]
     public void Ingest_url_follows_the_host_the_operator_used()
     {
-        var resolver = Resolver("", context: Request("192.168.1.50:3000"));
-        Assert.Equal("http://192.168.1.50:5000", resolver.Resolve());
+        var resolver = Resolver("", context: Request("192.168.1.50:8380"));
+        Assert.Equal("http://192.168.1.50:8380/ingest", resolver.Resolve());
     }
 
     [Fact]
-    public void Ingest_url_uses_forwarded_headers_from_the_dashboard_proxy()
+    public void Ingest_url_ignores_forwarded_headers_the_middleware_did_not_apply()
     {
-        // The dashboard's nginx sets these; Host would otherwise be the internal name.
-        var ctx = Request("query-api", "http", "X-Forwarded-Host", "metriquee.example.com", "X-Forwarded-Proto", "https");
-        Assert.Equal("https://metriquee.example.com:5000", Resolver("", context: ctx).Resolve());
+        // Raw headers from an untrusted sender stay on the request but must not steer the URL.
+        var ctx = Request("query-api", "http", "X-Forwarded-Host", "evil.example", "X-Forwarded-Proto", "https");
+        Assert.Equal("http://query-api/ingest", Resolver("", context: ctx).Resolve());
+    }
+
+    [Theory]
+    [InlineData("172.30.0.5", "https://metriquee.example.com:8380/ingest")] // the bundled nginx (trusted)
+    [InlineData("203.0.113.9", "http://query-api/ingest")] // anyone else: headers ignored
+    public async Task Forwarded_headers_apply_only_from_trusted_proxies(string remoteIp, string expected)
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["TrustedProxies"] = "172.30.0.0/16" })
+            .Build();
+        var options = new ServiceCollection().AddTrustedForwardedHeaders(config).BuildServiceProvider()
+            .GetRequiredService<IOptions<ForwardedHeadersOptions>>();
+        var ctx = Request("query-api", "http", "X-Forwarded-Host", "metriquee.example.com:8380",
+            "X-Forwarded-Proto", "https", "X-Forwarded-For", "198.51.100.7");
+        ctx.Connection.RemoteIpAddress = IPAddress.Parse(remoteIp);
+
+        await new ForwardedHeadersMiddleware(_ => Task.CompletedTask, NullLoggerFactory.Instance, options).Invoke(ctx);
+
+        Assert.Equal(expected, Resolver("", context: ctx).Resolve());
     }
 
     [Fact]
-    public void Ingest_url_takes_the_client_facing_value_from_a_chained_proxy()
+    public void Trusted_proxies_accept_ips_and_cidrs_and_reject_junk()
     {
-        var ctx = Request("query-api", "http", "X-Forwarded-Host", "edge.example.com, inner.local");
-        Assert.Equal("http://edge.example.com:5000", Resolver("", context: ctx).Resolve());
+        var list = TrustedProxies.Build("10.1.2.3, 192.168.10.0/24", []);
+        Assert.Contains(list, n => n.Contains(IPAddress.Parse("10.1.2.3")));
+        Assert.Contains(list, n => n.Contains(IPAddress.Parse("192.168.10.77")));
+        Assert.Contains(list, n => n.Contains(IPAddress.Loopback));
+        Assert.DoesNotContain(list, n => n.Contains(IPAddress.Parse("192.168.11.1")));
+        Assert.Throws<FormatException>(() => TrustedProxies.Build("not-an-ip", []));
     }
 
     [Fact]
     public void Ingest_url_keeps_ipv6_literals_bracketed()
     {
-        var resolver = Resolver("", context: Request("[fe80::1]:3000"));
-        Assert.Equal("http://[fe80::1]:5000", resolver.Resolve());
+        var resolver = Resolver("", context: Request("[fe80::1]:8380"));
+        Assert.Equal("http://[fe80::1]:8380/ingest", resolver.Resolve());
     }
 
     [Fact]
-    public void Ingest_url_honours_a_custom_ingest_port()
+    public void Ingest_url_keeps_the_port_the_operator_used()
     {
-        var resolver = Resolver("", 15000, Request("10.0.0.9:3000"));
-        Assert.Equal("http://10.0.0.9:15000", resolver.Resolve());
+        var resolver = Resolver("", Request("10.0.0.9:9443", "https"));
+        Assert.Equal("https://10.0.0.9:9443/ingest", resolver.Resolve());
     }
 
     [Fact]
     public void Ingest_url_falls_back_when_there_is_no_request()
     {
         // e.g. resolved from a background scope rather than an operator request.
-        Assert.Equal("http://localhost:5000", Resolver("").Resolve());
+        Assert.Equal("http://localhost:8380/ingest", Resolver("").Resolve());
     }
 }

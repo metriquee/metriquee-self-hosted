@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Metriquee.QueryApi.Apps;
@@ -21,7 +20,7 @@ namespace Metriquee.QueryApi.Tests;
 public class QueryApiTests(MongoFixture mongo)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private static readonly string AppId = AppRegistry.ComputeAppId(QueryApiFactory.IngestKey);
+    private const string AppId = QueryApiFactory.TestAppId;
 
     [SkippableFact]
     public async Task Query_route_requires_authentication()
@@ -33,8 +32,7 @@ public class QueryApiTests(MongoFixture mongo)
         var anonymous = await client.GetAsync("/api/apps");
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
 
-        var token = await RegisterOperatorAsync(ctx);
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        client = await RegisterOperatorAsync(ctx);
         var authorized = await client.GetAsync("/api/apps");
         Assert.Equal(HttpStatusCode.OK, authorized.StatusCode);
     }
@@ -87,7 +85,7 @@ public class QueryApiTests(MongoFixture mongo)
         await ctx.Exceptions().InsertOneAsync(new ExceptionEventReadModel
         {
             Id = ObjectId.GenerateNewId(),
-            ApiKey = QueryApiFactory.IngestKey,
+            AppId = AppId,
             Timestamp = now,
             Type = "System.InvalidOperationException",
             Message = "boom",
@@ -226,6 +224,350 @@ public class QueryApiTests(MongoFixture mongo)
             e => Assert.Equal((appId, AppRegistryChanges.AppDeleted), (e.AppId, e.Change)));
     }
 
+    [SkippableFact]
+    public async Task Keys_are_shown_once_and_can_be_rotated_without_stopping_the_app()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var client = await AuthedAsync(ctx);
+        var store = ctx.Factory.Services.GetRequiredService<RegisteredAppStore>();
+
+        var created = await (await client.PostAsJsonAsync("/api/apps", new { name = "orders", env = "prod" }))
+            .Content.ReadFromJsonAsync<RegisterAppResponse>(Json);
+        var firstKey = new Uri(created!.ConnectionString).UserInfo;
+        Assert.StartsWith("mq_live_", firstKey);
+        Assert.Equal("/ingest", new Uri(created.ConnectionString).AbsolutePath); // one port: <host>/ingest
+        Assert.True(store.TryResolveKey(firstKey, out var resolved));
+        Assert.Equal(created.AppId, resolved.AppId);
+
+        // The list never carries a key, only its prefix.
+        var listJson = await client.GetStringAsync($"/api/apps/{created.AppId}/keys");
+        Assert.DoesNotContain(firstKey, listJson);
+        Assert.Contains(firstKey[..IngestKeys.PrefixLength], listJson);
+
+        // Rotate: a second key works alongside the first, then the first is revoked.
+        var second = await (await client.PostAsync($"/api/apps/{created.AppId}/keys", null))
+            .Content.ReadFromJsonAsync<CreatedKeyResponse>(Json);
+        var secondKey = new Uri(second!.ConnectionString).UserInfo;
+        Assert.True(store.TryResolveKey(secondKey, out _));
+        Assert.True(store.TryResolveKey(firstKey, out _));
+
+        var revoke = await client.DeleteAsync($"/api/apps/{created.AppId}/keys/{created.Key.KeyId}");
+        Assert.Equal(HttpStatusCode.OK, revoke.StatusCode);
+        Assert.False(store.TryResolveKey(firstKey, out _));
+        Assert.True(store.TryResolveKey(secondKey, out _));
+
+        var keys = await client.GetFromJsonAsync<List<IngestKeyView>>($"/api/apps/{created.AppId}/keys", Json);
+        Assert.Equal(2, keys!.Count);
+        Assert.False(keys.Single(k => k.KeyId == created.Key.KeyId).Active);
+
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await client.DeleteAsync($"/api/apps/{created.AppId}/keys/unknown")).StatusCode);
+        Assert.Contains(ctx.Factory.Published.Messages, m =>
+            m.Message is AppRegistryChanged { Change: AppRegistryChanges.KeyRevoked });
+    }
+
+    [SkippableFact]
+    public async Task Viewer_can_read_but_not_change_anything()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext(allowRegistration: true);
+        await AuthedAsync(ctx); // the first account (superadmin) and the test app
+
+        var viewer = ctx.Factory.CreateClient();
+        (await viewer.PostAsJsonAsync("/api/auth/register", new AuthRequest("viewer@test.local", "test-password")))
+            .EnsureSuccessStatusCode();
+
+        var me = await viewer.GetFromJsonAsync<MeResponse>("/api/auth/me", Json);
+        Assert.Equal("viewer", me!.Role);
+
+        Assert.Equal(HttpStatusCode.OK, (await viewer.GetAsync("/api/apps")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await viewer.GetAsync($"/api/apps/{AppId}/keys")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await viewer.PostAsJsonAsync("/api/apps", new { name = "x", env = "prod" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PostAsync($"/api/apps/{AppId}/keys", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.DeleteAsync($"/api/apps/{AppId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await viewer.PostAsJsonAsync("/api/alerts/rules", new { name = "r" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.DeleteAsync("/api/alerts/rules/x")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.DeleteAsync("/api/alerts/channels/x")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await viewer.GetAsync($"/api/apps/{AppId}/alerts/rules")).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Invite_link_creates_an_account_once_and_the_last_superadmin_is_protected()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var admin = await AuthedAsync(ctx); // operator@test.local, superadmin
+
+        var created = await admin.PostAsJsonAsync("/api/users/invites", new { email = "New@Test.local", role = "admin" });
+        Assert.Equal(HttpStatusCode.OK, created.StatusCode);
+        var link = (await created.Content.ReadFromJsonAsync<CreatedLinkResponse>(Json))!;
+        Assert.Equal("new@test.local", link.Email);
+
+        var anon = ctx.Factory.CreateClient();
+        var info = await anon.GetFromJsonAsync<InviteInfoResponse>($"/api/auth/invites/{link.Token}", Json);
+        Assert.Equal("admin", info!.Role);
+
+        var listed = await admin.GetFromJsonAsync<UsersResponse>("/api/users", Json);
+        Assert.Single(listed!.Invites);
+
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await anon.PostAsJsonAsync($"/api/auth/invites/{link.Token}/accept", new { password = "short" })).StatusCode);
+        var newcomer = ctx.Factory.CreateClient();
+        var accepted = await newcomer.PostAsJsonAsync($"/api/auth/invites/{link.Token}/accept",
+            new { password = "new-password" });
+        Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await anon.PostAsJsonAsync($"/api/auth/invites/{link.Token}/accept", new { password = "new-password" }))
+            .StatusCode);
+        Assert.Equal("admin", (await ctx.UserAsync("new@test.local"))!.Role);
+
+        // An admin is not a superadmin: the user list is closed to them.
+        Assert.Equal(HttpStatusCode.Forbidden, (await newcomer.GetAsync("/api/users")).StatusCode);
+
+        // The only superadmin cannot demote or deactivate themself.
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PatchAsJsonAsync("/api/users/operator@test.local",
+            new { role = "admin" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PatchAsJsonAsync("/api/users/operator@test.local",
+            new { disabled = true })).StatusCode);
+
+        // Deactivating signs the account out at once; deleting removes it.
+        Assert.Equal(HttpStatusCode.OK,
+            (await admin.PatchAsJsonAsync("/api/users/new@test.local", new { disabled = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await newcomer.GetAsync("/api/apps")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await anon.PostAsJsonAsync("/api/auth/login",
+            new AuthRequest("new@test.local", "new-password"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync("/api/users/new@test.local")).StatusCode);
+        Assert.Null(await ctx.UserAsync("new@test.local"));
+    }
+
+    [SkippableFact]
+    public async Task Password_change_and_reset_link_end_other_sessions()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var first = await AuthedAsync(ctx);
+
+        // A second browser of the same operator.
+        var anon = ctx.Factory.CreateClient();
+        var second = ctx.Factory.CreateClient();
+        (await second.PostAsJsonAsync("/api/auth/login", new AuthRequest("operator@test.local", "test-password")))
+            .EnsureSuccessStatusCode();
+
+        var sessions = await first.GetFromJsonAsync<List<SessionView>>("/api/auth/sessions", Json);
+        Assert.Equal(2, sessions!.Count);
+        Assert.Single(sessions, s => s.Current);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await first.PostAsJsonAsync("/api/auth/password",
+            new { currentPassword = "wrong-password", newPassword = "changed-password" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await first.PostAsJsonAsync("/api/auth/password",
+            new { currentPassword = "test-password", newPassword = "changed-password" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await first.GetAsync("/api/apps")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await second.GetAsync("/api/apps")).StatusCode);
+
+        // Forgotten password: the superadmin makes a 1-hour link; using it signs out everything else.
+        var made = await first.PostAsync("/api/users/operator@test.local/reset-link", null);
+        var link = (await made.Content.ReadFromJsonAsync<CreatedLinkResponse>(Json))!;
+        Assert.Equal("password-reset", link.Kind);
+        Assert.True(link.ExpiresAt < DateTime.UtcNow.AddHours(1.1));
+        var third = ctx.Factory.CreateClient();
+        var reset = await third.PostAsJsonAsync($"/api/auth/invites/{link.Token}/accept", new { password = "reset-password" });
+        Assert.Equal(HttpStatusCode.OK, reset.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await first.GetAsync("/api/apps")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await anon.PostAsJsonAsync("/api/auth/login",
+            new AuthRequest("operator@test.local", "reset-password"))).StatusCode);
+
+        // Sign out everywhere ends the calling session too.
+        Assert.Equal(HttpStatusCode.NoContent, (await third.DeleteAsync("/api/auth/sessions")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await third.GetAsync("/api/apps")).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Sessions_end_after_a_day_idle_and_a_week_at_most_and_activity_slides_the_expiry()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var client = await AuthedAsync(ctx);
+        var sessions = ctx.Sessions();
+        var session = await sessions.Find(FilterDefinition<OperatorSessionDocument>.Empty).SingleAsync();
+        Assert.InRange(session.ExpiresAt - session.CreatedAt, TimeSpan.FromHours(23.9), TimeSpan.FromHours(24.1));
+
+        // Active 2 minutes ago: the next request moves the expiry 24h past now.
+        var lastSeen = DateTime.UtcNow.AddMinutes(-2);
+        await sessions.UpdateOneAsync(s => s.Id == session.Id, Builders<OperatorSessionDocument>.Update
+            .Set(s => s.LastSeenAt, lastSeen).Set(s => s.ExpiresAt, lastSeen.AddHours(24)));
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/apps")).StatusCode);
+        var slid = await sessions.Find(s => s.Id == session.Id).SingleAsync();
+        Assert.True(slid.ExpiresAt > DateTime.UtcNow.AddHours(23.9));
+
+        // Signed in 6 days 23 hours ago: activity cannot push it past 7 days.
+        var created = DateTime.UtcNow.AddDays(-7).AddHours(1);
+        await sessions.UpdateOneAsync(s => s.Id == session.Id, Builders<OperatorSessionDocument>.Update
+            .Set(s => s.CreatedAt, created).Set(s => s.LastSeenAt, lastSeen));
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/apps")).StatusCode);
+        var capped = await sessions.Find(s => s.Id == session.Id).SingleAsync();
+        Assert.True(capped.ExpiresAt <= created.AddDays(7).AddSeconds(1));
+
+        // Idle past its expiry: rejected.
+        await sessions.UpdateOneAsync(s => s.Id == session.Id,
+            Builders<OperatorSessionDocument>.Update.Set(s => s.ExpiresAt, DateTime.UtcNow.AddSeconds(-1)));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/apps")).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Sign_in_is_throttled_and_locks_after_ten_wrong_passwords()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        await AuthedAsync(ctx); // operator@test.local
+        var anon = ctx.Factory.CreateClient();
+
+        // Five attempts a minute per client and email; the sixth waits.
+        for (var i = 0; i < 5; i++)
+            Assert.Equal(HttpStatusCode.Unauthorized, (await anon.PostAsJsonAsync("/api/auth/login",
+                new AuthRequest("nobody@test.local", "wrong-password"))).StatusCode);
+        var throttled = await anon.PostAsJsonAsync("/api/auth/login", new AuthRequest("nobody@test.local", "wrong-password"));
+        Assert.Equal((HttpStatusCode)429, throttled.StatusCode);
+        Assert.NotNull(throttled.Headers.RetryAfter);
+
+        // The tenth wrong password in a row locks the account for 15 minutes, even for the right password.
+        await ctx.Users().UpdateOneAsync(u => u.Email == "operator@test.local",
+            Builders<OperatorUserDocument>.Update.Set(u => u.FailedLogins, 9));
+        Assert.Equal((HttpStatusCode)429, (await anon.PostAsJsonAsync("/api/auth/login",
+            new AuthRequest("operator@test.local", "wrong-password"))).StatusCode);
+        Assert.Equal((HttpStatusCode)429, (await anon.PostAsJsonAsync("/api/auth/login",
+            new AuthRequest("operator@test.local", "test-password"))).StatusCode);
+        var locked = await ctx.UserAsync("operator@test.local");
+        Assert.True(locked!.LockedUntil > DateTime.UtcNow.AddMinutes(14));
+
+        // Once the lock has passed, the right password works and clears the count.
+        await ctx.Users().UpdateOneAsync(u => u.Email == "operator@test.local",
+            Builders<OperatorUserDocument>.Update.Set(u => u.LockedUntil, DateTime.UtcNow.AddSeconds(-1)));
+        Assert.Equal(HttpStatusCode.OK, (await anon.PostAsJsonAsync("/api/auth/login",
+            new AuthRequest("operator@test.local", "test-password"))).StatusCode);
+        Assert.Null((await ctx.UserAsync("operator@test.local"))!.LockedUntil);
+    }
+
+    [SkippableFact]
+    public async Task Session_is_an_httpOnly_strict_cookie_and_cross_site_writes_are_refused()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var anon = ctx.Factory.CreateClient();
+
+        var reg = await anon.PostAsJsonAsync("/api/auth/register", new AuthRequest("operator@test.local", "test-password"));
+        var cookie = Assert.Single(reg.Headers.GetValues("Set-Cookie"));
+        Assert.StartsWith("mq_session=", cookie);
+        Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=strict", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("path=/api", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("mq_op_", await reg.Content.ReadAsStringAsync()); // never in the body
+
+        var crossSite = new HttpRequestMessage(HttpMethod.Post, "/api/apps")
+            { Content = JsonContent.Create(new { name = "x", env = "prod" }) };
+        crossSite.Headers.Add("Origin", "https://evil.example");
+        Assert.Equal(HttpStatusCode.Forbidden, (await anon.SendAsync(crossSite)).StatusCode);
+
+        var sameSite = new HttpRequestMessage(HttpMethod.Post, "/api/apps")
+            { Content = JsonContent.Create(new { name = "same-site", env = "prod" }) };
+        sameSite.Headers.Add("Origin", "http://localhost:3000");
+        Assert.Equal(HttpStatusCode.Created, (await anon.SendAsync(sameSite)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await anon.PostAsync("/api/auth/logout", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anon.GetAsync("/api/apps")).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Channel_secrets_are_encrypted_at_rest_masked_by_default_and_shown_to_admins()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext(allowRegistration: true);
+        var admin = await AuthedAsync(ctx);
+
+        var created = await admin.PostAsJsonAsync("/api/alerts/channels", new
+        {
+            type = "webhook", name = "hook",
+            config = new
+            {
+                url = "https://example.com/hook", secret = "signing-secret-1234",
+                headers = new Dictionary<string, string> { ["Authorization"] = "Bearer header-token-9876" }
+            }
+        });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var channel = (await created.Content.ReadFromJsonAsync<ChannelView>(Json))!;
+        Assert.Equal("••••1234", channel.Config.Secret);
+        Assert.Equal("••••9876", channel.Config.Headers!["Authorization"]);
+
+        var raw = await ctx.Raw("alert_channels").Find(new BsonDocument("_id", channel.Id)).SingleAsync();
+        Assert.StartsWith("enc:v1:", raw["Config"]["Secret"].AsString);
+        Assert.StartsWith("enc:v1:", raw["Config"]["Headers"]["Authorization"].AsString);
+        Assert.DoesNotContain("signing-secret", raw.ToJson());
+
+        // Saving the form with the masked values unchanged keeps the real ones.
+        var renamed = await admin.PutAsJsonAsync($"/api/alerts/channels/{channel.Id}", new
+        {
+            name = "hook 2",
+            config = new { secret = "••••1234", headers = new Dictionary<string, string> { ["Authorization"] = "••••9876" } }
+        });
+        Assert.Equal(HttpStatusCode.OK, renamed.StatusCode);
+        var secrets = await admin.GetFromJsonAsync<ChannelSecretsView>($"/api/alerts/channels/{channel.Id}/secrets", Json);
+        Assert.Equal("signing-secret-1234", secrets!.Secret);
+        Assert.Equal("Bearer header-token-9876", secrets.Headers!["Authorization"]);
+
+        var viewer = ctx.Factory.CreateClient();
+        (await viewer.PostAsJsonAsync("/api/auth/register", new AuthRequest("viewer@test.local", "test-password")))
+            .EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync($"/api/alerts/channels/{channel.Id}/secrets")).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Too_long_fields_are_rejected_with_per_field_errors()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var client = await AuthedAsync(ctx);
+
+        var app = await client.PostAsJsonAsync("/api/apps", new { name = new string('a', 101), env = "prod" });
+        Assert.Equal(HttpStatusCode.BadRequest, app.StatusCode);
+        var problem = await app.Content.ReadFromJsonAsync<JsonElement>(Json);
+        Assert.Contains(problem.GetProperty("errors").EnumerateObject(),
+            e => e.Name.Equals("Name", StringComparison.OrdinalIgnoreCase));
+
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("/api/apps", new { name = new string('a', 100), env = "prod" })).StatusCode);
+
+        var comment = await client.PostAsJsonAsync($"/api/apps/{AppId}/exceptions/x/comments",
+            new { text = new string('c', 5001) });
+        Assert.Equal(HttpStatusCode.BadRequest, comment.StatusCode);
+
+        var hook = await client.PostAsJsonAsync("/api/alerts/channels", new
+        {
+            type = "webhook", name = "h", config = new { url = "https://example.com/" + new string('u', 2048) }
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, hook.StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Dead_letters_are_admin_only_and_report_a_missing_broker()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext(allowRegistration: true);
+        var admin = await AuthedAsync(ctx);
+
+        // No RabbitMQ in the test host: the endpoint answers 503 rather than failing.
+        Assert.Equal(HttpStatusCode.ServiceUnavailable,
+            (await admin.GetAsync("/api/system/dead-letters")).StatusCode);
+
+        var viewer = ctx.Factory.CreateClient();
+        (await viewer.PostAsJsonAsync("/api/auth/register", new AuthRequest("viewer@test.local", "test-password")))
+            .EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/api/system/dead-letters")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await viewer.PostAsync("/api/system/dead-letters/batch-logs.dlq/requeue", null)).StatusCode);
+    }
+
     // ---- helpers ----
 
     private TestContext NewContext(bool allowRegistration = false)
@@ -240,23 +582,18 @@ public class QueryApiTests(MongoFixture mongo)
     private static async Task<HttpClient> AuthedAsync(TestContext ctx)
     {
         await ctx.RegisterTestAppAsync();
-        var token = await RegisterOperatorAsync(ctx);
-        var client = ctx.Factory.CreateClient();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        return client;
+        return await RegisterOperatorAsync(ctx);
     }
 
     // Creates an operator account via the public auth endpoint and returns its session token. Each test
     // runs against a fresh database, so registering the same email per test never collides.
-    private static async Task<string> RegisterOperatorAsync(TestContext ctx)
+    private static async Task<HttpClient> RegisterOperatorAsync(TestContext ctx)
     {
         var client = ctx.Factory.CreateClient();
         var resp = await client.PostAsJsonAsync("/api/auth/register",
             new AuthRequest("operator@test.local", "test-password"));
         resp.EnsureSuccessStatusCode();
-
-        var auth = await resp.Content.ReadFromJsonAsync<AuthResponse>(Json);
-        return auth!.Token;
+        return client; // signed in: the client keeps the session cookie
     }
 
     private static string Window()
@@ -272,7 +609,7 @@ public class QueryApiTests(MongoFixture mongo)
         return new HttpEventReadModel
         {
             Id = ObjectId.GenerateNewId(),
-            ApiKey = QueryApiFactory.IngestKey,
+            AppId = AppId,
             Timestamp = ts,
             Path = path,
             Method = method,
@@ -299,10 +636,25 @@ public class QueryApiTests(MongoFixture mongo)
             return Db.GetCollection<HttpEventReadModel>(MongoCollections.HttpEvents);
         }
 
+        public IMongoCollection<BsonDocument> Raw(string collection)
+        {
+            return Db.GetCollection<BsonDocument>(collection);
+        }
+
+        public IMongoCollection<OperatorUserDocument> Users()
+        {
+            return Db.GetCollection<OperatorUserDocument>(OperatorUserStore.CollectionName);
+        }
+
         public async Task<OperatorUserDocument?> UserAsync(string email)
         {
             return await Db.GetCollection<OperatorUserDocument>(OperatorUserStore.CollectionName)
                 .Find(u => u.Email == email).FirstOrDefaultAsync();
+        }
+
+        public IMongoCollection<OperatorSessionDocument> Sessions()
+        {
+            return Db.GetCollection<OperatorSessionDocument>(OperatorSessionStore.CollectionName);
         }
 
         public IMongoCollection<HttpBodyReadModel> Bodies()
@@ -319,16 +671,24 @@ public class QueryApiTests(MongoFixture mongo)
         // registry to load it, so {AppId} resolves on the very next request.
         public async Task RegisterTestAppAsync()
         {
-            var appId = AppRegistry.ComputeAppId(QueryApiFactory.IngestKey);
             await Db.GetCollection<RegisteredAppDocument>("app_registry").ReplaceOneAsync(
-                Builders<RegisteredAppDocument>.Filter.Eq("_id", appId),
+                Builders<RegisteredAppDocument>.Filter.Eq("_id", AppId),
                 new RegisteredAppDocument
                 {
-                    AppId = appId,
+                    AppId = AppId,
                     Name = "Test App",
-                    ApiKey = QueryApiFactory.IngestKey,
                     Env = "test",
-                    CreatedAt = DateTime.UtcNow
+                    CreatedAt = DateTime.UtcNow,
+                    Keys =
+                    [
+                        new IngestKeyDocument
+                        {
+                            KeyId = "test-key-id",
+                            Hash = IngestKeys.Hash(QueryApiFactory.IngestKey),
+                            Prefix = IngestKeys.Prefix(QueryApiFactory.IngestKey),
+                            CreatedAt = DateTime.UtcNow
+                        }
+                    ]
                 },
                 new ReplaceOptions { IsUpsert = true });
 

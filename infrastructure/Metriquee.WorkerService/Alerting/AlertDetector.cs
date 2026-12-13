@@ -16,11 +16,10 @@ public sealed class AlertDetector(
     AlertRuleStore rules, RegisteredAppStore apps, AlertSink sink, ILogger<AlertDetector> logger)
 {
     public async Task EmitIssueAlertsAsync(
-        string apiKey, string? environment, IReadOnlyList<IssueTransition> transitions, CancellationToken ct)
+        string appId, string? environment, IReadOnlyList<IssueTransition> transitions, CancellationToken ct)
     {
         if (transitions.Count == 0) return;
 
-        var appId = AppId.Compute(apiKey);
         var relevant = await RulesForAsync(appId, environment, ct,
             AlertConditions.NewExceptionIssue, AlertConditions.ExceptionRegression);
         if (relevant.Count == 0) return;
@@ -47,11 +46,10 @@ public sealed class AlertDetector(
     }
 
     public async Task EmitHealthAlertsAsync(
-        string apiKey, string? environment, IReadOnlyList<HealthSignal> degraded, CancellationToken ct)
+        string appId, string? environment, IReadOnlyList<HealthSignal> degraded, CancellationToken ct)
     {
         if (degraded.Count == 0) return;
 
-        var appId = AppId.Compute(apiKey);
         var relevant = await RulesForAsync(appId, environment, ct, AlertConditions.HealthDegraded);
         if (relevant.Count == 0) return;
 

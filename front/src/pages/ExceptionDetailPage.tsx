@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { useAddComment, useExceptionGroup, useUpdateIssue } from "../lib/hooks";
-import { getEmail } from "../lib/auth";
+import { useAddComment, useExceptionGroup, useMe, useRole, useUpdateIssue } from "../lib/hooks";
 import { exceptionLevelColor, fmtDateTime, fmtNum, relTime } from "../lib/format";
 import type { InnerExceptionView } from "../lib/types";
 import { Icon } from "../components/Icon";
 import { Card, ProblemBanner, Skeleton } from "../components/ui";
 import { StatusBadge } from "./ExceptionsPage";
+import { LIMITS } from "../lib/limits";
 
 function isAppFrame(line: string): boolean {
   return /\sin\s.+:line\s\d+/.test(line) || line.includes("/src/");
@@ -41,7 +41,8 @@ export function ExceptionDetailPage() {
 
   const status = group.status;
   const openish = status === "open" || status === "regressed";
-  const email = getEmail();
+  const email = useMe().data?.email;
+  const { canEdit } = useRole();
   const assignedToMe = !!email && group.assigneeEmail === email;
   const busy = update.isPending;
 
@@ -78,10 +79,10 @@ export function ExceptionDetailPage() {
           <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>assigned to <b>{group.assigneeEmail}</b></span>
         )}
         <span style={{ flex: 1 }} />
-        {openish && <button className="btn" disabled={busy} onClick={() => setStatus("resolved")} style={{ fontSize: "var(--fs-caption)", padding: "6px 12px", borderColor: "var(--ok)", color: "var(--ok)" }}>Resolve</button>}
-        {openish && <button className="btn" disabled={busy} onClick={() => setStatus("ignored")} style={{ fontSize: "var(--fs-caption)", padding: "6px 12px" }}>Ignore</button>}
-        {!openish && <button className="btn" disabled={busy} onClick={() => setStatus("open")} style={{ fontSize: "var(--fs-caption)", padding: "6px 12px", borderColor: "var(--accent)", color: "var(--accent-2)" }}>Reopen</button>}
-        {email && (assignedToMe
+        {canEdit && openish && <button className="btn" disabled={busy} onClick={() => setStatus("resolved")} style={{ fontSize: "var(--fs-caption)", padding: "6px 12px", borderColor: "var(--ok)", color: "var(--ok)" }}>Resolve</button>}
+        {canEdit && openish && <button className="btn" disabled={busy} onClick={() => setStatus("ignored")} style={{ fontSize: "var(--fs-caption)", padding: "6px 12px" }}>Ignore</button>}
+        {canEdit && !openish && <button className="btn" disabled={busy} onClick={() => setStatus("open")} style={{ fontSize: "var(--fs-caption)", padding: "6px 12px", borderColor: "var(--accent)", color: "var(--accent-2)" }}>Reopen</button>}
+        {canEdit && email && (assignedToMe
           ? <button className="btn" disabled={busy} onClick={() => update.mutate({ groupId, body: { assignee: "" } })} style={{ fontSize: "var(--fs-caption)", padding: "6px 12px" }}>Unassign</button>
           : <button className="btn" disabled={busy} onClick={() => update.mutate({ groupId, body: { assignee: email } })} style={{ fontSize: "var(--fs-caption)", padding: "6px 12px" }}>Assign to me</button>)}
       </div>
@@ -204,9 +205,10 @@ export function ExceptionDetailPage() {
             </div>
           ))}
           {addComment.error && <div style={{ marginTop: 10 }}><ProblemBanner error={addComment.error} /></div>}
-          <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+          {canEdit && <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
             <input
               value={commentText}
+              maxLength={LIMITS.comment}
               onChange={(e) => setCommentText(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") submitComment(); }}
               placeholder="Add a comment…"
@@ -215,7 +217,7 @@ export function ExceptionDetailPage() {
             <button className="btn" onClick={submitComment} disabled={!commentText.trim() || addComment.isPending} style={{ fontSize: "var(--fs-caption)" }}>
               {addComment.isPending ? "Posting…" : "Comment"}
             </button>
-          </div>
+          </div>}
         </div>
       </Card>
     </div>

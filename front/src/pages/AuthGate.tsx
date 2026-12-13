@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useAuthStatus, useLogin, useRegister } from "../lib/hooks";
 import { Icon } from "../components/Icon";
 import { ProblemBanner } from "../components/ui";
+import { LIMITS } from "../lib/limits";
 
 type Mode = "login" | "register";
 
@@ -114,6 +115,7 @@ export function AuthGate() {
           autoFocus
           type="email"
           value={email}
+          maxLength={LIMITS.email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="you@example.com"
           style={{ width: "100%", padding: "11px 12px", fontSize: "var(--fs-sm)", marginBottom: 14 }}
@@ -123,6 +125,7 @@ export function AuthGate() {
         <input
           type="password"
           value={password}
+          maxLength={LIMITS.password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder={isRegister ? "At least 8 characters" : "Your password"}
           style={{ width: "100%", padding: "11px 12px", fontSize: "var(--fs-sm)", marginBottom: isRegister ? 14 : 16 }}
@@ -162,7 +165,7 @@ export function AuthGate() {
             ? setupRequired
               ? "First-time setup: this account becomes the superadmin. Registration closes after it."
               : "Anyone with access to this instance can create an operator account."
-            : "Stored in this browser only. Sign out to end the session."}
+            : "Your session ends after 24 hours without activity, and after 7 days at most."}
         </div>
       </form>
     </div>

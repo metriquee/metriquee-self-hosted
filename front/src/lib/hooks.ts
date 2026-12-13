@@ -8,10 +8,9 @@ import {
   useQueryClient,
   type UseInfiniteQueryResult,
 } from "@tanstack/react-query";
-import { useSyncExternalStore } from "react";
-import { api, type Query } from "./api";
+import { ApiError, api, type Query } from "./api";
 import { useApp } from "./appContext";
-import { clearToken, getToken, onTokenChange, setEmail, setToken } from "./auth";
+import { queryClient } from "./queryClient";
 import { rangeToFromTo, suggestStep } from "./time";
 import type {
   AlertChannel,
@@ -21,8 +20,10 @@ import type {
   AuthRequest,
   AuthResponse,
   AuthStatus,
+  CreatedKeyResponse,
   CreateChannelRequest,
   CreateRuleRequest,
+  DeadLetterQueue,
   DimensionsResponse,
   EndpointAggregate,
   ExceptionGroup,
@@ -30,7 +31,9 @@ import type {
   HealthResponse,
   HttpDetail,
   HttpListItem,
+  IngestKey,
   IssueView,
+  Me,
   MetricsResponse,
   MetricSeriesName,
   OverviewResponse,
@@ -45,22 +48,32 @@ import type {
   UpdateIssueRequest,
   UpdateRuleRequest,
   VersionResponse,
+  ChannelSecrets,
+  CreatedLink,
+  InviteInfo,
+  OperatorRole,
+  OperatorUser,
+  SessionInfo,
+  UsersResponse,
 } from "./types";
 
-// Subscribe to session-token presence (login / 401 logout) for the route gate.
-export function useToken(): string | null {
-  return useSyncExternalStore(onTokenChange, getToken, getToken);
+// Signs the dashboard in or out in the query cache: "me" is the session state, and everything else
+// cached belongs to whoever was signed in before.
+export async function refreshSession(): Promise<void> {
+  queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
+  await queryClient.invalidateQueries({ queryKey: ["me"] });
 }
 
-// On success the issued session token is stored, which flips the route gate into the app.
-// Email is set first so it is present when token-change listeners re-render.
+export function markSignedOut(): void {
+  queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
+  queryClient.setQueryData(["me"], null);
+}
+
+// The server set the session cookie; asking who is signed in flips the route gate into the app.
 export function useLogin() {
   return useMutation({
     mutationFn: (body: AuthRequest) => api.post<AuthResponse>("/api/auth/login", body),
-    onSuccess: (data) => {
-      setEmail(data.email);
-      setToken(data.token);
-    },
+    onSuccess: () => refreshSession(),
   });
 }
 
@@ -77,23 +90,145 @@ export function useRegister() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: AuthRequest) => api.post<AuthResponse>("/api/auth/register", body),
-    onSuccess: (data) => {
+    onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["auth-status"] });
-      setEmail(data.email);
-      setToken(data.token);
+      return refreshSession();
     },
+  });
+}
+
+// The signed-in operator and role, or null when nobody is signed in. Every role reads everything;
+// admin manages apps, keys, alerts and the exception workflow; superadmin also manages users.
+export function useMe() {
+  return useQuery({
+    queryKey: ["me"],
+    queryFn: async ({ signal }): Promise<Me | null> => {
+      try {
+        return await api.get<Me>("/api/auth/me", undefined, signal);
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 401) return null;
+        throw e;
+      }
+    },
+    staleTime: 60_000,
+  });
+}
+
+export function useRole() {
+  const role = useMe().data?.role;
+  return {
+    role,
+    canEdit: role === "admin" || role === "superadmin",
+    isSuperAdmin: role === "superadmin",
+  };
+}
+
+// ---- One-time links (invite, password reset) ----
+export function useInviteInfo(token: string) {
+  return useQuery({
+    queryKey: ["invite", token],
+    queryFn: ({ signal }) => api.get<InviteInfo>(`/api/auth/invites/${encodeURIComponent(token)}`, undefined, signal),
+    retry: false,
+  });
+}
+
+// Accepting signs the new account in, like a login.
+export function useAcceptInvite(token: string) {
+  return useMutation({
+    mutationFn: (password: string) =>
+      api.post<AuthResponse>(`/api/auth/invites/${encodeURIComponent(token)}/accept`, { password }),
+    onSuccess: () => {
+      window.history.replaceState(null, "", "/");
+      return refreshSession();
+    },
+  });
+}
+
+// ---- The signed-in operator's password and sessions ----
+export function useChangePassword() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { currentPassword: string; newPassword: string }) => api.post<void>("/api/auth/password", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["sessions"] }),
+  });
+}
+
+export function useSessions() {
+  return useQuery({
+    queryKey: ["sessions"],
+    queryFn: ({ signal }) => api.get<SessionInfo[]>("/api/auth/sessions", undefined, signal),
+  });
+}
+
+export function useRevokeSession() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.del<void>(`/api/auth/sessions/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["sessions"] }),
+  });
+}
+
+// Ends every session, this one too, so the dashboard returns to sign-in.
+export function useSignOutEverywhere() {
+  return useMutation({
+    mutationFn: () => api.del<void>("/api/auth/sessions"),
+    onSuccess: () => markSignedOut(),
+  });
+}
+
+// ---- Users (superadmin) ----
+export function useUsers(enabled: boolean) {
+  return useQuery({
+    queryKey: ["users"],
+    queryFn: ({ signal }) => api.get<UsersResponse>("/api/users", undefined, signal),
+    enabled,
+  });
+}
+
+export function useCreateInvite() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { email: string; role: OperatorRole }) => api.post<CreatedLink>("/api/users/invites", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
+  });
+}
+
+export function useCancelInvite() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.del<void>(`/api/users/invites/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
+  });
+}
+
+export function useCreateResetLink() {
+  return useMutation({
+    mutationFn: (email: string) => api.post<CreatedLink>(`/api/users/${encodeURIComponent(email)}/reset-link`),
+  });
+}
+
+export function useUpdateUser() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ email, ...body }: { email: string; role?: OperatorRole; disabled?: boolean }) =>
+      api.patch<OperatorUser>(`/api/users/${encodeURIComponent(email)}`, body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
+  });
+}
+
+export function useDeleteUser() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (email: string) => api.del<void>(`/api/users/${encodeURIComponent(email)}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
   });
 }
 
 // Revoke the session server-side, then clear local credentials and cached data either way.
 export function useLogout() {
-  const qc = useQueryClient();
   return useMutation({
     mutationFn: () => api.post<void>("/api/auth/logout"),
-    onSettled: () => {
-      clearToken();
-      qc.clear();
-    },
+    onSettled: () => markSignedOut(),
   });
 }
 
@@ -365,7 +500,31 @@ export function useDeleteChannel() {
   });
 }
 
+// ---- Failed (dead-lettered) messages, admins only ----
+export function useDeadLetters() {
+  return useQuery({
+    queryKey: ["deadLetters"],
+    queryFn: ({ signal }) => api.get<DeadLetterQueue[]>("/api/system/dead-letters", undefined, signal),
+    refetchInterval: 30_000,
+  });
+}
+
+export function useRequeueDeadLetters() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (queue: string) => api.post<{ requeued: number }>(`/api/system/dead-letters/${encodeURIComponent(queue)}/requeue`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["deadLetters"] }),
+  });
+}
+
 // Fires a test message; does not mutate cache. Returns the per-attempt result.
+// The full secret values behind the masked ones (admins only).
+export function useRevealChannelSecrets() {
+  return useMutation({
+    mutationFn: (id: string) => api.get<ChannelSecrets>(`/api/alerts/channels/${id}/secrets`),
+  });
+}
+
 export function useTestChannel() {
   return useMutation({
     mutationFn: (id: string) => api.post<TestChannelResult>(`/api/alerts/channels/${id}/test`),
@@ -458,6 +617,29 @@ export function useRenameApp() {
     mutationFn: ({ appId, name }: { appId: string; name: string }) =>
       api.put<{ appId: string; name: string; env: string }>(`/api/apps/${appId}`, { name }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["apps"] }),
+  });
+}
+
+export function useAppKeys(appId: string) {
+  return useQuery({
+    queryKey: ["appKeys", appId],
+    queryFn: ({ signal }) => api.get<IngestKey[]>(`/api/apps/${appId}/keys`, undefined, signal),
+  });
+}
+
+export function useCreateKey(appId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<CreatedKeyResponse>(`/api/apps/${appId}/keys`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["appKeys", appId] }),
+  });
+}
+
+export function useRevokeKey(appId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (keyId: string) => api.del<IngestKey>(`/api/apps/${appId}/keys/${keyId}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["appKeys", appId] }),
   });
 }
 

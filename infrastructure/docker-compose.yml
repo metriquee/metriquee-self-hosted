@@ -14,12 +14,16 @@ name: metriquee-platform
 #
 #   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 #
-# Development-only tools (nginx reverse proxy, Kibana, mongo-express, Nginx Proxy
-# Manager) live in docker-compose.dev.yml and are NOT started by the plain
-# `docker compose up`. The storage services (Elasticsearch, RabbitMQ, MongoDB)
-# publish no host ports here: they are reachable only on the internal
-# Docker network. docker-compose.dev.yml publishes them for local debugging. In production, apps ingest directly to the ingest API
-# (INGEST_API_PORT) or through your own ingress/TLS in front of it.
+# ONE port is published: METRIQUEE_PORT (default 8380), served by the dashboard's
+# nginx. Behind it: the dashboard at /, the Query API at /api and the ingest API
+# at /ingest (apps' connection strings point at http(s)://<host>:<port>/ingest).
+# There is no TLS in this stack; put your own reverse proxy (Caddy, nginx,
+# Traefik) in front for HTTPS (instructions/05-deployment.md). The other services
+# publish no host ports: they are reachable only on the internal Docker network.
+#
+# Development-only tools (Kibana, mongo-express, Nginx Proxy Manager) and host
+# ports for the APIs and storage services live in docker-compose.dev.yml and are
+# NOT started by the plain `docker compose up`.
 #
 # Ports and usernames are overridable from a `.env` file in this directory
 # (see .env.example). There are NO default passwords: every *_PASSWORD must be
@@ -36,6 +40,13 @@ name: metriquee-platform
 # never satisfy.
 # =============================================================================
 
+# The four Metriquee services run as non-root with a read-only root filesystem and
+# cannot gain privileges (setuid etc.); only /tmp is writable, in memory.
+x-hardened: &hardened
+  read_only: true
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:mode=1777"]
+
 networks:
   metriquee-net:
 
@@ -49,7 +60,7 @@ services:
   # Elasticsearch (search & analytics)
   # -------------------------
   elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:9.4.2
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.7
     container_name: elasticsearch
     restart: unless-stopped
     networks: [metriquee-net]
@@ -67,7 +78,11 @@ services:
       retries: 10
 
   # -------------------------
-  # Create the application user in Elasticsearch
+  # Create the two least-privilege Elasticsearch users the services use. Only
+  # this init container ever sees the `elastic` superuser password.
+  #   metriquee_writer (worker):    create documents + the log-events data
+  #                                 stream, manage its index template
+  #   metriquee_reader (query API): read log-events only
   # (the Kibana system user is created by docker-compose.dev.yml instead)
   # -------------------------
   elasticsearch-init:
@@ -81,16 +96,22 @@ services:
       - /bin/sh
       - -c
       - |
+        set -e
+        ES=http://elasticsearch:9200
+        AUTH="elastic:${ELASTIC_PASSWORD:?set it in .env}"
         echo 'Waiting for Elasticsearch to be ready...'
-        until curl -fsS -u elastic:${ELASTIC_PASSWORD:?set it in .env} http://elasticsearch:9200/_cluster/health?wait_for_status=yellow\&timeout=10s > /dev/null 2>&1; do
+        until curl -fsS -u "$$AUTH" "$$ES/_cluster/health?wait_for_status=yellow&timeout=10s" > /dev/null 2>&1; do
           echo 'Elasticsearch not ready yet, retrying in 5s...'
           sleep 5
         done
-        echo 'Elasticsearch is ready!'
-        curl -fsS -u elastic:${ELASTIC_PASSWORD:?set it in .env} -X POST http://elasticsearch:9200/_security/user/${ES_APP_USER:-metriquee} \
-          -H 'Content-Type: application/json' \
-          -d '{"password":"${ES_APP_PASSWORD:?set it in .env}","roles":["superuser"]}' \
-        && echo ' => App user ${ES_APP_USER:-metriquee} created'
+        put() { curl -fsS -u "$$AUTH" -X PUT "$$ES/$$1" -H 'Content-Type: application/json' -d "$$2" > /dev/null; }
+        put _security/role/metriquee_writer '{"cluster":["monitor","manage_index_templates"],"indices":[{"names":["log-events*"],"privileges":["create_doc","create_index","auto_configure","view_index_metadata"]}]}'
+        put _security/role/metriquee_reader '{"cluster":["monitor"],"indices":[{"names":["log-events*"],"privileges":["read","view_index_metadata"]}]}'
+        put _security/user/metriquee_writer '{"password":"${ES_WRITER_PASSWORD:?set it in .env}","roles":["metriquee_writer"]}'
+        put _security/user/metriquee_reader '{"password":"${ES_READER_PASSWORD:?set it in .env}","roles":["metriquee_reader"]}'
+        # Earlier releases gave the services one superuser account; remove it if it is still there.
+        curl -sS -u "$$AUTH" -X DELETE "$$ES/_security/user/metriquee" > /dev/null || true
+        echo ' => Elasticsearch users metriquee_writer and metriquee_reader ready'
 
   # -------------------------
   # RabbitMQ (queue)
@@ -98,6 +119,10 @@ services:
   rabbitmq:
     image: rabbitmq:4.3.2-management
     container_name: rabbitmq
+    # RabbitMQ keeps its data under its node name (rabbit@<hostname>). Without a fixed hostname every
+    # recreated container (an image upgrade, a changed setting) starts a new, empty node and the
+    # queued messages in the volume are left behind.
+    hostname: rabbitmq
     restart: unless-stopped
     networks: [metriquee-net]
     environment:
@@ -134,6 +159,7 @@ services:
   # ASP.NET Core Ingest API
   # -------------------------
   ingest-api:
+    <<: *hardened
     # Prebuilt image. METRIQUEE_IMAGE_NAMESPACE lets a fork or an internal
     # mirror serve the images without editing this file.
     image: ${METRIQUEE_IMAGE_NAMESPACE:-ghcr.io/metriquee}/ingest-api:${METRIQUEE_VERSION:-latest}
@@ -145,15 +171,18 @@ services:
         condition: service_healthy
       mongo:
         condition: service_healthy
-    ports:
-      - "${INGEST_API_PORT:-5000}:8080"
     environment:
       ASPNETCORE_URLS: "http://+:8080"
       RabbitMQ__Username: "${RABBITMQ_USER:-admin}"
       RabbitMQ__Password: "${RABBITMQ_PASSWORD:?set it in .env}"
+      # Requests per second each ingest key may send; above it the API answers 429 + Retry-After.
+      Ingest__RateLimitPerSecond: "${INGEST_RATE_LIMIT_PER_SECOND:-100}"
+      # Extra proxies (IPs/CIDRs) allowed to set X-Forwarded-*; the Docker network is trusted already.
+      TrustedProxies: "${TRUSTED_PROXIES:-}"
       Mongo__ConnectionString: "mongodb://${MONGO_USER:-root}:${MONGO_PASSWORD:?set it in .env}@mongo:27017/?authSource=admin"
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health/live > /dev/null || exit 1"]
+      # Chiseled image (no shell, no curl): the service checks itself.
+      test: ["CMD", "dotnet", "Metriquee.IngestApi.dll", "--healthcheck"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -164,6 +193,7 @@ services:
   # threshold evaluator, and the alerts-queue delivery consumer (Telegram/webhook). Reuses RabbitMQ + Mongo.
   # -------------------------
   worker-service:
+    <<: *hardened
     image: ${METRIQUEE_IMAGE_NAMESPACE:-ghcr.io/metriquee}/worker-service:${METRIQUEE_VERSION:-latest}
     container_name: worker-service
     restart: unless-stopped
@@ -175,27 +205,38 @@ services:
         condition: service_healthy
       elasticsearch:
         condition: service_healthy
-      # Needs the metriquee ES user to exist before its index template / bulk indexing can authenticate.
+      # Needs metriquee_writer to exist before its index template / bulk indexing can authenticate.
       elasticsearch-init:
         condition: service_completed_successfully
     environment:
       RabbitMQ__Username: "${RABBITMQ_USER:-admin}"
       RabbitMQ__Password: "${RABBITMQ_PASSWORD:?set it in .env}"
       Mongo__ConnectionString: "mongodb://${MONGO_USER:-root}:${MONGO_PASSWORD:?set it in .env}@mongo:27017/?authSource=admin"
-      ElasticSearch__Username: "${ES_APP_USER:-metriquee}"
-      ElasticSearch__Password: "${ES_APP_PASSWORD:?set it in .env}"
+      # Least-privilege user: writes log-events only.
+      ElasticSearch__Username: metriquee_writer
+      ElasticSearch__Password: "${ES_WRITER_PASSWORD:?set it in .env}"
+      # Encrypts alert channel secrets at rest (AES-256-GCM).
+      Secrets__EncryptionKey: "${SECRETS_ENCRYPTION_KEY:?set it in .env}"
       # Alerting knobs (optional): disable the scheduled threshold evaluator or change its cadence.
       # Alerting__EvaluatorEnabled: "true"
       # Alerting__EvaluationIntervalSeconds: "60"
+    # Liveness only (/health/live); /health/ready also checks RabbitMQ, MongoDB, Elasticsearch and the
+    # queue consumers.
+    healthcheck:
+      test: ["CMD", "dotnet", "Metriquee.WorkerService.dll", "--healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   # -------------------------
   # Query API (reads Mongo, incl. bodies from http_bodies, and ES; serves the dashboard)
   # Announces app/key changes on RabbitMQ so the ingest API reloads its key cache at once.
-  # Operator auth: sign in via POST /api/auth/login -> Authorization: Bearer <session-token>.
+  # Operator auth: sign in via POST /api/auth/login -> httpOnly session cookie (mq_session).
   # POST /api/auth/register only works while no account exists (the first one becomes superadmin);
   # set OperatorAuth__AllowRegistration: "true" below to keep it open.
   # -------------------------
   query-api:
+    <<: *hardened
     image: ${METRIQUEE_IMAGE_NAMESPACE:-ghcr.io/metriquee}/query-api:${METRIQUEE_VERSION:-latest}
     container_name: query-api
     restart: unless-stopped
@@ -207,39 +248,43 @@ services:
         condition: service_healthy
       elasticsearch:
         condition: service_healthy
-      # Needs the metriquee ES user to exist before it can authenticate search queries.
+      # Needs metriquee_reader to exist before it can authenticate search queries.
       elasticsearch-init:
         condition: service_completed_successfully
-    ports:
-      - "${QUERY_API_PORT:-5001}:8080"
     environment:
       ASPNETCORE_URLS: "http://+:8080"
       RabbitMQ__Username: "${RABBITMQ_USER:-admin}"
       RabbitMQ__Password: "${RABBITMQ_PASSWORD:?set it in .env}"
       Mongo__ConnectionString: "mongodb://${MONGO_USER:-root}:${MONGO_PASSWORD:?set it in .env}@mongo:27017/?authSource=admin"
-      ElasticSearch__Username: "${ES_APP_USER:-metriquee}"
-      ElasticSearch__Password: "${ES_APP_PASSWORD:?set it in .env}"
-      # Public ingest API URL embedded in the connection string handed to apps on registration.
-      # Empty by default: the URL is then derived from the host the operator reached the dashboard
-      # on, so registering from http://<lan-ip>:3000 hands out http://<lan-ip>:${INGEST_API_PORT}
-      # instead of a localhost that only resolves on this machine. Set INGEST_BASE_URL explicitly
-      # when the ingest API sits behind your own proxy/TLS or a different hostname.
+      # Least-privilege user: reads log-events only.
+      ElasticSearch__Username: metriquee_reader
+      ElasticSearch__Password: "${ES_READER_PASSWORD:?set it in .env}"
+      # Encrypts alert channel secrets at rest (AES-256-GCM).
+      Secrets__EncryptionKey: "${SECRETS_ENCRYPTION_KEY:?set it in .env}"
+      # Public ingest URL embedded in the connection string handed to apps on registration.
+      # Empty by default: it is then <the address the operator opened the dashboard on>/ingest,
+      # e.g. http://192.168.1.50:8380/ingest. Set INGEST_BASE_URL only when apps must reach
+      # ingest at a different address than operators reach the dashboard.
       Ingest__BaseUrl: "${INGEST_BASE_URL:-}"
-      # Published port of the ingest API, used when deriving the URL above.
-      Ingest__Port: "${INGEST_API_PORT:-5000}"
-      # Optionally tune the login session lifetime (default 30 days):
-      # OperatorAuth__SessionTtlHours: "720"
+      # Extra proxies (IPs/CIDRs) allowed to set X-Forwarded-*; the Docker network is trusted already.
+      TrustedProxies: "${TRUSTED_PROXIES:-}"
+      # A login session ends after 24 hours without activity and at most 7 days after sign-in:
+      # OperatorAuth__IdleTimeoutHours: "24"
+      # OperatorAuth__MaxLifetimeHours: "168"
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/healthz > /dev/null || exit 1"]
+      test: ["CMD", "dotnet", "Metriquee.QueryApi.dll", "--healthcheck"]
       interval: 10s
       timeout: 5s
       retries: 10
 
   # -------------------------
-  # Dashboard (React SPA — consumes the Query API from the browser)
-  # URL: http://localhost:3000 · create an operator account / sign in with email + password
+  # Dashboard + the single entry point (nginx): / dashboard, /api Query API, /ingest ingest API
+  # URL: http://localhost:8380 · create an operator account / sign in with email + password
   # -------------------------
   dashboard:
+    <<: *hardened
+    # nginx writes its generated config (from the template) and temp files at start.
+    tmpfs: ["/tmp:mode=1777", "/etc/nginx/conf.d:uid=101,gid=101,mode=0755"]
     image: ${METRIQUEE_IMAGE_NAMESPACE:-ghcr.io/metriquee}/dashboard:${METRIQUEE_VERSION:-latest}
     container_name: metriquee-dashboard
     restart: unless-stopped
@@ -247,10 +292,13 @@ services:
     depends_on:
       query-api:
         condition: service_healthy
+      ingest-api:
+        condition: service_healthy
     environment:
-      # Where nginx proxies /api/ to. Runtime setting, not baked into the image —
-      # change it and restart the container, no rebuild. 8080 is the Query API's
-      # in-container port (5001 is only the host-side publish).
+      # Where nginx proxies /api/ and /ingest/ to. Runtime settings, not baked into the
+      # image: change them and restart the container, no rebuild.
       QUERY_API_UPSTREAM: "${QUERY_API_UPSTREAM:-http://query-api:8080}"
+      INGEST_API_UPSTREAM: "${INGEST_API_UPSTREAM:-http://ingest-api:8080}"
     ports:
-      - "${DASHBOARD_PORT:-3000}:80"
+      # nginx runs unprivileged (uid 101), so it listens on 8080 inside the container.
+      - "${METRIQUEE_PORT:-8380}:8080"

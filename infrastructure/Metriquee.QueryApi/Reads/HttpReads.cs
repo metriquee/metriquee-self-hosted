@@ -9,14 +9,14 @@ namespace Metriquee.QueryApi.Reads;
 public sealed class HttpReads(MongoCollections collections, BodyStore bodies)
 {
     public async Task<Paged<HttpListItem>> ListAsync(
-        string apiKey, TimeRange range, string? path, string? method, StatusFilter? status,
+        string appId, TimeRange range, string? path, string? method, StatusFilter? status,
         long? minDuration, Cursor? cursor, int limit, CancellationToken ct,
         string? env = null, string? release = null)
     {
         var fb = Builders<HttpEventReadModel>.Filter;
         var filters = new List<FilterDefinition<HttpEventReadModel>>
         {
-            fb.Eq(x => x.ApiKey, apiKey),
+            fb.Eq(x => x.AppId, appId),
             fb.Gte(x => x.Timestamp, range.From),
             fb.Lte(x => x.Timestamp, range.To)
         };
@@ -39,29 +39,30 @@ public sealed class HttpReads(MongoCollections collections, BodyStore bodies)
         return Pager.Build(docs, limit, Map, d => new Cursor(d.Timestamp, d.Id));
     }
 
-    public async Task<HttpDetail?> DetailAsync(string apiKey, string eventId, CancellationToken ct)
+    public async Task<HttpDetail?> DetailAsync(string appId, string eventId, CancellationToken ct)
     {
         if (!ObjectId.TryParse(eventId, out var oid)) return null;
 
         var doc = await collections.Http
-            .Find(x => x.ApiKey == apiKey && x.Id == oid)
+            .Find(x => x.AppId == appId && x.Id == oid)
             .FirstOrDefaultAsync(ct);
         if (doc is null) return null;
 
-        var body = await bodies.FetchAsync(Metriquee.Shared.Apps.AppId.Compute(apiKey), doc.Id, ct);
+        var body = await bodies.FetchAsync(appId, doc.Id, ct);
 
         return new HttpDetail(
             doc.Id.ToString(), doc.Timestamp, doc.Path, doc.Method, doc.StatusCode, doc.DurationMs, doc.TraceId,
             doc.Headers ?? new Dictionary<string, string?[]>(),
             doc.RequestSizeBytes, doc.ResponseSizeBytes,
             body?.Request, body?.Response,
-            doc.Environment, doc.Release, doc.Host);
+            doc.Environment, doc.Release, doc.Host,
+            doc.RequestBodyStatus, doc.ResponseBodyStatus, doc.RequestContentType, doc.ResponseContentType);
     }
 
-    public async Task<IReadOnlyList<HttpListItem>> ByTraceAsync(string apiKey, string traceId, CancellationToken ct)
+    public async Task<IReadOnlyList<HttpListItem>> ByTraceAsync(string appId, string traceId, CancellationToken ct)
     {
         var docs = await collections.Http
-            .Find(x => x.ApiKey == apiKey && x.TraceId == traceId)
+            .Find(x => x.AppId == appId && x.TraceId == traceId)
             .SortByDescending(x => x.Timestamp)
             .Limit(200)
             .ToListAsync(ct);
@@ -69,12 +70,12 @@ public sealed class HttpReads(MongoCollections collections, BodyStore bodies)
         return docs.Select(Map).ToList();
     }
 
-    public async Task<HttpOverview> OverviewAsync(string apiKey, TimeRange range, CancellationToken ct,
+    public async Task<HttpOverview> OverviewAsync(string appId, TimeRange range, CancellationToken ct,
         string? env = null, string? release = null)
     {
         var pipeline = new[]
         {
-            new BsonDocument("$match", Agg.Match(apiKey, range, Agg.Dimensions(env, release))),
+            new BsonDocument("$match", Agg.Match(appId, range, Agg.Dimensions(env, release))),
             new BsonDocument("$group", Agg.HttpStatsGroup(BsonNull.Value))
         };
 
@@ -97,14 +98,17 @@ public sealed class HttpReads(MongoCollections collections, BodyStore bodies)
             classes);
     }
 
-    public async Task<IReadOnlyList<EndpointAggregate>> EndpointsAsync(string apiKey, TimeRange range,
+    public async Task<IReadOnlyList<EndpointAggregate>> EndpointsAsync(string appId, TimeRange range,
         CancellationToken ct, string? env = null, string? release = null)
     {
         var groupId = new BsonDocument { { "path", "$Path" }, { "method", "$Method" } };
+        var group = Agg.HttpStatsGroup(groupId);
+        // $avg skips null / missing sizes, so older events without a size do not pull it down.
+        group.Add("avgResponseBytes", new BsonDocument("$avg", "$ResponseSizeBytes"));
         var pipeline = new[]
         {
-            new BsonDocument("$match", Agg.Match(apiKey, range, Agg.Dimensions(env, release))),
-            new BsonDocument("$group", Agg.HttpStatsGroup(groupId)),
+            new BsonDocument("$match", Agg.Match(appId, range, Agg.Dimensions(env, release))),
+            new BsonDocument("$group", group),
             new BsonDocument("$sort", new BsonDocument("count", -1)),
             new BsonDocument("$limit", 500)
         };
@@ -126,7 +130,8 @@ public sealed class HttpReads(MongoCollections collections, BodyStore bodies)
                 classes,
                 count > 0 ? errors / (double)count * 100 : 0,
                 Agg.ReadPercentiles(r.GetValue("p", BsonNull.Value)),
-                count / seconds);
+                count / seconds,
+                r.GetValue("avgResponseBytes", BsonNull.Value) is { IsNumeric: true } avg ? avg.ToDouble() : null);
         }).ToList();
     }
 

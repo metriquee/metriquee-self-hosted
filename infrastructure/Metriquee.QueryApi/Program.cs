@@ -1,3 +1,4 @@
+using Metriquee.QueryApi;
 using Metriquee.QueryApi.Apps;
 using Metriquee.QueryApi.Auth;
 using Metriquee.QueryApi.Configuration;
@@ -5,11 +6,17 @@ using Metriquee.QueryApi.Endpoints;
 using Metriquee.QueryApi.Reads;
 using Metriquee.QueryApi.Storage;
 using Metriquee.Shared.Extensions;
+using Metriquee.Shared.Hosting;
+using Metriquee.Shared.Services;
 using MongoDB.Driver;
+
+if (HealthcheckCommand.TryRun(args, HealthEndpoints.LivePath) is { } healthcheckExitCode) return healthcheckExitCode;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
+// Request models carry length limits as attributes; violations become 400 with per-field errors.
+builder.Services.AddValidation();
 
 // Storage backends (reused from the worker pipeline).
 builder.Services.AddMongo(builder.Configuration);
@@ -22,6 +29,8 @@ builder.Services.AddAppRegistry(builder.Configuration);
 builder.Services.AddSingleton<AppRegistry>();
 // App/key changes are announced on RabbitMQ so the ingest API and worker reload their key cache at once.
 builder.Services.AddRabbitMq(builder.Configuration);
+builder.Services.AddSingleton<DeadLetterQueues>();
+builder.Services.AddSelfHealthChecks();
 builder.Services.AddSingleton<AppRegistryEvents>();
 
 // Options.
@@ -39,6 +48,8 @@ builder.Services.AddScoped<IngestBaseUrlResolver>();
 builder.Services.AddSingleton<OperatorUserStore>();
 builder.Services.AddSingleton<BodyStore>();
 builder.Services.AddSingleton<OperatorSessionStore>();
+builder.Services.AddSingleton<OperatorInviteStore>();
+builder.Services.AddSingleton<LoginThrottle>();
 
 // No CORS policy: the dashboard reaches this API same-origin, through its own
 // nginx in Docker and through the Vite proxy in dev. Browsers therefore never
@@ -54,9 +65,15 @@ builder.Services.AddScoped<HealthReads>();
 builder.Services.AddScoped<SearchReads>();
 
 // Alerting: channel/rule stores, notification providers + dispatcher (powers the "send test" action).
-builder.Services.AddAlerting();
+builder.Services.AddAlerting(builder.Configuration);
+
+// Behind the dashboard nginx. X-Forwarded-* is honoured only from trusted proxies (own Docker network +
+// TRUSTED_PROXIES), so client IP (sign-in limits), scheme (Secure cookie) and host cannot be faked.
+builder.Services.AddTrustedForwardedHeaders(builder.Configuration);
 
 var app = builder.Build();
+
+app.UseForwardedHeaders();
 
 // Map storage outages to a retryable 503 instead of a 500.
 app.Use(async (context, next) =>
@@ -84,13 +101,18 @@ app.Use(async (context, next) =>
     }
 });
 
+// State-changing requests from another site are refused (backs up the SameSite=Strict session cookie).
+app.UseMiddleware<OriginCheckMiddleware>();
+
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 
-app.MapSelfHealthEndpoints();
+app.MapMetriqueeHealth();
 app.MapAuthEndpoints();
+app.MapUserEndpoints();
 app.MapQueryEndpoints();
 
 app.Run();
+return 0;
 
 // Exposed for WebApplicationFactory-based integration tests.
 public partial class Program;

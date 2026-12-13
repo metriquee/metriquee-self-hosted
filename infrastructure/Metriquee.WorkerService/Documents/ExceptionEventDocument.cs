@@ -7,7 +7,7 @@ public sealed class ExceptionEventDocument
 {
     [BsonId] public ObjectId Id { get; set; }
 
-    public required string ApiKey { get; set; }
+    public required string AppId { get; set; }
 
     // Process-wide resource tags from the agent batch (null for older agents).
     public string? Environment { get; set; }
@@ -26,6 +26,12 @@ public sealed class ExceptionEventDocument
     /// <summary>Stable per-app grouping key (see <c>Metriquee.Shared.Exceptions.IssueKey</c>); links an
     /// occurrence to its row in <c>exception_issues</c>.</summary>
     public string? IssueKey { get; set; }
+
+    /// <summary>
+    ///     True once this occurrence has been added to its issue's <c>Count</c>. A redelivered batch finds the
+    ///     occurrence already stored with this set and does not count it again.
+    /// </summary>
+    public bool IssueCounted { get; set; }
 }
 
 public sealed class InnerExceptionInfo

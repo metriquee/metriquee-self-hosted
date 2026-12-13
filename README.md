@@ -141,14 +141,14 @@ Run it from `infrastructure/` — the `dashboard` service builds from the siblin
 
 ### Then, either way
 
-1. Open the dashboard at **http://localhost:3000** — or `http://<this-machine's-ip>:3000` from any
+1. Open the dashboard at **http://localhost:8380** — or `http://<this-machine's-ip>:8380` from any
    other device on the network — and **create an operator account** (email + password).
 2. Click **Register app** → copy the **connection string** it gives you.
 3. Paste it into your instrumented app's `Metriquee:Sender:ConnectionString` (see the
    [agent package](../Packages/metriquee-netcore/README.md)) and run your app. The connection string
-   points at whichever host you opened the dashboard on, so registering from `http://<lan-ip>:3000`
-   gives apps on other machines a reachable ingest URL. Override with `INGEST_BASE_URL` when the
-   ingest API sits behind your own proxy or TLS.
+   points at `/ingest` on whichever address you opened the dashboard on, so registering from
+   `http://<lan-ip>:8380` gives apps on other machines `http://<lan-ip>:8380/ingest`. Override with
+   `INGEST_BASE_URL` only when apps must reach ingest at a different address.
 4. Watch requests, errors, and metrics show up in the dashboard.
 
 Full installer detail (flags, production vs dev, re-runs): [instructions/05-deployment.md](instructions/05-deployment.md).
@@ -166,7 +166,7 @@ flowchart LR
     Ingest -->|"RabbitMQ"| Worker["Worker"]
     Worker --> Mongo[("MongoDB<br/>events + http_bodies")]
     Worker --> ES[("Elasticsearch")]
-    Dashboard["Dashboard"] -->|"Bearer session"| Query["Query API"]
+    Dashboard["Dashboard"] -->|"session cookie"| Query["Query API"]
     Query --> Mongo & ES
 ```
 
@@ -179,7 +179,7 @@ bodies go to the Mongo `http_bodies` collection; there is no object storage) and
 | Path | What it is |
 |---|---|
 | [`front/`](front/) | React + TypeScript + Vite operator **dashboard** (SPA over the Query API). |
-| [`infrastructure/`](infrastructure/) | .NET 9 **backend** — ingest API, worker, query API, shared library — plus the `docker compose` stack and installer. |
+| [`infrastructure/`](infrastructure/) | .NET 10 **backend** — ingest API, worker, query API, shared library — plus the `docker compose` stack and installer. |
 | [`instructions/`](instructions/) | Human- and AI-readable docs: overview, architecture, structure, local dev, deployment, conventions. |
 
 The instrumentation **agent** your apps embed lives in a separate repo,
@@ -225,15 +225,19 @@ New here? Read [`instructions/`](instructions/README.md) in order. Quick links:
 
 Component detail: [`front/README.md`](front/README.md) · [`infrastructure/README.md`](infrastructure/README.md).
 
-## Ports (compose defaults)
+## One port
 
-| URL | Service |
+Everything is served on **one port, `METRIQUEE_PORT` (default 8380)**:
+
+| Path | Service |
 |---|---|
-| http://localhost:3000 | Dashboard |
-| http://localhost:5000 | Ingest API |
-| http://localhost:5001 | Query API |
+| http://localhost:8380/ | Dashboard |
+| http://localhost:8380/api | Query API |
+| http://localhost:8380/ingest | Ingest API (apps send telemetry here) |
 
-MongoDB, Elasticsearch and RabbitMQ publish no host ports in production. Their ports and the
+It is plain HTTP. For HTTPS put Caddy, nginx or Traefik in front: see
+[instructions/05-deployment.md](instructions/05-deployment.md). No other service publishes a host port in
+production. Direct API ports (5000/5001), storage ports and the
 dev-only tools (RabbitMQ management, Kibana, mongo-express, Nginx Proxy Manager) come with the dev overlay — see
 [instructions/05-deployment.md](instructions/05-deployment.md). **There are no default passwords:** the
 installer generates them, and for local development `infrastructure/dev-env.sh` (or `dev-env.ps1`)
@@ -242,23 +246,23 @@ writes a `.env` with random ones.
 ## Security in one glance
 
 - Two separate credentials by design: apps ingest with an **`X-Api-Key`**; operators use an
-  **email/password → bearer session**. No secrets in config.
-- Apps are addressed by a non-secret `appId = SHA-256(apiKey)[..16]`; the raw key never appears in URLs.
-- Alerting secrets live in Mongo and are write-only over the API; webhooks are HMAC-signed.
+  **email/password → httpOnly session cookie**. No secrets in config.
+- Apps are addressed by a fixed, non-secret `appId` (a GUID); ingest keys are stored hashed and shown once.
+- Alerting secrets are encrypted at rest (AES-256-GCM) and shown masked; webhooks are HMAC-signed.
 
 ## Troubleshooting
 
 - **Dashboard loads but shows no data / network errors** → the dashboard calls the Query API
   same-origin (its nginx proxies `/api/` to the `query-api` container), so this is never a CORS
   problem. Check that the dashboard container can actually reach the API:
-  `docker compose exec dashboard wget -qO- http://query-api:8080/healthz`.
+  `docker compose exec dashboard wget -qO- http://query-api:8080/health/ready`.
 - **`docker pull` says `denied` / `manifest unknown`** → check `METRIQUEE_VERSION` in `.env` matches a
   published release, and that you're online. The images are public; no `docker login` is needed.
 - **Building from source can't find the dashboard** → run compose from `infrastructure/` with the
   build overlay (`-f docker-compose.yml -f docker-compose.build.yml`); the `dashboard` service builds
   from `../front`, so the full checkout has to be present.
-- **Nothing ingests** → check the app's connection string and that the ingest API is reachable
-  (`INGEST_API_PORT`, default `5000`). Keys are created via **Register app**. If the connection
+- **Nothing ingests** → check the app's connection string and that `http://<host>:8380/ingest` is
+  reachable from the app's machine. Keys are created via **Register app**. If the connection
   string says `localhost` but the app runs on another machine, you registered it from a dashboard
   opened at `localhost` — re-open the dashboard on the address other machines use and copy the
   connection string again.
@@ -268,5 +272,5 @@ writes a `.env` with random ones.
 ---
 
 <div align="center">
-<sub>Self-hosted · your data stays yours · built on .NET 9 + React.</sub>
+<sub>Self-hosted · your data stays yours · built on .NET 10 + React.</sub>
 </div>

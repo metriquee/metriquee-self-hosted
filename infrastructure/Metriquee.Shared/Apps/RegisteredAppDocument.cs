@@ -3,16 +3,42 @@ using MongoDB.Bson.Serialization.Attributes;
 namespace Metriquee.Shared.Apps;
 
 /// <summary>
-///     A persisted, runtime-registered app (Mongo collection <c>app_registry</c>, db <c>logging</c>).
-///     The <see cref="AppId" /> is the natural key (stored as <c>_id</c>). The raw <see cref="ApiKey" />
-///     is kept here just like it already lives in config and in event documents.
+///     A registered app (Mongo collection <c>app_registry</c>, db <c>logging</c>). The <see cref="AppId" /> is
+///     fixed for the app's lifetime and is the <c>_id</c>; every stored event carries it. The app can hold
+///     several ingest keys at once, so a key can be replaced without stopping the app: create a new key,
+///     deploy it, then revoke the old one.
 /// </summary>
 public sealed class RegisteredAppDocument
 {
     [BsonId] public string AppId { get; set; } = string.Empty;
 
     public string Name { get; set; } = string.Empty;
-    public string ApiKey { get; set; } = string.Empty;
     public string Env { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }
+    public List<IngestKeyDocument> Keys { get; set; } = [];
 }
+
+/// <summary>One ingest key of an app. Only its hash and display prefix are stored.</summary>
+public sealed class IngestKeyDocument
+{
+    public string KeyId { get; set; } = string.Empty;
+
+    /// <summary>Lowercase hex SHA-256 of the raw key (see <see cref="IngestKeys.Hash" />).</summary>
+    public string Hash { get; set; } = string.Empty;
+
+    /// <summary>The first characters of the raw key, for telling keys apart in the dashboard.</summary>
+    public string Prefix { get; set; } = string.Empty;
+
+    public DateTime CreatedAt { get; set; }
+
+    /// <summary>Set when the key is revoked; a revoked key is rejected by the ingest API at once.</summary>
+    public DateTime? RevokedAt { get; set; }
+
+    /// <summary>Last time the ingest API accepted a batch with this key (updated at most once a minute).</summary>
+    public DateTime? LastUsedAt { get; set; }
+
+    [BsonIgnore] public bool IsActive => RevokedAt is null;
+}
+
+/// <summary>Which app and key an accepted ingest key belongs to.</summary>
+public readonly record struct IngestKeyRef(string AppId, string KeyId);

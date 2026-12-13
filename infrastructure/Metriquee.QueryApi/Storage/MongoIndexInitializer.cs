@@ -18,10 +18,10 @@ internal sealed class MongoIndexInitializer(MongoCollections collections, ILogge
             var db = collections.Database;
 
             await CreateAsync(db, MongoCollections.HttpEvents, cancellationToken,
-                Asc("ApiKey", Desc("Timestamp")),
-                Asc("ApiKey", Asc("TraceId")),
-                Asc("ApiKey", Asc("Path"), Asc("Method"), Desc("Timestamp")),
-                Asc("ApiKey", Asc("Environment"), Desc("Timestamp")));
+                Asc("AppId", Desc("Timestamp")),
+                Asc("AppId", Asc("TraceId")),
+                Asc("AppId", Asc("Path"), Asc("Method"), Desc("Timestamp")),
+                Asc("AppId", Asc("Environment"), Desc("Timestamp")));
 
             // Bodies are read by _id (+ AppId); this index serves app-scoped cleanup and the retention
             // TTL that 2.1 adds alongside http_events.
@@ -29,20 +29,37 @@ internal sealed class MongoIndexInitializer(MongoCollections collections, ILogge
                 Asc("AppId", Desc("Timestamp")));
 
             await CreateAsync(db, MongoCollections.ExceptionEvents, cancellationToken,
-                Asc("ApiKey", Desc("Timestamp")),
-                Asc("ApiKey", Asc("TraceId")),
-                Asc("ApiKey", Asc("Type"), Asc("Message")),
-                Asc("ApiKey", Asc("Environment"), Desc("Timestamp")));
+                Asc("AppId", Desc("Timestamp")),
+                Asc("AppId", Asc("TraceId")),
+                Asc("AppId", Asc("Type"), Asc("Message")),
+                Asc("AppId", Asc("Environment"), Desc("Timestamp")));
 
             await CreateAsync(db, MongoCollections.ExceptionIssues, cancellationToken,
-                Asc("ApiKey", Asc("Status"), Desc("LastSeen")),
-                Asc("ApiKey", Asc("AssigneeEmail")));
+                Asc("AppId", Asc("Status"), Desc("LastSeen")),
+                Asc("AppId", Asc("AssigneeEmail")));
 
             await CreateAsync(db, MongoCollections.MetricsEvents, cancellationToken,
-                Asc("ApiKey", Desc("Timestamp")));
+                Asc("AppId", Desc("Timestamp")));
 
             await CreateAsync(db, MongoCollections.HealthEvents, cancellationToken,
-                Asc("ApiKey", Desc("Timestamp")));
+                Asc("AppId", Desc("Timestamp")));
+
+            await CreateAsync(db, MongoCollections.SdkDrops, cancellationToken,
+                Asc("AppId", Desc("Timestamp")));
+
+            // Expired login sessions delete themselves; sign-in checks ExpiresAt too, since the TTL
+            // monitor runs only once a minute. Sessions are also listed per operator.
+            await db.GetCollection<BsonDocument>(Auth.OperatorSessionStore.CollectionName).Indexes.CreateManyAsync(
+            [
+                new CreateIndexModel<BsonDocument>(new BsonDocument("ExpiresAt", 1),
+                    new CreateIndexOptions { ExpireAfter = TimeSpan.Zero }),
+                new CreateIndexModel<BsonDocument>(new BsonDocument("Email", 1))
+            ], cancellationToken);
+
+            // Invite and password-reset links delete themselves once expired.
+            await db.GetCollection<BsonDocument>(Auth.OperatorInviteStore.CollectionName).Indexes.CreateOneAsync(
+                new CreateIndexModel<BsonDocument>(new BsonDocument("ExpiresAt", 1),
+                    new CreateIndexOptions { ExpireAfter = TimeSpan.Zero }), cancellationToken: cancellationToken);
 
             logger.LogInformation("Mongo indexes ensured for query API");
         }

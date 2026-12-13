@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useHttpDetail, useTrace } from "../lib/hooks";
 import { fmtBytes, fmtClock, fmtMs, methodColor, statusColor } from "../lib/format";
+import type { BodyStatus } from "../lib/types";
 import { Icon } from "./Icon";
 import { ProblemBanner, Spinner } from "./ui";
 
@@ -37,6 +38,8 @@ export function RequestDrawer({ appId, eventId, onClose }: { appId: string; even
 
   const reqBody = prettyBody(data?.requestBody ?? null);
   const resBody = prettyBody(data?.responseBody ?? null);
+  const reqNote = bodyNote(data?.requestBodyStatus, data?.requestContentType, data?.requestSizeBytes);
+  const resNote = bodyNote(data?.responseBodyStatus, data?.responseContentType, data?.responseSizeBytes);
 
   return (
     <>
@@ -119,8 +122,8 @@ export function RequestDrawer({ appId, eventId, onClose }: { appId: string; even
                 {Object.keys(data.headers).length === 0 && <div style={{ padding: "10px 12px", fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>No headers captured.</div>}
               </div>
 
-              {reqBody && <BodyBlock title="Request body" type={reqBody.type} text={reqBody.text} />}
-              {resBody && <BodyBlock title="Response body" type={resBody.type} text={resBody.text} />}
+              {(reqBody || reqNote) && <BodyBlock title="Request body" body={reqBody} note={reqNote} />}
+              {(resBody || resNote) && <BodyBlock title="Response body" body={resBody} note={resNote} />}
             </>
           ) : null}
         </div>
@@ -152,16 +155,48 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
   return <div style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", letterSpacing: ".04em", textTransform: "uppercase", color: "var(--text-3)", marginBottom: 8 }}>{children}</div>;
 }
 
-function BodyBlock({ title, type, text }: { title: string; type: string; text: string }) {
+interface BodyNote {
+  badge: string;
+  tone: "info" | "warn";
+  text?: string;
+}
+
+// The badge (and, for bodies that were not sent, the line in place of the body) for a body status.
+function bodyNote(status: BodyStatus | null | undefined, contentType: string | null | undefined, size: number | null | undefined): BodyNote | null {
+  const sizeText = size != null ? fmtBytes(size) : null;
+  switch (status) {
+    case "truncated":
+      return { badge: "TRUNCATED", tone: "warn", text: undefined };
+    case "binary":
+      return { badge: "BINARY", tone: "info", text: `Binary content${contentType ? ` (${contentType})` : ""}${sizeText ? `, ${sizeText}` : ""}. Not captured.` };
+    case "too_large":
+      return { badge: "TOO LARGE", tone: "warn", text: `Body${sizeText ? ` of ${sizeText}` : ""} is too large to mask safely, so it was not sent.` };
+    case "unmaskable":
+      return { badge: "NOT MASKABLE", tone: "warn", text: "Body could not be parsed for masking, so it was not sent." };
+    default:
+      return null;
+  }
+}
+
+function BodyBlock({ title, body, note }: { title: string; body: { text: string; type: string } | null; note: BodyNote | null }) {
+  // Bodies the SDK did not send come with a marker text from older SDKs; with a status, show the note instead.
+  const showBody = body && !(note?.text);
   return (
     <div style={{ marginBottom: 18 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
         <SectionLabel>{title}</SectionLabel>
-        <span className="mono" style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", padding: "1px 6px", borderRadius: "var(--r-sm)", background: "var(--surface-3)", color: "var(--text-3)" }}>{type}</span>
+        {showBody && <span className="mono" style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", padding: "1px 6px", borderRadius: "var(--r-sm)", background: "var(--surface-3)", color: "var(--text-3)" }}>{body.type}</span>}
+        {note && (
+          <span className="mono" style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", padding: "1px 6px", borderRadius: "var(--r-sm)", background: note.tone === "warn" ? "var(--warn-soft)" : "var(--surface-3)", color: note.tone === "warn" ? "var(--warn)" : "var(--text-3)" }}>{note.badge}</span>
+        )}
         <span style={{ flex: 1 }} />
-        <CopyButton text={text} />
+        {showBody && <CopyButton text={body.text} />}
       </div>
-      <pre className="mono" style={{ background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: "var(--r-lg)", padding: "12px 14px", margin: 0, fontSize: "var(--fs-caption)", lineHeight: 1.55, color: "var(--text)", overflow: "auto", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{text}</pre>
+      {showBody ? (
+        <pre className="mono" style={{ background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: "var(--r-lg)", padding: "12px 14px", margin: 0, fontSize: "var(--fs-caption)", lineHeight: 1.55, color: "var(--text)", overflow: "auto", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{body.text}</pre>
+      ) : (
+        <div style={{ background: "var(--surface-2)", border: "1px dashed var(--border-2)", borderRadius: "var(--r-lg)", padding: "10px 14px", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>{note?.text}</div>
+      )}
     </div>
   );
 }

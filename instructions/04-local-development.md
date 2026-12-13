@@ -13,9 +13,10 @@ docker compose up -d                 # pulls the release images, no compiling
 ```
 
 Runs Elasticsearch, RabbitMQ, MongoDB, the ingest/worker/query APIs, and the dashboard. Open
-**http://localhost:3000**.
+**http://localhost:8380** (the dashboard; the Query API is at `/api` and ingest at `/ingest` on the
+same port).
 
-Add the dev/admin overlay (nginx proxy, Kibana, mongo-express, Nginx Proxy Manager) when you need it:
+Add the dev/admin overlay (direct API and storage ports, Kibana, mongo-express, Nginx Proxy Manager) when you need it:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
@@ -51,7 +52,8 @@ npm run dev                          # http://localhost:5173
 | `npm run typecheck` | Type-check only |
 
 No configuration needed: the SPA calls `/api/...` on its own origin and the dev server proxies that to
-`http://localhost:5001` (point it elsewhere with `VITE_DEV_API_TARGET`). Same-origin in dev and in
+`http://localhost:5001`, the Query API's direct port from the dev overlay (point it elsewhere with
+`VITE_DEV_API_TARGET`). Same-origin in dev and in
 Docker alike, so CORS never enters the picture.
 
 ## Backend without containers
@@ -68,12 +70,11 @@ dotnet run   --project Metriquee.QueryApi
 
 | URL | Service | Stack |
 |---|---|---|
-| http://localhost:3000 | Dashboard | production |
-| http://localhost:5000 | Ingest API | production |
-| http://localhost:5001 | Query API | production |
+| http://localhost:8380 | Dashboard (`/`), Query API (`/api`), ingest API (`/ingest`) | production |
+| http://localhost:5000 | Ingest API, direct | dev only |
+| http://localhost:5001 | Query API, direct | dev only |
 | http://localhost:15672 | RabbitMQ management | dev only |
 | localhost:27017 / :9200 / :5672 | MongoDB / Elasticsearch / AMQP | dev only |
-| http://localhost:8080 | nginx (reverse proxy → ingest API) | dev only |
 | http://localhost:5601 | Kibana | dev only |
 | http://localhost:8081 | mongo-express | dev only |
 | http://localhost:81 | Nginx Proxy Manager | dev only |
@@ -88,5 +89,5 @@ needs the dev overlay up so it can reach them on localhost.
 On first dashboard load you **create the first operator account** (email + password), which becomes
 the superadmin; after that registration is closed (re-open with `OperatorAuth__AllowRegistration=true`)
 and everyone signs in; the session
-token is kept in `localStorage` and sent as `Authorization: Bearer`. Then **Register app** to mint an
+lives in an httpOnly, SameSite=Strict cookie. Then **Register app** to mint an
 ingest key + connection string for your instrumented app.

@@ -93,35 +93,35 @@ public sealed class AlertEvaluatorService(
         {
             case AlertConditions.ErrorRate:
             {
-                var (count, pct) = await metrics.ErrorRateAsync(app.ApiKey, from, to, env, ct);
+                var (count, pct) = await metrics.ErrorRateAsync(app.AppId, from, to, env, ct);
                 breach = count > 0 && pct > rule.Threshold;
                 observed = $"{pct:0.#}% 5xx over {window} ({count} req)";
                 break;
             }
             case AlertConditions.LatencyP95:
             {
-                var p95 = await metrics.LatencyP95Async(app.ApiKey, from, to, env, ct);
+                var p95 = await metrics.LatencyP95Async(app.AppId, from, to, env, ct);
                 breach = p95 is { } v && v > rule.Threshold;
                 observed = p95 is { } pv ? $"p95 {pv:0} ms over {window}" : "no requests";
                 break;
             }
             case AlertConditions.Cpu:
             {
-                var cpu = await metrics.CpuAvgAsync(app.ApiKey, from, to, env, ct);
+                var cpu = await metrics.CpuAvgAsync(app.AppId, from, to, env, ct);
                 breach = cpu is { } v && v > rule.Threshold;
                 observed = cpu is { } cv ? $"avg CPU {cv:0.#}% over {window}" : "no metrics";
                 break;
             }
             case AlertConditions.Memory:
             {
-                var mem = await metrics.MemoryAvgAsync(app.ApiKey, from, to, env, ct);
+                var mem = await metrics.MemoryAvgAsync(app.AppId, from, to, env, ct);
                 breach = mem is { } v && v > rule.Threshold;
                 observed = mem is { } mv ? $"avg memory {FormatBytes(mv)} over {window}" : "no metrics";
                 break;
             }
             case AlertConditions.NoData:
             {
-                var samples = await metrics.MetricsCountAsync(app.ApiKey, from, to, env, ct);
+                var samples = await metrics.MetricsCountAsync(app.AppId, from, to, env, ct);
                 breach = samples == 0;
                 observed = $"{samples} metric samples in {window}";
                 break;

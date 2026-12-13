@@ -28,11 +28,13 @@ together with `docker compose`.
 
 ```mermaid
 flowchart LR
-    Agent["Instrumented apps<br/>(Metriquee.NetCore)"] -->|"X-Api-Key"| Ingest["Ingest API :8080"]
+    Agent["Instrumented apps<br/>(Metriquee.NetCore)"] -->|"X-Api-Key, :8380/ingest"| Nginx["nginx :8380<br/>(dashboard container)"]
+    Operators["Operators (browser)"] -->|"session cookie, :8380/ and /api"| Nginx
+    Nginx -->|"/ingest"| Ingest["Ingest API"]
+    Nginx -->|"/api"| Query["Query API"]
     Ingest -->|"RabbitMQ"| Worker["Worker"]
     Worker --> Mongo[("MongoDB<br/>events + http_bodies")]
     Worker --> ES[("Elasticsearch")]
-    Dashboard["Dashboard / operators"] -->|"Bearer session"| Query["Query API :5001"]
     Query --> Mongo
     Query --> ES
 ```
@@ -96,7 +98,7 @@ Only when you're changing the code — this replaces the published images with l
 docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ```
 
-Open the dashboard at **http://localhost:3000**, create the first operator account (it becomes the superadmin; registration then closes), and click **Register
+Open the dashboard at **http://localhost:8380**, create the first operator account (it becomes the superadmin; registration then closes), and click **Register
 app** to get a connection string — paste it into your app's `Metriquee:Sender:ConnectionString` (see
 the [agent package](../../Packages/metriquee-netcore/README.md)).
 
@@ -107,12 +109,13 @@ The stack is split into two compose files so production users only run the core 
 | File | Contents |
 |---|---|
 | `docker-compose.yml` | **Production** — Elasticsearch, RabbitMQ, MongoDB, ingest/worker/query APIs, dashboard. |
-| `docker-compose.dev.yml` | **Dev/admin tools** overlay — nginx reverse proxy, Kibana, mongo-express, Nginx Proxy Manager (data-inspection / ops UIs not needed in production). |
+| `docker-compose.dev.yml` | **Dev/admin tools** overlay — direct API and storage ports, Kibana, mongo-express, Nginx Proxy Manager (data-inspection / ops UIs not needed in production). |
 | `docker-compose.build.yml` | **Build overlay** — swaps the published images for local source builds. |
 
-In production there is no bundled proxy: apps ingest directly to the ingest API (`INGEST_API_PORT`, default
-`5000`), or you put your own ingress/TLS in front of it and set `INGEST_BASE_URL` accordingly. The dev
-overlay adds an nginx convenience proxy on `INGEST_PORT` (default `8080`).
+One port is published: `METRIQUEE_PORT` (default `8380`). The dashboard container's nginx serves the
+dashboard at `/`, the Query API at `/api` and the ingest API at `/ingest`; apps' connection strings
+point at `http(s)://<host>:8380/ingest`. It is plain HTTP: for HTTPS put your own reverse proxy in
+front (Caddy, nginx, Traefik; see [instructions/05-deployment.md](../instructions/05-deployment.md)).
 
 ```bash
 # Production
@@ -142,19 +145,17 @@ dotnet run   --project Metriquee.QueryApi
 
 | URL | Service | Stack |
 |---|---|---|
-| http://localhost:3000 | Dashboard | production |
-| http://localhost:5000 | Ingest API | production |
-| http://localhost:5001 | Query API | production |
+| http://localhost:8380 | Dashboard (`/`), Query API (`/api`), ingest API (`/ingest`) | production |
+| http://localhost:5000 | Ingest API, direct | **dev only** |
+| http://localhost:5001 | Query API, direct | **dev only** |
 | http://localhost:15672 | RabbitMQ (`RABBITMQ_USER` / `RABBITMQ_PASSWORD`) | **dev only** |
 | localhost:27017 / :9200 / :5672 | MongoDB / Elasticsearch / AMQP | **dev only** |
-| http://localhost:8080 | nginx (reverse proxy → ingest API) | **dev only** |
 | http://localhost:5601 | Kibana (`elastic` / `ELASTIC_PASSWORD`) | **dev only** |
 | http://localhost:8081 | mongo-express (`MONGO_EXPRESS_USER` / `MONGO_EXPRESS_PASSWORD`) | **dev only** |
 | http://localhost:81 | Nginx Proxy Manager (`admin@example.com` / `changeme`) | **dev only** |
 
-Logins come from `.env`. In production the storage services
-(MongoDB, Elasticsearch, RabbitMQ) publish no host ports; they are reachable only on the
-internal Docker network.
+Logins come from `.env`. In production only `METRIQUEE_PORT` is published; the APIs and the storage
+services (MongoDB, Elasticsearch, RabbitMQ) are reachable only on the internal Docker network.
 
 ---
 
@@ -167,13 +168,13 @@ Two independent credentials by design:
   startup, and the query API announces each app create/delete on the RabbitMQ `app-registry` exchange,
   so a new key works and a deleted one stops working at once (a full reload every 5 minutes covers a
   missed event).
-- **Query / dashboard** → `Authorization: Bearer <session-token>`. Operators register / sign in with
+- **Query / dashboard** → the httpOnly `mq_session` cookie. Operators register / sign in with
   email + password; accounts live in Mongo (passwords PBKDF2-hashed). No auth secrets in config.
   Only the first account can self-register (it becomes the superadmin); registration then closes
   unless `OperatorAuth__AllowRegistration=true`.
 
-Apps are addressed by a non-secret `appId` = `SHA-256(apiKey)[..16]`; the raw key never appears in
-query URLs.
+Apps are addressed by a fixed, non-secret `appId` (a GUID given at registration); keys are stored
+hashed and a raw key never appears in query URLs.
 
 ---
 
@@ -184,7 +185,8 @@ Everything is environment-overridable (`Section__Key` / `Section__Key__0`). The 
 
 | Setting | Where | Dev default |
 |---|---|---|
-| `OperatorAuth:SessionTtlHours` | Query API | `720` (30 days) |
+| `OperatorAuth:IdleTimeoutHours` / `OperatorAuth:MaxLifetimeHours` | Query API | `24` / `168` (session ends after 24h idle, 7 days at most) |
+| `Ingest:RateLimitPerSecond` (`INGEST_RATE_LIMIT_PER_SECOND`) | Ingest API | `100` requests/s per ingest key, then 429 + `Retry-After` |
 | `RabbitMQ` / `Mongo` / `ElasticSearch` | Ingest API & Worker | container hostnames |
 | `Mongo` / `ElasticSearch` | Query API | container hostnames (same cluster the worker writes) |
 
@@ -198,8 +200,9 @@ pluggable — a new channel type is one `INotificationProvider` class + a DI reg
 `Metriquee.Shared/Alerting`. Use **Test** on a channel to verify a bot token / webhook before relying
 on it.
 
-- **Secrets** (Telegram `botToken`, webhook `secret`) live in Mongo and are **write-only** over the
-  API (reads return only a "configured" flag). Encryption-at-rest is a deployment concern.
+- **Secrets** (Telegram `botToken`, webhook `secret`, webhook headers) are encrypted in Mongo with
+  `SECRETS_ENCRYPTION_KEY` (AES-256-GCM). The API shows them masked (`••••` + last 4 characters);
+  admins reveal them with **Show secrets**. Back the key up with the data: without it they cannot be read.
 - **Webhooks** are signed `X-Metriquee-Signature: sha256=<hmac>` when a secret is set; only `http(s)`
   URLs are accepted. A hosted/SaaS deployment should add SSRF protection (block internal targets).
 

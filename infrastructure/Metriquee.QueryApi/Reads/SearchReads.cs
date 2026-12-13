@@ -12,8 +12,8 @@ using Microsoft.Extensions.Options;
 namespace Metriquee.QueryApi.Reads;
 
 /// <summary>
-///     Full-text + filterable search over the worker-built <c>log-events</c> Elasticsearch index.
-///     Every query is hard-scoped to the resolved app's <c>ApiKey</c> server-side, so an operator can
+///     Full-text + filterable search over the worker-built <c>log-events</c> data stream.
+///     Every query is hard-scoped to the resolved app's <c>appId</c> server-side, so an operator can
 ///     never read another app's telemetry. Results are sorted newest-first and paged with an opaque
 ///     <c>search_after</c> cursor that mirrors the rest of the API's cursor convention.
 /// </summary>
@@ -22,27 +22,27 @@ public sealed class SearchReads(ElasticsearchClient client, IOptions<ElasticSear
     private string Index => settings.Value.Index;
 
     // The Elasticsearch .NET client serializes LogSearchDocument with its default camelCase field-name
-    // inference, so the indexed fields are camelCase (timestamp, apiKey, searchText, …) — not the C#
-    // PascalCase. Reference them the same way here. `Field` camelCases a property name; `Keyword` appends the
-    // `.keyword` sub-field (present under both dynamic mapping and the worker's template) used for exact
-    // match + sort on string fields.
+    // inference, so the indexed fields are camelCase (appId, searchText, …) — not the C# PascalCase — and
+    // the event time is @timestamp. Reference them the same way here. `Field` camelCases a property name;
+    // `Keyword` appends the `.keyword` sub-field the worker's template adds to text fields, used for exact
+    // match + sort. appId and id are plain keyword fields.
+    private const string TimestampField = "@timestamp";
     private static string Field(string name) => char.ToLowerInvariant(name[0]) + name[1..];
     private static string Keyword(string name) => Field(name) + ".keyword";
 
     public async Task<Paged<SearchHit>> SearchAsync(
-        string apiKey, TimeRange range, string? q, string? eventType, string? path, string? method,
+        string appId, TimeRange range, string? q, string? eventType, string? path, string? method,
         StatusFilter? status, string? traceId, string? env, string? release,
         string? cursor, int limit, CancellationToken ct)
     {
         var hasText = !string.IsNullOrWhiteSpace(q);
 
-        // Required scope + time window, plus any structured filters supplied. Exact-match terms (and the
-        // sort tiebreaker) target the `.keyword` sub-field, which exists both under dynamic mapping and the
-        // worker's index template — so search works with or without the template, no reindex needed.
+        // Required scope + time window, plus any structured filters supplied. Exact-match terms on text
+        // fields target their `.keyword` sub-field from the worker's index template.
         var filters = new List<Query>
         {
-            new TermQuery { Field = Keyword(nameof(LogSearchReadModel.ApiKey)), Value = apiKey },
-            new DateRangeQuery(Field(nameof(LogSearchReadModel.Timestamp)))
+            new TermQuery { Field = Field(nameof(LogSearchReadModel.AppId)), Value = appId },
+            new DateRangeQuery(TimestampField)
             {
                 Gte = DateMath.Anchored(range.From.UtcDateTime),
                 Lte = DateMath.Anchored(range.To.UtcDateTime)
@@ -75,8 +75,8 @@ public sealed class SearchReads(ElasticsearchClient client, IOptions<ElasticSear
             Query = new BoolQuery { Filter = filters, Must = new List<Query> { must } },
             Sort = new List<SortOptions>
             {
-                new FieldSort { Field = Field(nameof(LogSearchReadModel.Timestamp)), Order = SortOrder.Desc },
-                new FieldSort { Field = Keyword(nameof(LogSearchReadModel.Id)), Order = SortOrder.Desc }
+                new FieldSort { Field = TimestampField, Order = SortOrder.Desc },
+                new FieldSort { Field = Field(nameof(LogSearchReadModel.Id)), Order = SortOrder.Desc }
             }
         };
 
@@ -96,7 +96,7 @@ public sealed class SearchReads(ElasticsearchClient client, IOptions<ElasticSear
 
         if (!response.IsValidResponse)
         {
-            // No data has been indexed yet (index auto-creates on first write) → behave as "no results".
+            // No data has been indexed yet (the data stream is created on first write) → behave as "no results".
             if (response.ApiCallDetails?.HttpStatusCode == 404)
                 return new Paged<SearchHit>([], null);
 

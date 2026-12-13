@@ -7,7 +7,7 @@ public sealed class HttpEventDocument
 {
     [BsonId] public ObjectId Id { get; set; }
 
-    public required string ApiKey { get; set; }
+    public required string AppId { get; set; }
 
     // Process-wide resource tags from the agent batch (null for older agents).
     public string? Environment { get; set; }
@@ -22,5 +22,11 @@ public sealed class HttpEventDocument
     public required Dictionary<string, string?[]> Headers { get; set; }
     public long? RequestSizeBytes { get; set; }
     public long? ResponseSizeBytes { get; set; }
+
+    // Body status ("full", "truncated", "binary", "too_large", "unmaskable") and media type per side.
+    public string? RequestBodyStatus { get; set; }
+    public string? ResponseBodyStatus { get; set; }
+    public string? RequestContentType { get; set; }
+    public string? ResponseContentType { get; set; }
     public required string TraceId { get; set; }
 }

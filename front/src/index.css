@@ -390,3 +390,9 @@ input[type='checkbox'],
 input[type='radio'] {
   accent-color: var(--accent);
 }
+
+/* Search hit highlight (a class, not an inline style: the CSP forbids inline style attributes). */
+.mq-hl {
+  color: var(--accent-2);
+  font-weight: 600;
+}

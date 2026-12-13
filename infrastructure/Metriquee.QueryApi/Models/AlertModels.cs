@@ -1,26 +1,28 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace Metriquee.QueryApi.Models;
 
 // ===== Alerting (M4) request/response DTOs =====
-// Secret-bearing config (Telegram botToken, webhook secret) is write-only: accepted on create/update but
-// never read back — views expose only a "…Set" boolean. On update, a secret field that is null is left
-// unchanged; "" clears it; a value replaces it.
+// Secret-bearing config (Telegram botToken, webhook secret, header values) is stored encrypted and read
+// back masked ("••••abcd"); admins can fetch the full values from /alerts/channels/{id}/secrets. On update,
+// a secret field that is null (or still the masked value) is left unchanged; "" clears it; a value replaces it.
 
 // ---- Channels ----
 public sealed record ChannelConfigRequest(
-    string? BotToken,
-    string? ChatId,
-    string? Url,
-    string? Secret,
+    [property: StringLength(InputLimits.Secret)] string? BotToken,
+    [property: StringLength(InputLimits.Name)] string? ChatId,
+    [property: StringLength(InputLimits.Url)] string? Url,
+    [property: StringLength(InputLimits.Secret)] string? Secret,
     Dictionary<string, string>? Headers);
 
 public sealed record CreateChannelRequest(
-    string Type,
-    string Name,
+    [property: StringLength(InputLimits.Short)] string Type,
+    [property: StringLength(InputLimits.Name)] string Name,
     bool? Enabled,
     ChannelConfigRequest? Config);
 
 public sealed record UpdateChannelRequest(
-    string? Name,
+    [property: StringLength(InputLimits.Name)] string? Name,
     bool? Enabled,
     ChannelConfigRequest? Config);
 
@@ -28,8 +30,10 @@ public sealed record ChannelConfigView(
     string? ChatId,
     string? Url,
     Dictionary<string, string>? Headers,
-    bool BotTokenSet,
-    bool SecretSet);
+    string? BotToken,
+    string? Secret);
+
+public sealed record ChannelSecretsView(string? BotToken, string? Secret, Dictionary<string, string>? Headers);
 
 public sealed record ChannelView(
     string Id,
@@ -46,27 +50,27 @@ public sealed record TestChannelResult(bool Success, string? Error);
 
 // ---- Rules ----
 public sealed record CreateRuleRequest(
-    string? AppId,
-    string Name,
+    [property: StringLength(InputLimits.Short)] string? AppId,
+    [property: StringLength(InputLimits.Name)] string Name,
     bool? Enabled,
-    string ConditionType,
+    [property: StringLength(InputLimits.Short)] string ConditionType,
     double? Threshold,
-    int? WindowSeconds,
-    string? EnvironmentFilter,
-    string? Severity,
-    List<string>? ChannelIds,
-    int? CooldownSeconds);
+    [property: Range(1, 7 * 24 * 3600)] int? WindowSeconds,
+    [property: StringLength(InputLimits.Name)] string? EnvironmentFilter,
+    [property: StringLength(InputLimits.Short)] string? Severity,
+    [property: MaxLength(50)] List<string>? ChannelIds,
+    [property: Range(0, 7 * 24 * 3600)] int? CooldownSeconds);
 
 public sealed record UpdateRuleRequest(
-    string? Name,
+    [property: StringLength(InputLimits.Name)] string? Name,
     bool? Enabled,
-    string? ConditionType,
+    [property: StringLength(InputLimits.Short)] string? ConditionType,
     double? Threshold,
-    int? WindowSeconds,
-    string? EnvironmentFilter,
-    string? Severity,
-    List<string>? ChannelIds,
-    int? CooldownSeconds);
+    [property: Range(1, 7 * 24 * 3600)] int? WindowSeconds,
+    [property: StringLength(InputLimits.Name)] string? EnvironmentFilter,
+    [property: StringLength(InputLimits.Short)] string? Severity,
+    [property: MaxLength(50)] List<string>? ChannelIds,
+    [property: Range(0, 7 * 24 * 3600)] int? CooldownSeconds);
 
 public sealed record RuleView(
     string Id,

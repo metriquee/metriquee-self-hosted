@@ -11,12 +11,69 @@ export interface AuthRequest {
 }
 
 export interface AuthResponse {
-  token: string; // opaque operator session token, sent as Authorization: Bearer
   email: string;
   expiresAt: string; // ISO-8601 UTC
 }
 
 // GET /api/auth/status — whether "Create account" is offered, and whether no account exists yet.
+export type OperatorRole = "viewer" | "admin" | "superadmin";
+
+export interface Me {
+  email: string;
+  role: OperatorRole;
+}
+
+// ---- Users (superadmin) and one-time links ----
+export type LinkKind = "invite" | "password-reset";
+
+export interface InviteInfo {
+  kind: LinkKind;
+  email: string;
+  role: OperatorRole;
+  expiresAt: string;
+}
+
+export interface SessionInfo {
+  id: string;
+  userAgent: string | null;
+  ip: string | null;
+  createdAt: string;
+  lastSeenAt: string;
+  expiresAt: string;
+  current: boolean;
+}
+
+export interface OperatorUser {
+  email: string;
+  role: OperatorRole;
+  disabled: boolean;
+  createdAt: string;
+}
+
+export interface PendingInvite {
+  id: string;
+  email: string;
+  role: OperatorRole;
+  createdBy: string;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface UsersResponse {
+  users: OperatorUser[];
+  invites: PendingInvite[];
+}
+
+// The token is returned only once; the dashboard turns it into a link.
+export interface CreatedLink {
+  id: string;
+  kind: LinkKind;
+  email: string;
+  role: OperatorRole;
+  expiresAt: string;
+  token: string;
+}
+
 export interface AuthStatus {
   registrationOpen: boolean;
   setupRequired: boolean;
@@ -24,12 +81,12 @@ export interface AuthStatus {
 
 // ---- Apps ----
 export interface AppSummary {
-  appId: string;
+  appId: string; // fixed GUID, never changes for the app's lifetime
   name: string;
-  registered: boolean;
+  env: string;
+  createdAt: string; // ISO-8601 UTC
   lastSeenAt: string | null; // ISO-8601 UTC
   currentHealth: HealthStatus | null;
-  connectionString: string; // endpoint + key combined — paste into the package config
 }
 
 // ---- Shared value objects ----
@@ -76,6 +133,8 @@ export interface OverviewResponse {
   http: HttpOverview;
   health: HealthSummary | null;
   resources: ResourceSummary | null;
+  // Events the app's SDK dropped in the range because its queue was full; null when none.
+  dropped?: { count: number; lastAt: string } | null;
 }
 
 // ---- HTTP ----
@@ -98,7 +157,14 @@ export interface HttpDetail extends HttpListItem {
   requestBody: string | null;
   responseBody: string | null;
   host?: string | null;
+  // What the SDK did with each body; null from older SDKs.
+  requestBodyStatus?: BodyStatus | null;
+  responseBodyStatus?: BodyStatus | null;
+  requestContentType?: string | null;
+  responseContentType?: string | null;
 }
+
+export type BodyStatus = "full" | "truncated" | "binary" | "too_large" | "unmaskable";
 
 export interface EndpointAggregate {
   path: string;
@@ -108,6 +174,8 @@ export interface EndpointAggregate {
   errorRatePct: number;
   latencyMs: Percentiles;
   throughputRps: number;
+  // Mean response body size in bytes; null when no request in the range reported one.
+  avgResponseBytes?: number | null;
 }
 
 // ---- Exceptions ----
@@ -285,13 +353,20 @@ export const ALERT_CONDITIONS = [
 ] as const;
 export type AlertConditionType = (typeof ALERT_CONDITIONS)[number] | string;
 
-// Secrets are write-only: views expose only whether they are configured.
+// Secrets (bot token, signing secret, header values) come back masked, e.g. "••••abcd";
+// admins can fetch the full values (ChannelSecrets).
 export interface ChannelConfigView {
   chatId: string | null;
   url: string | null;
   headers: Record<string, string> | null;
-  botTokenSet: boolean;
-  secretSet: boolean;
+  botToken: string | null;
+  secret: string | null;
+}
+
+export interface ChannelSecrets {
+  botToken: string | null;
+  secret: string | null;
+  headers: Record<string, string> | null;
 }
 
 export interface AlertChannel {
@@ -427,10 +502,32 @@ export interface UpdateAppRequest {
   name: string;
 }
 
+// One ingest key. The key itself is never returned again after creation — only its prefix.
+export interface IngestKey {
+  keyId: string;
+  prefix: string; // e.g. "mq_live_3f9a"
+  createdAt: string;
+  revokedAt: string | null;
+  lastUsedAt: string | null;
+  active: boolean;
+}
+
 export interface RegisterAppResponse {
   appId: string;
   name: string;
   env: string;
-  apiKey: string; // raw key, returned exactly once
-  connectionString: string; // endpoint + key combined — paste into the package config (returned once)
+  key: IngestKey;
+  connectionString: string; // endpoint + full key — paste into the package config (returned once)
+}
+
+export interface CreatedKeyResponse {
+  key: IngestKey;
+  connectionString: string; // endpoint + full key (returned once)
+}
+
+// GET /api/system/dead-letters: messages the worker gave up on, per work queue (admins).
+export interface DeadLetterQueue {
+  queue: string; // e.g. "batch-logs.dlq"
+  source: string; // the work queue it came from, e.g. "batch-logs"
+  messages: number;
 }

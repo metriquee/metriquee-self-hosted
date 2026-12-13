@@ -1,13 +1,14 @@
 using Microsoft.Extensions.Logging;
+using MongoDB.Bson;
 using MongoDB.Driver;
 
 namespace Metriquee.Shared.Apps;
 
 /// <summary>
-///     Mongo-backed registry of runtime-registered apps with an in-memory cached snapshot. The ingest API
-///     validates ingest keys against the cache (hot path stays in-memory); the query API resolves appIds
-///     and registers new apps. The cache is loaded at startup and reloaded on every app-registry change event
-///     (<see cref="AppRegistryChangeListener" />), with a periodic fallback reload
+///     Mongo-backed registry of apps and their ingest keys, with an in-memory snapshot. The ingest API
+///     validates keys against the snapshot by hash (the hot path never touches Mongo); the query API
+///     resolves apps and manages keys. The snapshot is loaded at startup and reloaded on every app-registry
+///     change event (<see cref="AppRegistryChangeListener" />), with a periodic fallback reload
 ///     (<see cref="RegisteredAppRefreshService" />).
 /// </summary>
 public sealed class RegisteredAppStore
@@ -18,7 +19,9 @@ public sealed class RegisteredAppStore
     // Reloads run one at a time, so a reload that read Mongo before a change can never finish after
     // (and overwrite) one that read it afterwards.
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
-    private volatile HashSet<string> _keys = new(StringComparer.Ordinal);
+
+    // Hash of every active (not revoked) key -> its app and key id.
+    private volatile Dictionary<string, IngestKeyRef> _activeKeys = new(StringComparer.Ordinal);
     private volatile IReadOnlyList<RegisteredAppDocument> _snapshot = [];
 
     public RegisteredAppStore(AppRegistryOptions options, ILogger<RegisteredAppStore> logger)
@@ -30,9 +33,13 @@ public sealed class RegisteredAppStore
 
     public IReadOnlyList<RegisteredAppDocument> Snapshot => _snapshot;
 
-    public bool IsValidKey(string apiKey)
+    /// <summary>The registry's database, for the readiness check.</summary>
+    public IMongoDatabase Database => _collection.Database;
+
+    /// <summary>Resolves a raw ingest key to its app and key id; false for an unknown or revoked key.</summary>
+    public bool TryResolveKey(string rawKey, out IngestKeyRef key)
     {
-        return _keys.Contains(apiKey);
+        return _activeKeys.TryGetValue(IngestKeys.Hash(rawKey), out key);
     }
 
     public RegisteredAppDocument? ByAppId(string appId)
@@ -46,8 +53,13 @@ public sealed class RegisteredAppStore
         try
         {
             var all = await _collection.Find(FilterDefinition<RegisteredAppDocument>.Empty).ToListAsync(ct);
+            var keys = new Dictionary<string, IngestKeyRef>(StringComparer.Ordinal);
+            foreach (var app in all)
+            foreach (var key in app.Keys.Where(k => k.IsActive))
+                keys[key.Hash] = new IngestKeyRef(app.AppId, key.KeyId);
+
             _snapshot = all;
-            _keys = all.Select(a => a.ApiKey).ToHashSet(StringComparer.Ordinal);
+            _activeKeys = keys;
         }
         finally
         {
@@ -55,29 +67,87 @@ public sealed class RegisteredAppStore
         }
     }
 
-    public async Task<RegisteredAppDocument> RegisterAsync(string name, string env, CancellationToken ct)
+    /// <summary>Registers an app with its first ingest key. The raw key is returned here and never again.</summary>
+    public async Task<(RegisteredAppDocument App, string RawKey)> RegisterAsync(
+        string name, string env, CancellationToken ct)
     {
-        var apiKey = AppId.GenerateApiKey(env);
+        var (key, rawKey) = NewKey(env);
         var doc = new RegisteredAppDocument
         {
-            AppId = AppId.Compute(apiKey),
+            AppId = AppId.New(),
             Name = name,
-            ApiKey = apiKey,
             Env = env,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = DateTime.UtcNow,
+            Keys = [key]
         };
 
         await _collection.InsertOneAsync(doc, cancellationToken: ct);
         await RefreshAsync(ct);
         _logger.LogInformation("Registered app {AppId} ({Name}, {Env})", doc.AppId, doc.Name, doc.Env);
-        return doc;
+        return (doc, rawKey);
+    }
+
+    /// <summary>Adds a new ingest key to an app; null if the app does not exist.</summary>
+    public async Task<(IngestKeyDocument Key, string RawKey)?> CreateKeyAsync(string appId, CancellationToken ct)
+    {
+        var app = await _collection.Find(a => a.AppId == appId).FirstOrDefaultAsync(ct);
+        if (app is null) return null;
+
+        var (key, rawKey) = NewKey(app.Env);
+        var result = await _collection.UpdateOneAsync(a => a.AppId == appId,
+            Builders<RegisteredAppDocument>.Update.Push(a => a.Keys, key), cancellationToken: ct);
+        if (result.MatchedCount == 0) return null;
+
+        await RefreshAsync(ct);
+        _logger.LogInformation("Created ingest key {KeyId} for app {AppId}", key.KeyId, appId);
+        return (key, rawKey);
     }
 
     /// <summary>
-    ///     Renames a registered app. The appId and ingest key are immutable (the appId is derived from
-    ///     the key), so only the display name changes. Returns the updated document, or null if no app
-    ///     with that appId exists.
+    ///     Revokes one key of an app. Returns the key, or null when the app or key does not exist. Revoking
+    ///     an already revoked key changes nothing.
     /// </summary>
+    public async Task<IngestKeyDocument?> RevokeKeyAsync(string appId, string keyId, CancellationToken ct)
+    {
+        var filter = Builders<RegisteredAppDocument>.Filter.Eq(a => a.AppId, appId)
+                     & Builders<RegisteredAppDocument>.Filter.ElemMatch(a => a.Keys,
+                         k => k.KeyId == keyId && k.RevokedAt == null);
+        var update = Builders<RegisteredAppDocument>.Update.Set("Keys.$.RevokedAt", DateTime.UtcNow);
+        var result = await _collection.UpdateOneAsync(filter, update, cancellationToken: ct);
+
+        if (result.ModifiedCount > 0)
+        {
+            await RefreshAsync(ct);
+            _logger.LogInformation("Revoked ingest key {KeyId} of app {AppId}", keyId, appId);
+        }
+
+        var app = await _collection.Find(a => a.AppId == appId).FirstOrDefaultAsync(ct);
+        return app?.Keys.FirstOrDefault(k => k.KeyId == keyId);
+    }
+
+    /// <summary>
+    ///     Records when keys were last used. One bulk write for the whole set; <c>$max</c> keeps a late
+    ///     write from moving a timestamp backwards.
+    /// </summary>
+    public async Task RecordKeyUsageAsync(IReadOnlyCollection<(IngestKeyRef Key, DateTime UsedAt)> usage,
+        CancellationToken ct)
+    {
+        if (usage.Count == 0) return;
+
+        var models = usage.Select(u => new UpdateOneModel<RegisteredAppDocument>(
+            Builders<RegisteredAppDocument>.Filter.Eq(a => a.AppId, u.Key.AppId),
+            Builders<RegisteredAppDocument>.Update.Max("Keys.$[k].LastUsedAt", u.UsedAt))
+        {
+            ArrayFilters =
+            [
+                new BsonDocumentArrayFilterDefinition<BsonDocument>(new BsonDocument("k.KeyId", u.Key.KeyId))
+            ]
+        }).ToList();
+
+        await _collection.BulkWriteAsync(models, new BulkWriteOptions { IsOrdered = false }, ct);
+    }
+
+    /// <summary>Renames an app; the appId and keys do not change. Null if no app has that appId.</summary>
     public async Task<RegisteredAppDocument?> RenameAsync(string appId, string name, CancellationToken ct)
     {
         var doc = await _collection.FindOneAndUpdateAsync<RegisteredAppDocument>(
@@ -96,9 +166,8 @@ public sealed class RegisteredAppStore
     }
 
     /// <summary>
-    ///     Removes an app from the registry, which immediately invalidates its ingest key (the ingest API
-    ///     reads the same cache). Telemetry already persisted is left to age out by retention. Returns
-    ///     true if an app was removed.
+    ///     Removes an app from the registry, which invalidates all of its keys at once. Telemetry already
+    ///     stored is left to age out by retention. Returns true if an app was removed.
     /// </summary>
     public async Task<bool> DeleteAsync(string appId, CancellationToken ct)
     {
@@ -110,5 +179,17 @@ public sealed class RegisteredAppStore
         }
 
         return result.DeletedCount > 0;
+    }
+
+    private static (IngestKeyDocument Key, string RawKey) NewKey(string env)
+    {
+        var rawKey = IngestKeys.Generate(env);
+        return (new IngestKeyDocument
+        {
+            KeyId = IngestKeys.NewKeyId(),
+            Hash = IngestKeys.Hash(rawKey),
+            Prefix = IngestKeys.Prefix(rawKey),
+            CreatedAt = DateTime.UtcNow
+        }, rawKey);
     }
 }

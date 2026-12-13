@@ -12,9 +12,9 @@ namespace Metriquee.Shared.Exceptions;
 /// </summary>
 public static class IssueKey
 {
-    public static string Compute(string apiKey, string type, string message)
+    public static string Compute(string appId, string type, string message)
     {
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{apiKey}\n{type}\n{message}"));
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{appId}\n{type}\n{message}"));
         return Convert.ToHexString(hash)[..32].ToLowerInvariant();
     }
 }

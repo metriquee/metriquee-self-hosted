@@ -40,8 +40,8 @@ function Read-Choice([string]$Prompt, [int]$Default, [string[]]$Options) {
   $v = Read-Host "Choice [$Default]"
   if ([string]::IsNullOrWhiteSpace($v)) { return $Default } else { return [int]$v }
 }
-function New-Pass {
-  $bytes = New-Object 'System.Byte[]' 16
+function New-Pass([int]$Size = 16) {
+  $bytes = New-Object 'System.Byte[]' $Size
   [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
   return (($bytes | ForEach-Object { $_.ToString('x2') }) -join '')
 }
@@ -98,8 +98,8 @@ if ((Test-Path 'docker-compose.yml') -and (Select-String -Path 'docker-compose.y
 else {
   $target = if ($env:METRIQUEE_DIR) { $env:METRIQUEE_DIR } else { 'metriquee' }
   Info "Downloading compose files into $target/ ..."
-  New-Item -ItemType Directory -Force -Path (Join-Path $target 'nginx') | Out-Null
-  foreach ($f in @('docker-compose.yml', 'docker-compose.dev.yml', 'docker-compose.build.yml', '.env.example', 'nginx/default.conf')) {
+  New-Item -ItemType Directory -Force -Path $target | Out-Null
+  foreach ($f in @('docker-compose.yml', 'docker-compose.dev.yml', 'docker-compose.build.yml', '.env.example')) {
     $dest = Join-Path $target ($f -replace '/', '\')
     try {
       Invoke-WebRequest -Uri "$RawBase/$ref/infrastructure/$f" -OutFile $dest -UseBasicParsing
@@ -151,12 +151,13 @@ $credChoice = Read-Choice 'How should credentials be set?' 1 @(
 $cfg = [ordered]@{
   MONGO_USER = 'root'
   RABBITMQ_USER = 'admin'
-  ES_APP_USER = 'metriquee'
   MONGO_EXPRESS_USER = 'admin'
 }
-foreach ($k in @('MONGO_PASSWORD', 'RABBITMQ_PASSWORD', 'ELASTIC_PASSWORD', 'ES_APP_PASSWORD', 'KIBANA_PASSWORD', 'MONGO_EXPRESS_PASSWORD')) {
+foreach ($k in @('MONGO_PASSWORD', 'RABBITMQ_PASSWORD', 'ELASTIC_PASSWORD', 'ES_WRITER_PASSWORD', 'ES_READER_PASSWORD', 'KIBANA_PASSWORD', 'MONGO_EXPRESS_PASSWORD')) {
   $cfg[$k] = New-Pass
 }
+# Encrypts stored alert secrets; never asked for, always generated.
+$cfg.SECRETS_ENCRYPTION_KEY = New-Pass 32
 
 switch ($credChoice) {
   2 {
@@ -165,7 +166,8 @@ switch ($credChoice) {
     $cfg.RABBITMQ_USER    = Read-Default 'RabbitMQ username' $cfg.RABBITMQ_USER
     $cfg.RABBITMQ_PASSWORD = Read-Default 'RabbitMQ password' $cfg.RABBITMQ_PASSWORD
     $cfg.ELASTIC_PASSWORD = Read-Default "Elasticsearch 'elastic' password" $cfg.ELASTIC_PASSWORD
-    $cfg.ES_APP_PASSWORD  = Read-Default 'Elasticsearch app-user password' $cfg.ES_APP_PASSWORD
+    $cfg.ES_WRITER_PASSWORD = Read-Default 'Elasticsearch metriquee_writer password' $cfg.ES_WRITER_PASSWORD
+    $cfg.ES_READER_PASSWORD = Read-Default 'Elasticsearch metriquee_reader password' $cfg.ES_READER_PASSWORD
   }
   default { Ok 'Generated strong random passwords.' }
 }
@@ -175,23 +177,20 @@ Write-Host ''
 $publicHost = Read-Default 'Public hostname/IP the browser will use to reach this server' 'localhost'
 
 $ports = [ordered]@{
-  INGEST_API_PORT = 5000; QUERY_API_PORT = 5001; DASHBOARD_PORT = 3000; INGEST_PORT = 8080
+  METRIQUEE_PORT = 8380; INGEST_API_PORT = 5000; QUERY_API_PORT = 5001
   ELASTIC_HTTP_PORT = 9200; ELASTIC_TRANSPORT_PORT = 9300
   RABBITMQ_AMQP_PORT = 5672; RABBITMQ_MGMT_PORT = 15672; MONGO_PORT = 27017
   KIBANA_PORT = 5601; MONGO_EXPRESS_PORT = 8081; NPM_ADMIN_PORT = 81; NPM_HTTP_PORT = 8090; NPM_HTTPS_PORT = 443
 }
 $custom = Read-Default 'Customize host ports? (y/N)' 'N'
 if ($custom -match '^[Yy]') {
-  $ports.DASHBOARD_PORT = [int](Read-Default 'Dashboard port' $ports.DASHBOARD_PORT)
-  $ports.QUERY_API_PORT = [int](Read-Default 'Query API port' $ports.QUERY_API_PORT)
-  $ports.INGEST_API_PORT = [int](Read-Default 'Ingest API port' $ports.INGEST_API_PORT)
+  $ports.METRIQUEE_PORT = [int](Read-Default 'Metriquee port (dashboard, /api and /ingest)' $ports.METRIQUEE_PORT)
 }
 
 # $publicHost is only used for the summary below. No URL settings go into .env:
-# the dashboard reaches the Query API on its own origin through its bundled nginx,
-# and the Query API derives the ingest URL from the host the operator reached it
-# on, so both are right from whatever address you open. INGEST_BASE_URL stays
-# available as a manual override when ingest sits behind your own proxy/TLS.
+# one port serves the dashboard, the Query API (/api) and ingest (/ingest), and
+# the Query API derives the ingest URL from the address the operator opened, so
+# it is right from wherever you open it.
 
 # --- 7. write .env ----------------------------------------------------------
 $writeEnv = $true
@@ -212,14 +211,18 @@ if ($writeEnv) {
     "RABBITMQ_USER=$($cfg.RABBITMQ_USER)"
     "RABBITMQ_PASSWORD=$($cfg.RABBITMQ_PASSWORD)"
     "ELASTIC_PASSWORD=$($cfg.ELASTIC_PASSWORD)"
-    "ES_APP_USER=$($cfg.ES_APP_USER)"
-    "ES_APP_PASSWORD=$($cfg.ES_APP_PASSWORD)"
+    "ES_WRITER_PASSWORD=$($cfg.ES_WRITER_PASSWORD)"
+    "ES_READER_PASSWORD=$($cfg.ES_READER_PASSWORD)"
+    "# Encrypts stored alert secrets. Back it up with the data: without it they cannot be read."
+    "SECRETS_ENCRYPTION_KEY=$($cfg.SECRETS_ENCRYPTION_KEY)"
     "ES_JAVA_OPTS=-Xms512m -Xmx512m"
     ""
+    '# The one published port: dashboard at /, Query API at /api, ingest at /ingest.'
+    "METRIQUEE_PORT=$($ports.METRIQUEE_PORT)"
+    ''
+    '# Development overlay only (docker-compose.dev.yml)'
     "INGEST_API_PORT=$($ports.INGEST_API_PORT)"
     "QUERY_API_PORT=$($ports.QUERY_API_PORT)"
-    "DASHBOARD_PORT=$($ports.DASHBOARD_PORT)"
-    "INGEST_PORT=$($ports.INGEST_PORT)"
     "ELASTIC_HTTP_PORT=$($ports.ELASTIC_HTTP_PORT)"
     "ELASTIC_TRANSPORT_PORT=$($ports.ELASTIC_TRANSPORT_PORT)"
     "RABBITMQ_AMQP_PORT=$($ports.RABBITMQ_AMQP_PORT)"
@@ -273,12 +276,12 @@ else {
 # --- 9. summary -------------------------------------------------------------
 Write-Host ''
 Ok "Metriquee $version is starting. Endpoints:"
-Write-Host ("   {0,-22} {1}" -f 'Dashboard',        "http://${publicHost}:$($ports.DASHBOARD_PORT)")
-Write-Host ("   {0,-22} {1}" -f 'Ingest API',       "http://${publicHost}:$($ports.INGEST_API_PORT)")
-Write-Host ("   {0,-22} {1}" -f 'Query API',        "http://${publicHost}:$($ports.QUERY_API_PORT)")
+Write-Host ("   {0,-22} {1}" -f 'Dashboard',        "http://${publicHost}:$($ports.METRIQUEE_PORT)")
+Write-Host ("   {0,-22} {1}" -f 'Ingest',           "http://${publicHost}:$($ports.METRIQUEE_PORT)/ingest")
 if ($mode -eq 'development') {
+  Write-Host ("   {0,-22} {1}" -f 'Ingest API',    "http://${publicHost}:$($ports.INGEST_API_PORT) (direct)")
+  Write-Host ("   {0,-22} {1}" -f 'Query API',     "http://${publicHost}:$($ports.QUERY_API_PORT) (direct)")
   Write-Host ("   {0,-22} {1}" -f 'RabbitMQ UI',   "http://${publicHost}:$($ports.RABBITMQ_MGMT_PORT) ($($cfg.RABBITMQ_USER))")
-  Write-Host ("   {0,-22} {1}" -f 'nginx proxy',   "http://${publicHost}:$($ports.INGEST_PORT) -> ingest API")
   Write-Host ("   {0,-22} {1}" -f 'Kibana',        "http://${publicHost}:$($ports.KIBANA_PORT) (elastic)")
   Write-Host ("   {0,-22} {1}" -f 'mongo-express', "http://${publicHost}:$($ports.MONGO_EXPRESS_PORT) ($($cfg.MONGO_EXPRESS_USER))")
   Write-Host ("   {0,-22} {1}" -f 'Proxy Manager', "http://${publicHost}:$($ports.NPM_ADMIN_PORT) (admin@example.com / changeme)")
@@ -289,3 +292,11 @@ Info "Installed in: $((Get-Location).Path)"
 $composeArgsText = ($composeFiles -join ' ')
 Info "Upgrade:  edit METRIQUEE_VERSION in .env, then  docker compose $composeArgsText pull; docker compose $composeArgsText up -d"
 Info "Stop:     docker compose $composeArgsText down"
+
+# Plain HTTP: session cookies and ingest keys cross the network unencrypted.
+if ($publicHost -notin @('localhost', '127.0.0.1', '::1')) {
+  Write-Host ''
+  Warn "Metriquee is served over plain HTTP on port $($ports.METRIQUEE_PORT). Anyone on the network path can"
+  Warn 'read sign-in sessions and ingest keys. For anything beyond a trusted LAN, put an HTTPS'
+  Warn 'reverse proxy (Caddy, nginx, Traefik) in front: see instructions/05-deployment.md.'
+}

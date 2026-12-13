@@ -11,7 +11,7 @@ public sealed class MetricsReads(MongoCollections collections)
     private static readonly string[] AllGroups = ["cpu", "memory", "gc", "threadpool", "rps"];
 
     public async Task<MetricsResponse> SeriesAsync(
-        string apiKey, TimeRange range, IReadOnlyList<string> groups, StepSpec step, CancellationToken ct,
+        string appId, TimeRange range, IReadOnlyList<string> groups, StepSpec step, CancellationToken ct,
         string? env = null, string? release = null)
     {
         var trunc = new BsonDocument("$dateTrunc", new BsonDocument
@@ -21,7 +21,7 @@ public sealed class MetricsReads(MongoCollections collections)
 
         var pipeline = new[]
         {
-            new BsonDocument("$match", Agg.Match(apiKey, range, Agg.Dimensions(env, release))),
+            new BsonDocument("$match", Agg.Match(appId, range, Agg.Dimensions(env, release))),
             new BsonDocument("$group", new BsonDocument
             {
                 { "_id", trunc },
@@ -61,12 +61,12 @@ public sealed class MetricsReads(MongoCollections collections)
         return new MetricsResponse(step.Label, series);
     }
 
-    public async Task<ResourceSummary?> ResourcesAsync(string apiKey, TimeRange range, CancellationToken ct,
+    public async Task<ResourceSummary?> ResourcesAsync(string appId, TimeRange range, CancellationToken ct,
         string? env = null, string? release = null)
     {
         var pipeline = new[]
         {
-            new BsonDocument("$match", Agg.Match(apiKey, range, Agg.Dimensions(env, release))),
+            new BsonDocument("$match", Agg.Match(appId, range, Agg.Dimensions(env, release))),
             new BsonDocument("$group", new BsonDocument
             {
                 { "_id", BsonNull.Value },

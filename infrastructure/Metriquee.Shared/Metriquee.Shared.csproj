@@ -1,16 +1,19 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFramework>net9.0</TargetFramework>
+        <TargetFramework>net10.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="RabbitMQ.Client" Version="7.1.2"/>
-        <PackageReference Include="Microsoft.Extensions.Hosting" Version="9.0.11"/>
-        <PackageReference Include="Microsoft.Extensions.Http" Version="9.0.11"/>
-        <PackageReference Include="MongoDB.Driver" Version="3.6.0"/>
+        <!-- The three services are ASP.NET Core apps; shared hosting pieces (health endpoints) build on it. -->
+        <FrameworkReference Include="Microsoft.AspNetCore.App"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="RabbitMQ.Client" Version="7.3.0"/>
+        <PackageReference Include="MongoDB.Driver" Version="3.14.1"/>
     </ItemGroup>
 
 </Project>
