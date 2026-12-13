@@ -31,7 +31,7 @@ internal sealed class MongoIndexInitializer(MongoCollections collections, ILogge
             await CreateAsync(db, MongoCollections.ExceptionEvents, cancellationToken,
                 Asc("AppId", Desc("Timestamp")),
                 Asc("AppId", Asc("TraceId")),
-                Asc("AppId", Asc("Type"), Asc("Message")),
+                Asc("AppId", Asc("IssueKey"), Desc("Timestamp")),
                 Asc("AppId", Asc("Environment"), Desc("Timestamp")));
 
             await CreateAsync(db, MongoCollections.ExceptionIssues, cancellationToken,

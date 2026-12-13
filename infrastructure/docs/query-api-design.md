@@ -246,8 +246,15 @@ Errors: `400` bad range, `401`, `404` unknown app, `503` storage.
 | GET | `/api/apps/{appId}/exceptions` | `from,to,type,path,limit,cursor` | `{ items:[ExceptionGroup], nextCursor }` |
 | GET | `/api/apps/{appId}/exceptions/{groupId}` | `from,to,limit,cursor` | `{ group, occurrences:[…], nextCursor }` |
 
-- `groupId = base64url("{type}\n{message}")` (reversible → query by `Type`+`Message`).
-- `ExceptionGroup`: `{ groupId, type, message, count, firstSeen, lastSeen, affectedEndpoints:[{path,method}] }`.
+- `groupId` is the issue key: 32 hex characters, a hash of the app and the exception's fingerprint
+  (`Metriquee.Shared.Exceptions.ExceptionFingerprint`). The fingerprint is the exception type plus the
+  first 5 frames of the app's own code (method names only: no file, line or arguments; System.*,
+  Microsoft.* and SDK frames skipped, all frames used when there is no app frame). Only an exception
+  without a stack trace is told apart by its message, with numbers, GUIDs and quoted text replaced by
+  `{…}`. The worker stores the key on each occurrence (`IssueKey`) and as the `_id` of its
+  `exception_issues` row.
+- `ExceptionGroup`: `{ groupId, type, message, count, firstSeen, lastSeen, affectedEndpoints:[{path,method}] }`;
+  `type` and `message` are the latest occurrence's (messages may differ within a group).
 - Group detail `occurrences`: recent `exception_events` with full `stackTrace` + recursive
   `innerException` chain + `traceId`.
 - Errors: `400`, `401`, `404` (unknown app; malformed `groupId`), `503`.

@@ -3,8 +3,8 @@ using MongoDB.Bson.Serialization.Attributes;
 namespace Metriquee.WorkerService.Documents;
 
 /// <summary>
-///     Persistent workflow state for an exception <em>issue</em> (all occurrences of one type+message in
-///     one app). The worker maintains the ingest-driven fields (<see cref="FirstSeen" />,
+///     Persistent workflow state for an exception <em>issue</em> (all occurrences in one app with the same
+///     <c>Metriquee.Shared.Exceptions.ExceptionFingerprint</c>; <see cref="Message" /> is the latest one's). The worker maintains the ingest-driven fields (<see cref="FirstSeen" />,
 ///     <see cref="LastSeen" />, <see cref="Count" />, regression transitions); operators set the
 ///     workflow fields (status / assignee / comments) through the query API. The <c>_id</c> is the
 ///     <c>Metriquee.Shared.Exceptions.IssueKey</c>.

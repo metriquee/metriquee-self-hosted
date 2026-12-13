@@ -21,6 +21,26 @@ namespace Metriquee.QueryApi.Tests;
 public class UnitTests
 {
     [Fact]
+    public void Fingerprint_uses_app_frames_without_lines_and_ignores_the_message()
+    {
+        const string a = "   at Shop.OrderService.<Load>b__4_0(Int32 id) in /a.cs:line 3\n   at Shop.Api.Get() in /b.cs:line 9\n   at System.Threading.Tasks.Task.Run()";
+        const string b = "   at Shop.OrderService.<Load>b__7_1(Int32 id) in /a.cs:line 30\n   at Shop.Api.Get() in /b.cs:line 90";
+        Assert.Equal(ExceptionFingerprint.Compute("E", "Order 1", a), ExceptionFingerprint.Compute("E", "Order 2", b));
+        Assert.NotEqual(ExceptionFingerprint.Compute("E", "x", a), ExceptionFingerprint.Compute("F", "x", a));
+        Assert.Equal(["Shop.OrderService.<Load>b__", "Shop.Api.Get", "System.Threading.Tasks.Task.Run"],
+            ExceptionFingerprint.Frames(a));
+
+        // Only framework frames: those are used. No stack: the normalized message decides.
+        Assert.Contains("System.Threading.Tasks.Task.Run", ExceptionFingerprint.Compute("E", "x", "   at System.Threading.Tasks.Task.Run()"));
+        Assert.Equal(ExceptionFingerprint.Compute("E", "User 'bob' 42 not found", null),
+            ExceptionFingerprint.Compute("E", "User 'alice' 7 not found", ""));
+        Assert.Equal("Key {…} at {…} ({…})",
+            ExceptionFingerprint.NormalizeMessage("Key \"a\" at 0x1F (5d1c2a6e-0b8a-4c55-9a51-3f1f3c0a9e10)"));
+        Assert.True(IssueKey.IsWellFormed(IssueKey.Compute("app", "E", "m", null)));
+        Assert.False(IssueKey.IsWellFormed("not-a-key"));
+    }
+
+    [Fact]
     public void Cursor_round_trips()
     {
         var id = ObjectId.GenerateNewId();

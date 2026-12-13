@@ -196,7 +196,7 @@ public sealed class BatchLogReceivedConsumer(
         var documents = events.Select((e, i) =>
         {
             var docId = EventId(appId, messageKey, "exception", i, e.Id);
-            var issueKey = IssueKey.Compute(appId, e.Type, e.Message);
+            var issueKey = IssueKey.Compute(appId, e.Type, e.Message, e.StackTrace);
 
             searchDocs.Add(new LogSearchDocument
             {
@@ -249,7 +249,7 @@ public sealed class BatchLogReceivedConsumer(
             .ToHashSet();
         if (uncounted.Count == 0) return [];
 
-        var toCount = events.Where((_, i) => uncounted.Contains(documents[i].Id)).ToList();
+        var toCount = documents.Where(d => uncounted.Contains(d.Id)).ToList();
         var transitions = await UpsertIssues(appId, tags, toCount, ct);
 
         await collection.UpdateManyAsync(Builders<ExceptionEventDocument>.Filter.In(d => d.Id, uncounted),
@@ -257,20 +257,22 @@ public sealed class BatchLogReceivedConsumer(
         return transitions;
     }
 
-    // Maintains the persistent exception_issues row per (type, message): adds the new occurrences to Count,
+    // Maintains the persistent exception_issues row per issue key (see ExceptionFingerprint): adds the new
+    // occurrences to Count, keeps the latest occurrence's message,
     // widens FirstSeen / LastSeen, and flips a *resolved* issue back to *regressed* when it recurs. The
     // pipeline adds to Count, so it is not idempotent by itself: the caller passes only occurrences not
     // counted before. Release and environment are batch-level constants in the agent, so every event here
     // shares one Release.
     private async Task<List<IssueTransition>> UpsertIssues(string appId, ResourceTags tags,
-        List<ExceptionEventDto> events, CancellationToken ct)
+        List<ExceptionEventDocument> events, CancellationToken ct)
     {
         var groups = events
-            .GroupBy(e => (e.Type, e.Message))
+            .GroupBy(e => e.IssueKey!)
             .Select(g => new
             {
-                g.Key.Type,
-                g.Key.Message,
+                IssueKey = g.Key,
+                g.MaxBy(e => e.Timestamp)!.Type,
+                g.MaxBy(e => e.Timestamp)!.Message,
                 Count = (long)g.Count(),
                 FirstTs = new BsonDateTime(g.Min(e => e.Timestamp).UtcDateTime),
                 LastTs = new BsonDateTime(g.Max(e => e.Timestamp).UtcDateTime)
@@ -290,7 +292,7 @@ public sealed class BatchLogReceivedConsumer(
 
         foreach (var g in groups)
         {
-            var issueKey = IssueKey.Compute(appId, g.Type, g.Message);
+            var issueKey = g.IssueKey;
 
             // A resolved issue regresses when it recurs in a different release than it was resolved in,
             // when it was resolved without a release, or when the new occurrence post-dates the fix.
@@ -311,7 +313,12 @@ public sealed class BatchLogReceivedConsumer(
                 {
                     { "AppId", appId },
                     { "Type", g.Type },
-                    { "Message", g.Message },
+                    // The latest occurrence's message: messages may differ within an issue (ids, values).
+                    { "Message", new BsonDocument("$cond", new BsonArray
+                    {
+                        new BsonDocument("$gte", new BsonArray { g.LastTs, new BsonDocument("$ifNull", new BsonArray { "$LastSeen", epoch }) }),
+                        g.Message, "$Message"
+                    }) },
                     { "FirstSeen", new BsonDocument("$min", new BsonArray { new BsonDocument("$ifNull", new BsonArray { "$FirstSeen", g.FirstTs }), g.FirstTs }) },
                     { "LastSeen", new BsonDocument("$max", new BsonArray { new BsonDocument("$ifNull", new BsonArray { "$LastSeen", g.LastTs }), g.LastTs }) },
                     { "Count", new BsonDocument("$add", new BsonArray { new BsonDocument("$ifNull", new BsonArray { "$Count", 0L }), g.Count }) },

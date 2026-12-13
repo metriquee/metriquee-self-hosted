@@ -7,6 +7,7 @@ using Metriquee.QueryApi.Common;
 using Metriquee.QueryApi.Models;
 using Metriquee.QueryApi.Storage;
 using Metriquee.Shared.Apps;
+using Metriquee.Shared.Exceptions;
 using Metriquee.Shared.Configuration;
 using Metriquee.Shared.Contracts;
 using Metriquee.Shared.Jobs;
@@ -105,6 +106,48 @@ public class QueryApiTests(MongoFixture mongo)
         Assert.Single(result.HttpEvents);
         Assert.Single(result.Exceptions);
         Assert.Equal("System.InvalidOperationException", result.Exceptions[0].Type);
+    }
+
+    [SkippableFact]
+    public async Task Exceptions_group_by_type_and_app_frames_not_by_message()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var now = DateTimeOffset.UtcNow;
+        const string stack = """
+               at Shop.Orders.OrderService.Load(Int32 id) in /src/OrderService.cs:line 41
+               at Shop.Orders.OrdersController.Get(Int32 id) in /src/OrdersController.cs:line 12
+               at Microsoft.AspNetCore.Mvc.Infrastructure.ActionMethodExecutor.Execute()
+            """;
+        ExceptionEventReadModel Occurrence(string message, string stackTrace, int ageSeconds) => new()
+        {
+            Id = ObjectId.GenerateNewId(), AppId = AppId, Timestamp = now.AddSeconds(-ageSeconds),
+            Type = "System.InvalidOperationException", Message = message, StackTrace = stackTrace, TraceId = "t",
+            IssueKey = IssueKey.Compute(AppId, "System.InvalidOperationException", message, stackTrace)
+        };
+        await ctx.Exceptions().InsertManyAsync(new[]
+        {
+            Occurrence("Order 41 not found", stack, 30),
+            Occurrence("Order 42 not found", stack.Replace("line 41", "line 57"), 10),
+            Occurrence("Order 43 not found", "", 5)
+        });
+
+        var client = await AuthedAsync(ctx);
+        var page = await client.GetFromJsonAsync<Paged<ExceptionGroup>>($"/api/apps/{AppId}/exceptions{Window()}", Json);
+        Assert.Equal(2, page!.Items.Count);
+        var grouped = page.Items.Single(g => g.Count == 2);
+        Assert.Equal("Order 42 not found", grouped.Message); // the latest occurrence's message
+        Assert.True(IssueKey.IsWellFormed(grouped.GroupId));
+
+        var detail = await client.GetFromJsonAsync<ExceptionGroupDetail>(
+            $"/api/apps/{AppId}/exceptions/{grouped.GroupId}{Window()}", Json);
+        Assert.Equal(2, detail!.Occurrences.Count);
+
+        var patched = await client.PatchAsJsonAsync($"/api/apps/{AppId}/exceptions/{grouped.GroupId}",
+            new { status = "resolved" });
+        Assert.Equal(HttpStatusCode.OK, patched.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PatchAsJsonAsync(
+            $"/api/apps/{AppId}/exceptions/{new string('0', 32)}", new { status = "resolved" })).StatusCode);
     }
 
     [SkippableFact]
@@ -268,7 +311,7 @@ public class QueryApiTests(MongoFixture mongo)
         Assert.All(store.ByAppId(appId)!.Keys, k => Assert.False(k.IsActive));
         var listed = await client.GetFromJsonAsync<List<AppSummary>>("/api/apps", Json);
         Assert.Equal(AppStatuses.Deleting, listed!.Single(a => a.AppId == appId).Status);
-        Assert.Equal(job.Id, listed.Single(a => a.AppId == appId).DeleteJob!.Id);
+        Assert.Equal(job.Id, listed!.Single(a => a.AppId == appId).DeleteJob!.Id);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/apps/{appId}/overview")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync($"/api/apps/{appId}/keys", null)).StatusCode);
         var again = await (await client.DeleteAsync($"/api/apps/{appId}?confirm=orders")).Content.ReadFromJsonAsync<JobView>(Json);

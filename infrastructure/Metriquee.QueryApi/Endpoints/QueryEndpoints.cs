@@ -320,14 +320,14 @@ public static class QueryEndpoints
             HttpContext http, AppRegistry registry, ExceptionIssueStore issues, CancellationToken ct) =>
         {
             if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
-            if (!ExceptionReads.TryDecodeGroupId(groupId, out var type, out var message))
+            if (await issues.DescribeAsync(resolved.AppId, groupId, ct) is not (string type, string message))
                 return ApiResults.NotFound($"No exception group '{groupId}'.");
 
             request ??= new UpdateIssueRequest(null, null, null, null, null);
             if (!string.IsNullOrEmpty(request.Status) && !ExceptionIssueStore.IsValidStatus(request.Status))
                 return ApiResults.BadRequest("Status must be one of: open, resolved, ignored.");
 
-            var updated = await issues.ApplyAsync(resolved.AppId, type, message, request,
+            var updated = await issues.ApplyAsync(resolved.AppId, groupId, type, message, request,
                 http.RequireOperator().Email, ct);
             return Results.Ok(ExceptionIssueStore.ToView(updated));
         }).RequireRole(OperatorRoles.Admin);
@@ -338,12 +338,12 @@ public static class QueryEndpoints
             HttpContext http, AppRegistry registry, ExceptionIssueStore issues, CancellationToken ct) =>
         {
             if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
-            if (!ExceptionReads.TryDecodeGroupId(groupId, out var type, out var message))
+            if (await issues.DescribeAsync(resolved.AppId, groupId, ct) is not (string type, string message))
                 return ApiResults.NotFound($"No exception group '{groupId}'.");
             if (request is null || string.IsNullOrWhiteSpace(request.Text))
                 return ApiResults.BadRequest("Field 'text' is required.");
 
-            var updated = await issues.AddCommentAsync(resolved.AppId, type, message, request.Text.Trim(),
+            var updated = await issues.AddCommentAsync(resolved.AppId, groupId, type, message, request.Text.Trim(),
                 http.RequireOperator().Email, ct);
             return Results.Ok(ExceptionIssueStore.ToView(updated));
         }).RequireRole(OperatorRoles.Admin);

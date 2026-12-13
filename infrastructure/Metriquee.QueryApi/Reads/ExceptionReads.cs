@@ -1,7 +1,7 @@
-using System.Text;
 using Metriquee.QueryApi.Common;
 using Metriquee.QueryApi.Models;
 using Metriquee.QueryApi.Storage;
+using Metriquee.Shared.Exceptions;
 using MongoDB.Bson;
 using MongoDB.Driver;
 
@@ -51,10 +51,9 @@ public sealed class ExceptionReads(MongoCollections collections)
         string appId, string groupId, TimeRange range, Cursor? cursor, int limit, CancellationToken ct,
         string? env = null, string? release = null)
     {
-        if (!TryDecodeGroupId(groupId, out var type, out var message)) return null;
+        if (!IssueKey.IsWellFormed(groupId)) return null;
 
-        var headerExtra = new List<BsonElement>
-            { new("Type", type), new("Message", message) };
+        var headerExtra = new List<BsonElement> { new("IssueKey", groupId) };
         headerExtra.AddRange(Agg.Dimensions(env, release));
 
         var headerStages = new List<BsonDocument>
@@ -73,8 +72,7 @@ public sealed class ExceptionReads(MongoCollections collections)
         var filters = new List<FilterDefinition<ExceptionEventReadModel>>
         {
             fb.Eq(x => x.AppId, appId),
-            fb.Eq(x => x.Type, type),
-            fb.Eq(x => x.Message, message),
+            fb.Eq(x => x.IssueKey, groupId),
             fb.Gte(x => x.Timestamp, range.From),
             fb.Lte(x => x.Timestamp, range.To)
         };
@@ -104,14 +102,14 @@ public sealed class ExceptionReads(MongoCollections collections)
         return docs.Select(MapOccurrence).ToList();
     }
 
-    // $lookup the persistent issue row by the per-group IssueKey, flattening the single-element array to
+    // $lookup the persistent issue row by the group's IssueKey, flattening the single-element array to
     // an `issue` subdocument (null when no issue row exists yet — an untriaged group).
     private static IEnumerable<BsonDocument> IssueLookupStages()
     {
         yield return new BsonDocument("$lookup", new BsonDocument
         {
             { "from", MongoCollections.ExceptionIssues },
-            { "localField", "issueKey" },
+            { "localField", "_id" },
             { "foreignField", "_id" },
             { "as", "issue" }
         });
@@ -154,12 +152,16 @@ public sealed class ExceptionReads(MongoCollections collections)
     {
         return new BsonDocument
         {
-            { "_id", new BsonDocument { { "type", "$Type" }, { "message", "$Message" } } },
+            // One group per issue (ExceptionFingerprint); its type and message are the latest occurrence's.
+            { "_id", "$IssueKey" },
+            { "latest", new BsonDocument("$top", new BsonDocument
+            {
+                { "sortBy", new BsonDocument("Timestamp", -1) },
+                { "output", new BsonDocument { { "type", "$Type" }, { "message", "$Message" } } }
+            }) },
             { "count", new BsonDocument("$sum", 1) },
             { "firstSeen", new BsonDocument("$min", "$Timestamp") },
             { "lastSeen", new BsonDocument("$max", "$Timestamp") },
-            // $max ignores null/missing, so a single non-null IssueKey wins even across older untagged events.
-            { "issueKey", new BsonDocument("$max", "$IssueKey") },
             {
                 "endpoints", new BsonDocument("$addToSet",
                     new BsonDocument { { "path", "$Path" }, { "method", "$Method" } })
@@ -169,9 +171,9 @@ public sealed class ExceptionReads(MongoCollections collections)
 
     private static ExceptionGroup MapGroup(BsonDocument r)
     {
-        var id = r["_id"].AsBsonDocument;
-        var type = id.GetValue("type", "").IsBsonNull ? "" : id.GetValue("type", "").AsString;
-        var message = id.GetValue("message", "").IsBsonNull ? "" : id.GetValue("message", "").AsString;
+        var latest = r["latest"].AsBsonDocument;
+        var type = NullableString(latest, "type") ?? "";
+        var message = NullableString(latest, "message") ?? "";
 
         var endpoints = r.GetValue("endpoints", new BsonArray()).AsBsonArray
             .Select(e => e.AsBsonDocument)
@@ -182,7 +184,7 @@ public sealed class ExceptionReads(MongoCollections collections)
         var issue = r.TryGetValue("issue", out var iv) ? iv : null;
 
         return new ExceptionGroup(
-            EncodeGroupId(type, message),
+            r["_id"].AsString,
             type, message,
             r.GetValue("count", 0).ToInt64(),
             ToDto(r["firstSeen"]),
@@ -256,29 +258,5 @@ public sealed class ExceptionReads(MongoCollections collections)
     private static string? NullableString(BsonDocument d, string field)
     {
         return d.TryGetValue(field, out var v) && !v.IsBsonNull ? v.AsString : null;
-    }
-
-    public static string EncodeGroupId(string type, string message)
-    {
-        return Base64Url.Encode(Encoding.UTF8.GetBytes($"{type}\n{message}"));
-    }
-
-    public static bool TryDecodeGroupId(string groupId, out string type, out string message)
-    {
-        type = "";
-        message = "";
-        try
-        {
-            var raw = Encoding.UTF8.GetString(Base64Url.Decode(groupId));
-            var sep = raw.IndexOf('\n');
-            if (sep < 0) return false;
-            type = raw[..sep];
-            message = raw[(sep + 1)..];
-            return true;
-        }
-        catch
-        {
-            return false;
-        }
     }
 }

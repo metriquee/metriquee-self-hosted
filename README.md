@@ -50,7 +50,8 @@ masked on capture (note the `Cookie` header below).
 
 ### Errors
 
-Exceptions are grouped by type and message, then run through an issue workflow — resolve, ignore,
+Exceptions are grouped by type and the app's own stack frames (so "Order 41 not found" and "Order 42
+not found" are one issue), then run through an issue workflow — resolve, ignore,
 assign, comment — with the stack trace and recent occurrences on the group page.
 
 |  |  |
