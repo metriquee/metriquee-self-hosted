@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace Metriquee.QueryApi.Models;
 
 // ===== Alerting (M4) request/response DTOs =====
@@ -7,20 +9,20 @@ namespace Metriquee.QueryApi.Models;
 
 // ---- Channels ----
 public sealed record ChannelConfigRequest(
-    string? BotToken,
-    string? ChatId,
-    string? Url,
-    string? Secret,
+    [property: StringLength(InputLimits.Secret)] string? BotToken,
+    [property: StringLength(InputLimits.Name)] string? ChatId,
+    [property: StringLength(InputLimits.Url)] string? Url,
+    [property: StringLength(InputLimits.Secret)] string? Secret,
     Dictionary<string, string>? Headers);
 
 public sealed record CreateChannelRequest(
-    string Type,
-    string Name,
+    [property: StringLength(InputLimits.Short)] string Type,
+    [property: StringLength(InputLimits.Name)] string Name,
     bool? Enabled,
     ChannelConfigRequest? Config);
 
 public sealed record UpdateChannelRequest(
-    string? Name,
+    [property: StringLength(InputLimits.Name)] string? Name,
     bool? Enabled,
     ChannelConfigRequest? Config);
 
@@ -48,27 +50,27 @@ public sealed record TestChannelResult(bool Success, string? Error);
 
 // ---- Rules ----
 public sealed record CreateRuleRequest(
-    string? AppId,
-    string Name,
+    [property: StringLength(InputLimits.Short)] string? AppId,
+    [property: StringLength(InputLimits.Name)] string Name,
     bool? Enabled,
-    string ConditionType,
+    [property: StringLength(InputLimits.Short)] string ConditionType,
     double? Threshold,
-    int? WindowSeconds,
-    string? EnvironmentFilter,
-    string? Severity,
-    List<string>? ChannelIds,
-    int? CooldownSeconds);
+    [property: Range(1, 7 * 24 * 3600)] int? WindowSeconds,
+    [property: StringLength(InputLimits.Name)] string? EnvironmentFilter,
+    [property: StringLength(InputLimits.Short)] string? Severity,
+    [property: MaxLength(50)] List<string>? ChannelIds,
+    [property: Range(0, 7 * 24 * 3600)] int? CooldownSeconds);
 
 public sealed record UpdateRuleRequest(
-    string? Name,
+    [property: StringLength(InputLimits.Name)] string? Name,
     bool? Enabled,
-    string? ConditionType,
+    [property: StringLength(InputLimits.Short)] string? ConditionType,
     double? Threshold,
-    int? WindowSeconds,
-    string? EnvironmentFilter,
-    string? Severity,
-    List<string>? ChannelIds,
-    int? CooldownSeconds);
+    [property: Range(1, 7 * 24 * 3600)] int? WindowSeconds,
+    [property: StringLength(InputLimits.Name)] string? EnvironmentFilter,
+    [property: StringLength(InputLimits.Short)] string? Severity,
+    [property: MaxLength(50)] List<string>? ChannelIds,
+    [property: Range(0, 7 * 24 * 3600)] int? CooldownSeconds);
 
 public sealed record RuleView(
     string Id,

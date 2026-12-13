@@ -521,6 +521,33 @@ public class QueryApiTests(MongoFixture mongo)
         Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync($"/api/alerts/channels/{channel.Id}/secrets")).StatusCode);
     }
 
+    [SkippableFact]
+    public async Task Too_long_fields_are_rejected_with_per_field_errors()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var client = await AuthedAsync(ctx);
+
+        var app = await client.PostAsJsonAsync("/api/apps", new { name = new string('a', 101), env = "prod" });
+        Assert.Equal(HttpStatusCode.BadRequest, app.StatusCode);
+        var problem = await app.Content.ReadFromJsonAsync<JsonElement>(Json);
+        Assert.True(problem.GetProperty("errors").EnumerateObject()
+            .Any(e => e.Name.Equals("Name", StringComparison.OrdinalIgnoreCase)));
+
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("/api/apps", new { name = new string('a', 100), env = "prod" })).StatusCode);
+
+        var comment = await client.PostAsJsonAsync($"/api/apps/{AppId}/exceptions/x/comments",
+            new { text = new string('c', 5001) });
+        Assert.Equal(HttpStatusCode.BadRequest, comment.StatusCode);
+
+        var hook = await client.PostAsJsonAsync("/api/alerts/channels", new
+        {
+            type = "webhook", name = "h", config = new { url = "https://example.com/" + new string('u', 2048) }
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, hook.StatusCode);
+    }
+
     // ---- helpers ----
 
     private TestContext NewContext(bool allowRegistration = false)

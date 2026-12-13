@@ -11,6 +11,7 @@ import {
 import type { CreatedLink, OperatorRole } from "../lib/types";
 import { Badge, Card, ProblemBanner, Skeleton } from "./ui";
 import { Icon } from "./Icon";
+import { LIMITS } from "../lib/limits";
 
 const ROLES: OperatorRole[] = ["viewer", "admin", "superadmin"];
 
@@ -131,6 +132,7 @@ function InviteForm() {
         <input
           type="email"
           value={email}
+          maxLength={LIMITS.email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="Invite by email"
           style={{ flex: 1, padding: "8px 10px", fontSize: "var(--fs-caption)" }}

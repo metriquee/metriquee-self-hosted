@@ -4,6 +4,7 @@ import type { RegisterAppResponse } from "../lib/types";
 import { ConnectionStringOnce } from "./ConnectionStringOnce";
 import { Icon } from "./Icon";
 import { ProblemBanner } from "./ui";
+import { LIMITS } from "../lib/limits";
 
 const ENVS = ["prod", "staging", "dev"];
 
@@ -45,7 +46,7 @@ export function RegisterAppModal({ onClose }: { onClose: () => void }) {
         ) : (
           <form onSubmit={submit} style={{ padding: 18 }}>
             <label style={labelStyle}>Application name</label>
-            <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Orders Service" style={{ width: "100%", padding: "9px 12px", fontSize: "var(--fs-sm)", marginBottom: 16 }} />
+            <input autoFocus value={name} maxLength={LIMITS.name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Orders Service" style={{ width: "100%", padding: "9px 12px", fontSize: "var(--fs-sm)", marginBottom: 16 }} />
 
             <label style={labelStyle}>Environment</label>
             <div style={{ display: "flex", gap: 8, marginBottom: 18 }}>

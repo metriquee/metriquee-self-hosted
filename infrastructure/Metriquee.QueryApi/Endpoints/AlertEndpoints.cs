@@ -264,6 +264,11 @@ internal static class AlertEndpoints
         "telegram" when string.IsNullOrWhiteSpace(config.ChatId) => "Telegram channel requires 'config.chatId'.",
         "webhook" when string.IsNullOrWhiteSpace(config.Url) => "Webhook channel requires 'config.url'.",
         "webhook" when !IsHttpUrl(config.Url!) => "Webhook 'config.url' must be an absolute http(s) URL.",
+        _ when config.Headers is { Count: > InputLimits.MaxHeaders } =>
+            $"At most {InputLimits.MaxHeaders} webhook headers are allowed.",
+        _ when config.Headers?.Any(h => h.Key.Length is 0 or > InputLimits.HeaderName
+                                        || h.Value.Length > InputLimits.Secret) == true =>
+            $"Webhook header names must be 1-{InputLimits.HeaderName} characters and values at most {InputLimits.Secret}.",
         _ => null
     };
 

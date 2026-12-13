@@ -16,6 +16,7 @@ import {
 import { ALERT_CONDITIONS, type AlertChannel, type AlertRule } from "../lib/types";
 import { Badge, Card, EmptyState, PageHeader, ProblemBanner, Skeleton } from "../components/ui";
 import { Icon } from "../components/Icon";
+import { LIMITS } from "../lib/limits";
 
 const labelStyle: React.CSSProperties = {
   display: "block",
@@ -328,22 +329,22 @@ function ChannelModal({ edit, onClose }: { edit?: AlertChannel; onClose: () => v
         </div>
 
         <label style={labelStyle}>Name</label>
-        <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Ops Telegram" style={inputStyle} />
+        <input autoFocus value={name} maxLength={LIMITS.name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Ops Telegram" style={inputStyle} />
 
         {type === "telegram" ? (
           <>
             <label style={labelStyle}>Bot token</label>
-            <input value={botToken} onChange={(e) => setBotToken(e.target.value)} type={shown ? "text" : "password"} placeholder={isEdit && edit!.config.botToken ? `${edit!.config.botToken} (leave blank to keep)` : "123456:ABC-DEF…"} style={inputStyle} />
+            <input value={botToken} maxLength={LIMITS.secret} onChange={(e) => setBotToken(e.target.value)} type={shown ? "text" : "password"} placeholder={isEdit && edit!.config.botToken ? `${edit!.config.botToken} (leave blank to keep)` : "123456:ABC-DEF…"} style={inputStyle} />
             <label style={labelStyle}>Chat ID</label>
-            <input value={chatId} onChange={(e) => setChatId(e.target.value)} className="mono" placeholder="-1001234567890 or @channel" style={inputStyle} />
+            <input value={chatId} maxLength={LIMITS.name} onChange={(e) => setChatId(e.target.value)} className="mono" placeholder="-1001234567890 or @channel" style={inputStyle} />
             {showButton}
           </>
         ) : (
           <>
             <label style={labelStyle}>Webhook URL</label>
-            <input value={url} onChange={(e) => setUrl(e.target.value)} className="mono" placeholder="https://example.com/hooks/metriquee" style={inputStyle} />
+            <input value={url} maxLength={LIMITS.url} onChange={(e) => setUrl(e.target.value)} className="mono" placeholder="https://example.com/hooks/metriquee" style={inputStyle} />
             <label style={labelStyle}>Signing secret (optional)</label>
-            <input value={secret} onChange={(e) => setSecret(e.target.value)} type={shown ? "text" : "password"} placeholder={isEdit && edit!.config.secret ? `${edit!.config.secret} (leave blank to keep)` : "HMAC-SHA256 secret"} style={inputStyle} />
+            <input value={secret} maxLength={LIMITS.secret} onChange={(e) => setSecret(e.target.value)} type={shown ? "text" : "password"} placeholder={isEdit && edit!.config.secret ? `${edit!.config.secret} (leave blank to keep)` : "HMAC-SHA256 secret"} style={inputStyle} />
             <label style={labelStyle}>Headers (one per line, “Key: Value”)</label>
             <textarea value={headers} onChange={(e) => setHeaders(e.target.value)} className="mono" placeholder="Authorization: Bearer …" rows={3} style={{ ...inputStyle, resize: "vertical" }} />
             {showButton}
@@ -423,7 +424,7 @@ function RuleModal({ edit, channels, onClose }: { edit?: AlertRule; channels: Al
     <Modal title={isEdit ? "Edit rule" : "Add rule"} onClose={onClose}>
       <form onSubmit={submit} style={{ padding: 18 }}>
         <label style={labelStyle}>Name</label>
-        <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Prod 5xx spike" style={inputStyle} />
+        <input autoFocus value={name} maxLength={LIMITS.name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Prod 5xx spike" style={inputStyle} />
 
         <div style={{ display: "flex", gap: 12 }}>
           <div style={{ flex: 1 }}>
@@ -472,7 +473,7 @@ function RuleModal({ edit, channels, onClose }: { edit?: AlertRule; channels: Al
         <div style={{ display: "flex", gap: 12 }}>
           <div style={{ flex: 1 }}>
             <label style={labelStyle}>Environment filter (optional)</label>
-            <input value={environmentFilter} onChange={(e) => setEnvironmentFilter(e.target.value)} className="mono" placeholder="prod" style={inputStyle} />
+            <input value={environmentFilter} maxLength={LIMITS.name} onChange={(e) => setEnvironmentFilter(e.target.value)} className="mono" placeholder="prod" style={inputStyle} />
           </div>
           <div style={{ flex: 1 }}>
             <label style={labelStyle}>Cooldown (minutes)</label>

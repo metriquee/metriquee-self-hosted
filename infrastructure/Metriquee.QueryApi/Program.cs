@@ -14,6 +14,8 @@ if (HealthcheckCommand.TryRun(args, "/healthz") is { } healthcheckExitCode) retu
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
+// Request models carry length limits as attributes; violations become 400 with per-field errors.
+builder.Services.AddValidation();
 
 // Storage backends (reused from the worker pipeline).
 builder.Services.AddMongo(builder.Configuration);

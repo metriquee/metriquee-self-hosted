@@ -6,6 +6,7 @@ import type { InnerExceptionView } from "../lib/types";
 import { Icon } from "../components/Icon";
 import { Card, ProblemBanner, Skeleton } from "../components/ui";
 import { StatusBadge } from "./ExceptionsPage";
+import { LIMITS } from "../lib/limits";
 
 function isAppFrame(line: string): boolean {
   return /\sin\s.+:line\s\d+/.test(line) || line.includes("/src/");
@@ -207,6 +208,7 @@ export function ExceptionDetailPage() {
           {canEdit && <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
             <input
               value={commentText}
+              maxLength={LIMITS.comment}
               onChange={(e) => setCommentText(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") submitComment(); }}
               placeholder="Add a comment…"
