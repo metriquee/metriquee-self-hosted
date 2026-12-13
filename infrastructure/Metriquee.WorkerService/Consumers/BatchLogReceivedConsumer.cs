@@ -27,6 +27,10 @@ public sealed class BatchLogReceivedConsumer(
     private const string HealthEventsCollection = "health_events";
     private const string SearchIndex = "log-events";
 
+    // Hard cap on a stored body, matching the SDK's MaxBodyBytes ceiling. Enforced here as well so a
+    // misconfigured or foreign client cannot store more.
+    private const int MaxStoredBodyBytes = 128 * 1024;
+
     // A batch is redelivered as the unit of retry, so the same (messageKey, kind, index) tuple
     // identifies the same logical event across every redelivery. Deriving each document _id from
     // that tuple makes Mongo upserts and ES index-by-id idempotent: a retry after
@@ -88,7 +92,11 @@ public sealed class BatchLogReceivedConsumer(
 
         for (var i = 0; i < events.Count; i++)
         {
-            var e = events[i];
+            var e = events[i] with
+            {
+                RequestBody = TruncateToUtf8Bytes(events[i].RequestBody, MaxStoredBodyBytes),
+                ResponseBody = TruncateToUtf8Bytes(events[i].ResponseBody, MaxStoredBodyBytes)
+            };
             var docId = DeterministicId(messageKey, "http", i);
 
             // Bodies live in their own collection under the event's _id, so list queries on
@@ -406,6 +414,19 @@ public sealed class BatchLogReceivedConsumer(
 
         return database.GetCollection<T>(collectionName)
             .BulkWriteAsync(models, new BulkWriteOptions { IsOrdered = false }, ct);
+    }
+
+    // Cuts a string so its UTF-8 encoding is at most maxBytes, without splitting a multi-byte character.
+    private static string? TruncateToUtf8Bytes(string? value, int maxBytes)
+    {
+        if (string.IsNullOrEmpty(value) || Encoding.UTF8.GetByteCount(value) <= maxBytes) return value;
+
+        var bytes = Encoding.UTF8.GetBytes(value);
+        var count = maxBytes;
+        while (count > 0 && (bytes[count] & 0b1100_0000) == 0b1000_0000)
+            count--;
+
+        return Encoding.UTF8.GetString(bytes, 0, count);
     }
 
     // 12-byte ObjectId derived from a stable per-event key. The primary read sort is Timestamp with
