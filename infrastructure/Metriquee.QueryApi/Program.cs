@@ -43,6 +43,7 @@ builder.Services.AddSingleton<OperatorUserStore>();
 builder.Services.AddSingleton<BodyStore>();
 builder.Services.AddSingleton<OperatorSessionStore>();
 builder.Services.AddSingleton<OperatorInviteStore>();
+builder.Services.AddSingleton<LoginThrottle>();
 
 // No CORS policy: the dashboard reaches this API same-origin, through its own
 // nginx in Docker and through the Vite proxy in dev. Browsers therefore never

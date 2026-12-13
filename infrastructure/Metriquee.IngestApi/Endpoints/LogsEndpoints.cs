@@ -23,7 +23,8 @@ public static class LogsEndpoints
 
                 return Results.Ok();
             })
-            .AddEndpointFilter<ApiKeyAuthFilter>();
+            .AddEndpointFilter<ApiKeyAuthFilter>()
+            .RequireRateLimiting(IngestRateLimiting.PolicyName);
 
         app.MapPost("/api/logs", async (
                 BatchPayload payload,
@@ -64,7 +65,8 @@ public static class LogsEndpoints
 
                 return Results.Accepted();
             })
-            .AddEndpointFilter<ApiKeyAuthFilter>();
+            .AddEndpointFilter<ApiKeyAuthFilter>()
+            .RequireRateLimiting(IngestRateLimiting.PolicyName);
 
         return app;
     }

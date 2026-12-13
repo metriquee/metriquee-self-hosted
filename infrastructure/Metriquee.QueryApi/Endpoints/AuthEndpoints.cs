@@ -65,21 +65,31 @@ public static class AuthEndpoints
 
         auth.MapPost("/login", async Task<IResult> (
             AuthRequest? request, HttpContext http, OperatorUserStore users, OperatorSessionStore sessions,
-            CancellationToken ct) =>
+            LoginThrottle throttle, CancellationToken ct) =>
         {
             if (request is null || string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
                 return ApiResults.Unauthorized("Invalid email or password.");
 
             var email = request.Email.Trim().ToLowerInvariant();
-            var user = await users.FindAsync(email, ct);
+            if (throttle.TryAttempt(http, email) is { } wait)
+                return TooManyAttempts(http, wait, "Too many sign-in attempts. Wait a minute and try again.");
 
-            // Verify even when the user is missing? Not needed here — a generic message avoids leaking
-            // which emails exist, which is the main enumeration concern.
+            var user = await users.FindAsync(email, ct);
+            if (user?.LockedUntil is { } lockedUntil && lockedUntil > DateTime.UtcNow)
+                return Locked(http, lockedUntil);
+
+            // A generic message avoids leaking which emails exist, the main enumeration concern.
             if (user is null || !PasswordHasher.Verify(request.Password, user.PasswordHash))
+            {
+                if (user is not null && await users.RecordFailedLoginAsync(email, LoginThrottle.MaxFailures,
+                        DateTime.UtcNow + LoginThrottle.LockDuration, ct) is { } lockEnd)
+                    return Locked(http, lockEnd);
                 return ApiResults.Unauthorized("Invalid email or password.");
+            }
             if (user.Disabled)
                 return ApiResults.Forbidden("This account is deactivated. Ask a superadmin to reactivate it.");
 
+            await users.ResetFailedLoginsAsync(email, ct);
             var (token, expiresAt) = await sessions.CreateAsync(email, http, ct);
             return Results.Ok(new AuthResponse(token, email, expiresAt));
         });
@@ -198,6 +208,17 @@ public static class AuthEndpoints
         });
 
         return app;
+    }
+
+    private static IResult Locked(HttpContext http, DateTime lockedUntil) =>
+        TooManyAttempts(http, lockedUntil - DateTime.UtcNow,
+            $"Too many wrong passwords. This account is locked for {LoginThrottle.LockDuration.TotalMinutes:0} minutes; " +
+            "a superadmin can also send a password-reset link.");
+
+    private static IResult TooManyAttempts(HttpContext http, TimeSpan wait, string detail)
+    {
+        http.Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds)).ToString();
+        return Results.Problem(detail, statusCode: StatusCodes.Status429TooManyRequests, title: "Too Many Requests");
     }
 
     private static bool TryNormalize(AuthRequest? request, out string email, out string password, out IResult error)

@@ -151,6 +151,8 @@ services:
       ASPNETCORE_URLS: "http://+:8080"
       RabbitMQ__Username: "${RABBITMQ_USER:-admin}"
       RabbitMQ__Password: "${RABBITMQ_PASSWORD:?set it in .env}"
+      # Requests per second each ingest key may send; above it the API answers 429 + Retry-After.
+      Ingest__RateLimitPerSecond: "${INGEST_RATE_LIMIT_PER_SECOND:-100}"
       Mongo__ConnectionString: "mongodb://${MONGO_USER:-root}:${MONGO_PASSWORD:?set it in .env}@mongo:27017/?authSource=admin"
     healthcheck:
       # Chiseled image (no shell, no curl): the service checks itself.

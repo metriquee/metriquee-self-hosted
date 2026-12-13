@@ -16,6 +16,12 @@ public sealed class OperatorUserDocument
 
     /// <summary>A deactivated account cannot sign in, and its sessions were ended when it was deactivated.</summary>
     public bool Disabled { get; set; }
+
+    /// <summary>Wrong passwords in a row since the last successful sign-in or lock.</summary>
+    public int FailedLogins { get; set; }
+
+    /// <summary>Sign-in is refused until this time after too many wrong passwords.</summary>
+    public DateTime? LockedUntil { get; set; }
 }
 
 /// <summary>

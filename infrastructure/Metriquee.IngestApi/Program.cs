@@ -23,6 +23,7 @@ builder.Services.AddAppRegistryChangeListener();
 // Each key's "last used" time, written to the registry at most once a minute per key.
 builder.Services.AddSingleton<KeyUsageTracker>();
 builder.Services.AddHostedService<KeyUsageFlushService>();
+builder.Services.AddIngestRateLimiting(builder.Configuration);
 builder.Services.AddHealthChecks();
 
 // Behind nginx (TLS terminated at the proxy). Honor X-Forwarded-* so scheme/client IP are correct.
@@ -37,6 +38,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 var app = builder.Build();
 
 app.UseForwardedHeaders();
+app.UseRateLimiter();
 
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 

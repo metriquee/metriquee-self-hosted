@@ -420,6 +420,40 @@ public class QueryApiTests(MongoFixture mongo)
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/apps")).StatusCode);
     }
 
+    [SkippableFact]
+    public async Task Sign_in_is_throttled_and_locks_after_ten_wrong_passwords()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        await AuthedAsync(ctx); // operator@test.local
+        var anon = ctx.Factory.CreateClient();
+
+        // Five attempts a minute per client and email; the sixth waits.
+        for (var i = 0; i < 5; i++)
+            Assert.Equal(HttpStatusCode.Unauthorized, (await anon.PostAsJsonAsync("/api/auth/login",
+                new AuthRequest("nobody@test.local", "wrong-password"))).StatusCode);
+        var throttled = await anon.PostAsJsonAsync("/api/auth/login", new AuthRequest("nobody@test.local", "wrong-password"));
+        Assert.Equal((HttpStatusCode)429, throttled.StatusCode);
+        Assert.NotNull(throttled.Headers.RetryAfter);
+
+        // The tenth wrong password in a row locks the account for 15 minutes, even for the right password.
+        await ctx.Users().UpdateOneAsync(u => u.Email == "operator@test.local",
+            Builders<OperatorUserDocument>.Update.Set(u => u.FailedLogins, 9));
+        Assert.Equal((HttpStatusCode)429, (await anon.PostAsJsonAsync("/api/auth/login",
+            new AuthRequest("operator@test.local", "wrong-password"))).StatusCode);
+        Assert.Equal((HttpStatusCode)429, (await anon.PostAsJsonAsync("/api/auth/login",
+            new AuthRequest("operator@test.local", "test-password"))).StatusCode);
+        var locked = await ctx.UserAsync("operator@test.local");
+        Assert.True(locked!.LockedUntil > DateTime.UtcNow.AddMinutes(14));
+
+        // Once the lock has passed, the right password works and clears the count.
+        await ctx.Users().UpdateOneAsync(u => u.Email == "operator@test.local",
+            Builders<OperatorUserDocument>.Update.Set(u => u.LockedUntil, DateTime.UtcNow.AddSeconds(-1)));
+        Assert.Equal(HttpStatusCode.OK, (await anon.PostAsJsonAsync("/api/auth/login",
+            new AuthRequest("operator@test.local", "test-password"))).StatusCode);
+        Assert.Null((await ctx.UserAsync("operator@test.local"))!.LockedUntil);
+    }
+
     // ---- helpers ----
 
     private TestContext NewContext(bool allowRegistration = false)
@@ -491,6 +525,11 @@ public class QueryApiTests(MongoFixture mongo)
         public IMongoCollection<HttpEventReadModel> Http()
         {
             return Db.GetCollection<HttpEventReadModel>(MongoCollections.HttpEvents);
+        }
+
+        public IMongoCollection<OperatorUserDocument> Users()
+        {
+            return Db.GetCollection<OperatorUserDocument>(OperatorUserStore.CollectionName);
         }
 
         public async Task<OperatorUserDocument?> UserAsync(string email)

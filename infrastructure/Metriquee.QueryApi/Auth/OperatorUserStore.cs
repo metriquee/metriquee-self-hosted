@@ -52,10 +52,38 @@ public sealed class OperatorUserStore
         }, cancellationToken: ct);
     }
 
+    /// <summary>
+    ///     Counts a wrong password. Reaching <paramref name="maxFailures" /> locks the account until
+    ///     <paramref name="lockedUntil" /> and starts the count again. Returns the lock end when it locked.
+    /// </summary>
+    public async Task<DateTime?> RecordFailedLoginAsync(string email, int maxFailures, DateTime lockedUntil,
+        CancellationToken ct)
+    {
+        var user = await _collection.FindOneAndUpdateAsync<OperatorUserDocument>(u => u.Email == email,
+            Builders<OperatorUserDocument>.Update.Inc(u => u.FailedLogins, 1),
+            new FindOneAndUpdateOptions<OperatorUserDocument> { ReturnDocument = ReturnDocument.After }, ct);
+        if (user is null || user.FailedLogins < maxFailures) return null;
+
+        await _collection.UpdateOneAsync(u => u.Email == email, Builders<OperatorUserDocument>.Update
+            .Set(u => u.FailedLogins, 0)
+            .Set(u => u.LockedUntil, lockedUntil), cancellationToken: ct);
+        return lockedUntil;
+    }
+
+    public async Task ResetFailedLoginsAsync(string email, CancellationToken ct)
+    {
+        await _collection.UpdateOneAsync(u => u.Email == email && (u.FailedLogins != 0 || u.LockedUntil != null),
+            Builders<OperatorUserDocument>.Update.Set(u => u.FailedLogins, 0).Set(u => u.LockedUntil, null),
+            cancellationToken: ct);
+    }
+
     public async Task SetPasswordAsync(string email, string passwordHash, CancellationToken ct)
     {
         await _collection.UpdateOneAsync(u => u.Email == email,
-            Builders<OperatorUserDocument>.Update.Set(u => u.PasswordHash, passwordHash), cancellationToken: ct);
+            Builders<OperatorUserDocument>.Update
+                .Set(u => u.PasswordHash, passwordHash)
+                .Set(u => u.FailedLogins, 0)
+                .Set(u => u.LockedUntil, null), cancellationToken: ct);
     }
 
     /// <summary>

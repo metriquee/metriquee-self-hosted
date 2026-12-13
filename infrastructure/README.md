@@ -185,6 +185,7 @@ Everything is environment-overridable (`Section__Key` / `Section__Key__0`). The 
 | Setting | Where | Dev default |
 |---|---|---|
 | `OperatorAuth:IdleTimeoutHours` / `OperatorAuth:MaxLifetimeHours` | Query API | `24` / `168` (session ends after 24h idle, 7 days at most) |
+| `Ingest:RateLimitPerSecond` (`INGEST_RATE_LIMIT_PER_SECOND`) | Ingest API | `100` requests/s per ingest key, then 429 + `Retry-After` |
 | `RabbitMQ` / `Mongo` / `ElasticSearch` | Ingest API & Worker | container hostnames |
 | `Mongo` / `ElasticSearch` | Query API | container hostnames (same cluster the worker writes) |
 
