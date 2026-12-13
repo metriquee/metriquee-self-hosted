@@ -6,12 +6,18 @@ namespace Metriquee.Shared.Apps;
 /// <summary>
 ///     Mongo-backed registry of runtime-registered apps with an in-memory cached snapshot. The ingest API
 ///     validates ingest keys against the cache (hot path stays in-memory); the query API resolves appIds
-///     and registers new apps. The cache is refreshed on an interval by <see cref="RegisteredAppRefreshService" />.
+///     and registers new apps. The cache is loaded at startup and reloaded on every app-registry change event
+///     (<see cref="AppRegistryChangeListener" />), with a periodic fallback reload
+///     (<see cref="RegisteredAppRefreshService" />).
 /// </summary>
 public sealed class RegisteredAppStore
 {
     private readonly IMongoCollection<RegisteredAppDocument> _collection;
     private readonly ILogger<RegisteredAppStore> _logger;
+
+    // Reloads run one at a time, so a reload that read Mongo before a change can never finish after
+    // (and overwrite) one that read it afterwards.
+    private readonly SemaphoreSlim _refreshGate = new(1, 1);
     private volatile HashSet<string> _keys = new(StringComparer.Ordinal);
     private volatile IReadOnlyList<RegisteredAppDocument> _snapshot = [];
 
@@ -36,9 +42,17 @@ public sealed class RegisteredAppStore
 
     public async Task RefreshAsync(CancellationToken ct)
     {
-        var all = await _collection.Find(FilterDefinition<RegisteredAppDocument>.Empty).ToListAsync(ct);
-        _snapshot = all;
-        _keys = all.Select(a => a.ApiKey).ToHashSet(StringComparer.Ordinal);
+        await _refreshGate.WaitAsync(ct);
+        try
+        {
+            var all = await _collection.Find(FilterDefinition<RegisteredAppDocument>.Empty).ToListAsync(ct);
+            _snapshot = all;
+            _keys = all.Select(a => a.ApiKey).ToHashSet(StringComparer.Ordinal);
+        }
+        finally
+        {
+            _refreshGate.Release();
+        }
     }
 
     public async Task<RegisteredAppDocument> RegisterAsync(string name, string env, CancellationToken ct)

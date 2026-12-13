@@ -12,6 +12,11 @@ public sealed class RabbitMqSettings
     public const string AlertsExchangeName = "alerts";
     public const string AlertsQueueName = "alerts";
 
+    // Durable fanout the query API publishes AppRegistryChanged to whenever an app or ingest key is
+    // created or removed. Every ingest API / worker instance binds its own temporary queue so each one
+    // refreshes its key cache at once (no 401s for a freshly created app, no grace period for a deleted one).
+    public const string AppRegistryExchangeName = "app-registry";
+
     public required string Host { get; init; }
     public required string Username { get; init; }
     public required string Password { get; init; }

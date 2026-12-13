@@ -1,6 +1,11 @@
+using System.Collections.Concurrent;
+using Metriquee.Shared.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
@@ -59,6 +64,9 @@ public sealed class QueryApiFactory(string connectionString, string database, bo
 {
     public const string IngestKey = "test-key";
 
+    /// <summary>Messages the API published (no RabbitMQ in tests).</summary>
+    public RecordingPublisher Published { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
@@ -73,5 +81,24 @@ public sealed class QueryApiFactory(string connectionString, string database, bo
                 // shared app_registry (see QueryApiTests.RegisterTestAppAsync).
             });
         });
+        builder.ConfigureTestServices(services =>
+            services.Replace(ServiceDescriptor.Singleton<IRabbitMqPublisher>(Published)));
+    }
+}
+
+/// <summary>Stands in for RabbitMQ: records every publish with its exchange.</summary>
+public sealed class RecordingPublisher : IRabbitMqPublisher
+{
+    public ConcurrentQueue<(string Exchange, object Message)> Messages { get; } = new();
+
+    public Task PublishAsync<T>(T message, CancellationToken ct = default)
+    {
+        return PublishToAsync("batch-log-received", message, ct);
+    }
+
+    public Task PublishToAsync<T>(string exchange, T message, CancellationToken ct = default)
+    {
+        Messages.Enqueue((exchange, message!));
+        return Task.CompletedTask;
     }
 }

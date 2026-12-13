@@ -22,7 +22,7 @@ The ingest API is thin and fast (validate key → enqueue → `202`); persistenc
 |---|---|---|
 | **Ingest API** | `Metriquee.IngestApi` | Authenticates the ingest `X-Api-Key`, accepts batches, publishes to RabbitMQ. |
 | **Worker Service** | `Metriquee.WorkerService` | Consumes batches; persists events to Mongo (bodies in `http_bodies`), indexes to Elasticsearch. |
-| **Query API** | `Metriquee.QueryApi` | Operator-authenticated read API for the dashboard (Mongo aggregates and bodies, Elasticsearch full-text search). |
+| **Query API** | `Metriquee.QueryApi` | Operator-authenticated read API for the dashboard (Mongo aggregates and bodies, Elasticsearch full-text search). Announces app/key changes on the `app-registry` exchange so the ingest API's key cache updates at once. |
 | **Shared** | `Metriquee.Shared` | Cross-service library: contracts, RabbitMQ publisher/connection, shared app registry. |
 
 The **write side** (ingest API + worker) shares contracts via `Metriquee.Shared`. The **read side**

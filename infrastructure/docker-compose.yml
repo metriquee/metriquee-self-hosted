@@ -190,6 +190,7 @@ services:
 
   # -------------------------
   # Query API (reads Mongo, incl. bodies from http_bodies, and ES; serves the dashboard)
+  # Announces app/key changes on RabbitMQ so the ingest API reloads its key cache at once.
   # Operator auth: sign in via POST /api/auth/login -> Authorization: Bearer <session-token>.
   # POST /api/auth/register only works while no account exists (the first one becomes superadmin);
   # set OperatorAuth__AllowRegistration: "true" below to keep it open.
@@ -200,6 +201,8 @@ services:
     restart: unless-stopped
     networks: [metriquee-net]
     depends_on:
+      rabbitmq:
+        condition: service_healthy
       mongo:
         condition: service_healthy
       elasticsearch:
@@ -211,6 +214,8 @@ services:
       - "${QUERY_API_PORT:-5001}:8080"
     environment:
       ASPNETCORE_URLS: "http://+:8080"
+      RabbitMQ__Username: "${RABBITMQ_USER:-admin}"
+      RabbitMQ__Password: "${RABBITMQ_PASSWORD:?set it in .env}"
       Mongo__ConnectionString: "mongodb://${MONGO_USER:-root}:${MONGO_PASSWORD:?set it in .env}@mongo:27017/?authSource=admin"
       ElasticSearch__Username: "${ES_APP_USER:-metriquee}"
       ElasticSearch__Password: "${ES_APP_PASSWORD:?set it in .env}"

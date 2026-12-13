@@ -14,6 +14,7 @@ builder.Services.AddElasticSearch(builder.Configuration);
 // Alerting (M5): the app registry (resolves appId ↔ ingest key for evaluation + names), the shared alerting
 // domain (channel/rule/state/history stores, providers, dispatcher), and the worker-side detection/delivery.
 builder.Services.AddAppRegistry(builder.Configuration);
+builder.Services.AddAppRegistryChangeListener();
 builder.Services.AddAlerting();
 builder.Services.Configure<AlertingWorkerSettings>(builder.Configuration.GetSection(AlertingWorkerSettings.SectionName));
 builder.Services.AddSingleton<IAlertPublisher, AlertPublisher>();

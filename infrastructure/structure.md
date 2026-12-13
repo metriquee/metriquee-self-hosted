@@ -19,15 +19,17 @@ Infrastructure/
 ├─ docs/query-api-design.md      # query API design doc
 │
 ├─ Metriquee.Shared/                         # cross-service library
-│  ├─ Apps/                                   # shared app registry (ingest api + query api)
+│  ├─ Apps/                                   # shared app registry (ingest api, worker, query api)
 │  │  ├─ AppId.cs                             # appId = SHA-256(apiKey)[..16]
 │  │  ├─ RegisteredAppDocument.cs             # Mongo app_registry write model
 │  │  ├─ RegisteredAppStore.cs                # register/validate keys (cached)
-│  │  └─ RegisteredAppRefreshService.cs       # periodic cache refresh (IHostedService)
+│  │  ├─ RegisteredAppRefreshService.cs       # load at startup + 5-min fallback reload (IHostedService)
+│  │  └─ AppRegistryChangeListener.cs         # reloads the cache on app-registry events (ingest, worker)
 │  ├─ Configuration/RabbitMqSettings.cs      # section + exchange/queue names + retry knobs
 │  ├─ Contracts/BatchLogReceived.cs          # BatchLogReceived + Http/Exception/Metrics/Health DTOs
+│  ├─ Contracts/AppRegistryChanged.cs        # app/key change event (query API → app-registry exchange)
 │  ├─ Extensions/RabbitMqExtensions.cs       # connection (retrying) + publisher DI
-│  ├─ Extensions/AppRegistryExtensions.cs    # AddAppRegistry DI (store + refresh service)
+│  ├─ Extensions/AppRegistryExtensions.cs    # AddAppRegistry / AddAppRegistryChangeListener DI
 │  └─ Services/RabbitMqPublisher.cs          # gated single-channel publisher (IRabbitMqPublisher)
 │
 ├─ Metriquee.IngestApi/                      # ingestion API (thin/fast)
@@ -46,6 +48,7 @@ Infrastructure/
 │
 ├─ Metriquee.QueryApi/                        # operator read API (dashboard)
 │  ├─ Apps/AppRegistry.cs                     # appId ↔ apiKey/name (from the shared app_registry)
+│  ├─ Apps/AppRegistryEvents.cs               # publishes AppRegistryChanged on app create/delete
 │  ├─ Auth/OperatorAuthFilter.cs              # constant-time bearer token
 │  ├─ Common/                                 # Cursor, TimeRange, StatusFilter, Paged, Pager, ApiResults
 │  ├─ Configuration/                          # Mongo/Operator/QueryLimits settings

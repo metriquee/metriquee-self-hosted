@@ -20,6 +20,9 @@ builder.Services.AddElasticSearch(builder.Configuration);
 // app config. AppRegistry resolves appId <-> ingest key entirely from this registry.
 builder.Services.AddAppRegistry(builder.Configuration);
 builder.Services.AddSingleton<AppRegistry>();
+// App/key changes are announced on RabbitMQ so the ingest API and worker reload their key cache at once.
+builder.Services.AddRabbitMq(builder.Configuration);
+builder.Services.AddSingleton<AppRegistryEvents>();
 
 // Options.
 builder.Services.Configure<OperatorAuthSettings>(builder.Configuration.GetSection(OperatorAuthSettings.SectionName));

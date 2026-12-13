@@ -7,7 +7,10 @@ Conventions worth knowing before you change code. Authoritative detail:
 ## Authentication — two independent credentials
 
 - **Ingestion** → `X-Api-Key` (the app's ingest key), created via **Register app** and stored in the
-  Mongo `app_registry`. No keys in config.
+  Mongo `app_registry`. No keys in config. The ingest API keeps every key in memory: it loads them at
+  startup, and the query API announces each app create/delete on the RabbitMQ `app-registry` exchange,
+  so a new key works and a deleted one stops working at once (a full reload every 5 minutes covers a
+  missed event).
 - **Query / dashboard** → `Authorization: Bearer <session-token>`. Operators register / sign in with
   email + password; accounts live in Mongo (passwords PBKDF2-hashed). No auth secrets in config.
   Only the first account can self-register (it becomes the superadmin); registration then closes

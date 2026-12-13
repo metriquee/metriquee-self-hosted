@@ -11,8 +11,11 @@ builder.WebHost.ConfigureKestrel(kestrel => kestrel.Limits.MaxRequestBodySize = 
 
 builder.Services.AddOpenApi();
 builder.Services.AddRabbitMq(builder.Configuration);
-// Accept ingest keys registered at runtime (shared persisted registry, cached in-memory).
+// Accept ingest keys registered at runtime (shared persisted registry, cached in-memory). All keys are
+// loaded before the first request; app/key changes from the query API arrive as RabbitMQ events and
+// reload the cache at once, so a new key works (and a deleted one stops working) immediately.
 builder.Services.AddAppRegistry(builder.Configuration);
+builder.Services.AddAppRegistryChangeListener();
 builder.Services.AddHealthChecks();
 
 // Behind nginx (TLS terminated at the proxy). Honor X-Forwarded-* so scheme/client IP are correct.

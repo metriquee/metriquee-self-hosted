@@ -8,6 +8,8 @@ using Metriquee.QueryApi.Common;
 using Metriquee.QueryApi.Models;
 using Metriquee.QueryApi.Storage;
 using Metriquee.Shared.Apps;
+using Metriquee.Shared.Configuration;
+using Metriquee.Shared.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using MongoDB.Bson;
 using MongoDB.Driver;
@@ -196,6 +198,32 @@ public class QueryApiTests(MongoFixture mongo)
             new AuthRequest("second@test.local", "test-password"));
         Assert.Equal(HttpStatusCode.OK, second.StatusCode);
         Assert.Equal("viewer", (await ctx.UserAsync("second@test.local"))!.Role);
+    }
+
+    [SkippableFact]
+    public async Task Creating_and_deleting_an_app_announces_the_key_change()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var client = await AuthedAsync(ctx);
+
+        var created = await client.PostAsJsonAsync("/api/apps", new { name = "orders", env = "prod" });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var appId = (await created.Content.ReadFromJsonAsync<JsonElement>(Json)).GetProperty("appId").GetString()!;
+
+        var deleted = await client.DeleteAsync($"/api/apps/{appId}");
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+
+        // Deleting an unknown app changes nothing, so nothing is announced.
+        Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync("/api/apps/unknown")).StatusCode);
+
+        var events = ctx.Factory.Published.Messages
+            .Where(m => m.Exchange == RabbitMqSettings.AppRegistryExchangeName)
+            .Select(m => Assert.IsType<AppRegistryChanged>(m.Message))
+            .ToList();
+        Assert.Collection(events,
+            e => Assert.Equal((appId, AppRegistryChanges.AppCreated), (e.AppId, e.Change)),
+            e => Assert.Equal((appId, AppRegistryChanges.AppDeleted), (e.AppId, e.Change)));
     }
 
     // ---- helpers ----
