@@ -10,6 +10,8 @@ Conventions worth knowing before you change code. Authoritative detail:
   Mongo `app_registry`. No keys in config.
 - **Query / dashboard** → `Authorization: Bearer <session-token>`. Operators register / sign in with
   email + password; accounts live in Mongo (passwords PBKDF2-hashed). No auth secrets in config.
+  Only the first account can self-register (it becomes the superadmin); registration then closes
+  unless `OperatorAuth__AllowRegistration=true`.
 - Apps are addressed by a **non-secret** `appId = SHA-256(apiKey)[..16]`; the raw key never appears in
   query URLs.
 

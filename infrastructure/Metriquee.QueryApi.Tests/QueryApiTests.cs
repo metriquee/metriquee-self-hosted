@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Metriquee.QueryApi.Apps;
+using Metriquee.QueryApi.Auth;
 using Metriquee.QueryApi.Common;
 using Metriquee.QueryApi.Models;
 using Metriquee.QueryApi.Storage;
@@ -126,12 +127,60 @@ public class QueryApiTests(MongoFixture mongo)
         Assert.Null(page.NextCursor);
     }
 
+    [SkippableFact]
+    public async Task Only_first_account_can_register_and_becomes_superadmin()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var client = ctx.Factory.CreateClient();
+
+        var before = await client.GetFromJsonAsync<AuthStatusResponse>("/api/auth/status", Json);
+        Assert.True(before!.RegistrationOpen);
+        Assert.True(before.SetupRequired);
+
+        await RegisterOperatorAsync(ctx);
+        Assert.Equal("superadmin", (await ctx.UserAsync("operator@test.local"))!.Role);
+
+        var after = await client.GetFromJsonAsync<AuthStatusResponse>("/api/auth/status", Json);
+        Assert.False(after!.RegistrationOpen);
+        Assert.False(after.SetupRequired);
+
+        var second = await client.PostAsJsonAsync("/api/auth/register",
+            new AuthRequest("second@test.local", "test-password"));
+        Assert.Equal(HttpStatusCode.Forbidden, second.StatusCode);
+        Assert.Null(await ctx.UserAsync("second@test.local"));
+
+        // Sign-in still works for the existing account.
+        var login = await client.PostAsJsonAsync("/api/auth/login",
+            new AuthRequest("operator@test.local", "test-password"));
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task AllowRegistration_keeps_registration_open_for_later_accounts()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext(allowRegistration: true);
+        var client = ctx.Factory.CreateClient();
+
+        await RegisterOperatorAsync(ctx);
+        var status = await client.GetFromJsonAsync<AuthStatusResponse>("/api/auth/status", Json);
+        Assert.True(status!.RegistrationOpen);
+        Assert.False(status.SetupRequired);
+
+        var second = await client.PostAsJsonAsync("/api/auth/register",
+            new AuthRequest("second@test.local", "test-password"));
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        Assert.Equal("viewer", (await ctx.UserAsync("second@test.local"))!.Role);
+    }
+
     // ---- helpers ----
 
-    private TestContext NewContext()
+    private TestContext NewContext(bool allowRegistration = false)
     {
         var db = "test_" + Guid.NewGuid().ToString("N");
-        return new TestContext(new QueryApiFactory(mongo.ConnectionString, db), mongo.ConnectionString, db);
+        return new TestContext(new QueryApiFactory(mongo.ConnectionString, db, allowRegistration),
+            mongo.ConnectionString, db);
     }
 
     // Registers the known test app into the shared registry (replacing the old static Apps config),
@@ -196,6 +245,12 @@ public class QueryApiTests(MongoFixture mongo)
         public IMongoCollection<HttpEventReadModel> Http()
         {
             return Db.GetCollection<HttpEventReadModel>(MongoCollections.HttpEvents);
+        }
+
+        public async Task<OperatorUserDocument?> UserAsync(string email)
+        {
+            return await Db.GetCollection<OperatorUserDocument>(OperatorUserStore.CollectionName)
+                .Find(u => u.Email == email).FirstOrDefaultAsync();
         }
 
         public IMongoCollection<ExceptionEventReadModel> Exceptions()

@@ -27,12 +27,18 @@ public sealed class OperatorUserStore
         return await _collection.Find(u => u.Email == email).AnyAsync(ct);
     }
 
-    public async Task CreateAsync(string email, string passwordHash, CancellationToken ct)
+    public async Task<bool> AnyAsync(CancellationToken ct)
+    {
+        return await _collection.Find(FilterDefinition<OperatorUserDocument>.Empty).AnyAsync(ct);
+    }
+
+    public async Task CreateAsync(string email, string passwordHash, string role, CancellationToken ct)
     {
         await _collection.InsertOneAsync(new OperatorUserDocument
         {
             Email = email,
             PasswordHash = passwordHash,
+            Role = role,
             CreatedAt = DateTime.UtcNow
         }, cancellationToken: ct);
     }

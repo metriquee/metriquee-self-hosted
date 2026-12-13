@@ -18,6 +18,11 @@ public static class ApiResults
         return Results.Problem(detail, statusCode: StatusCodes.Status401Unauthorized, title: "Unauthorized");
     }
 
+    public static IResult Forbidden(string detail)
+    {
+        return Results.Problem(detail, statusCode: StatusCodes.Status403Forbidden, title: "Forbidden");
+    }
+
     public static IResult Conflict(string detail)
     {
         return Results.Problem(detail, statusCode: StatusCodes.Status409Conflict, title: "Conflict");

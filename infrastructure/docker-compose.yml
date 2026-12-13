@@ -240,7 +240,9 @@ services:
 
   # -------------------------
   # Query API (reads Mongo + fetches bodies from MinIO; serves the dashboard)
-  # Operator auth: register/sign in via POST /api/auth/{register,login} -> Authorization: Bearer <session-token>
+  # Operator auth: sign in via POST /api/auth/login -> Authorization: Bearer <session-token>.
+  # POST /api/auth/register only works while no account exists (the first one becomes superadmin);
+  # set OperatorAuth__AllowRegistration: "true" below to keep it open.
   # -------------------------
   query-api:
     image: ${METRIQUEE_IMAGE_NAMESPACE:-ghcr.io/metriquee}/query-api:${METRIQUEE_VERSION:-latest}

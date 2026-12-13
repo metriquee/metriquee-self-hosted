@@ -54,7 +54,8 @@ public sealed class MongoCollectionFixture : ICollectionFixture<MongoFixture>
 
 /// <summary>Test host pointed at the throwaway Mongo + app registry. Operators authenticate via the
 ///     email/password login flow (see QueryApiTests.RegisterOperatorAsync).</summary>
-public sealed class QueryApiFactory(string connectionString, string database) : WebApplicationFactory<Program>
+public sealed class QueryApiFactory(string connectionString, string database, bool allowRegistration = false)
+    : WebApplicationFactory<Program>
 {
     public const string IngestKey = "test-key";
 
@@ -67,6 +68,7 @@ public sealed class QueryApiFactory(string connectionString, string database) : 
             {
                 ["Mongo:ConnectionString"] = connectionString,
                 ["Mongo:Database"] = database,
+                ["OperatorAuth:AllowRegistration"] = allowRegistration ? "true" : "false",
                 // Apps are no longer configured statically — the test registers IngestKey into the
                 // shared app_registry (see QueryApiTests.RegisterTestAppAsync).
                 // MinIO is not exercised by these tests (seeded events carry no body keys).

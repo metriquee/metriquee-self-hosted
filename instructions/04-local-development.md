@@ -82,6 +82,8 @@ Credentials shown in the READMEs are dev defaults — override them in `.env`.
 
 ## First run
 
-On first dashboard load you **create an operator account** (email + password) or sign in; the session
+On first dashboard load you **create the first operator account** (email + password), which becomes
+the superadmin; after that registration is closed (re-open with `OperatorAuth__AllowRegistration=true`)
+and everyone signs in; the session
 token is kept in `localStorage` and sent as `Authorization: Bearer`. Then **Register app** to mint an
 ingest key + connection string for your instrumented app.

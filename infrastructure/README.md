@@ -98,7 +98,7 @@ Only when you're changing the code — this replaces the published images with l
 docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ```
 
-Open the dashboard at **http://localhost:3000**, create an operator account, and click **Register
+Open the dashboard at **http://localhost:3000**, create the first operator account (it becomes the superadmin; registration then closes), and click **Register
 app** to get a connection string — paste it into your app's `Metriquee:Sender:ConnectionString` (see
 the [agent package](../../Packages/metriquee-netcore/README.md)).
 
@@ -165,6 +165,8 @@ Two independent credentials by design:
   Mongo `app_registry`. No keys in config.
 - **Query / dashboard** → `Authorization: Bearer <session-token>`. Operators register / sign in with
   email + password; accounts live in Mongo (passwords PBKDF2-hashed). No auth secrets in config.
+  Only the first account can self-register (it becomes the superadmin); registration then closes
+  unless `OperatorAuth__AllowRegistration=true`.
 
 Apps are addressed by a non-secret `appId` = `SHA-256(apiKey)[..16]`; the raw key never appears in
 query URLs.

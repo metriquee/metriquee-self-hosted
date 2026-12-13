@@ -29,6 +29,9 @@ public sealed record AuthRequest(string Email, string Password);
 // Issued on successful login/register. The token is an opaque bearer credential, returned once.
 public sealed record AuthResponse(string Token, string Email, DateTimeOffset ExpiresAt);
 
+/// <summary>Whether the sign-in screen may offer registration, and whether this is first-run setup.</summary>
+public sealed record AuthStatusResponse(bool RegistrationOpen, bool SetupRequired);
+
 // ---- Shared value objects ----
 public sealed record Percentiles(double P50, double P95, double P99);
 

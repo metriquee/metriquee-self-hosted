@@ -20,6 +20,7 @@ import type {
   AppSummary,
   AuthRequest,
   AuthResponse,
+  AuthStatus,
   CreateChannelRequest,
   CreateRuleRequest,
   DimensionsResponse,
@@ -63,10 +64,21 @@ export function useLogin() {
   });
 }
 
+// Registration is only open for the very first account (it becomes the superadmin) unless the
+// server re-opens it with AllowRegistration.
+export function useAuthStatus() {
+  return useQuery({
+    queryKey: ["auth-status"],
+    queryFn: () => api.get<AuthStatus>("/api/auth/status"),
+  });
+}
+
 export function useRegister() {
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: AuthRequest) => api.post<AuthResponse>("/api/auth/register", body),
     onSuccess: (data) => {
+      qc.invalidateQueries({ queryKey: ["auth-status"] });
       setEmail(data.email);
       setToken(data.token);
     },
