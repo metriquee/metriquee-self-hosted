@@ -334,6 +334,19 @@ restart policy — other services depend on them with `service_completed_success
 perpetually restarting container would never satisfy. On a reboot they simply don't re-run; the ES
 users they create already live in the data volumes.
 
+## Platform logs
+
+`ingest-api`, `worker-service` and `query-api` write their own logs to the console (`docker compose logs`).
+`LOG_FORMAT` in `.env` picks the format:
+
+| `LOG_FORMAT` | Output |
+|---|---|
+| `text` (default) | Readable lines (.NET simple console). |
+| `json` | One JSON object per line (.NET JSON console formatter, UTC timestamps, scopes included), for a log shipper such as Loki, Fluent Bit or Vector reading the container logs. |
+
+Any other value stops the services at start with a message naming the setting. Apply a change with
+`docker compose up -d`.
+
 ## Continuous integration
 
 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) builds all four images on every pull request

@@ -10,12 +10,14 @@ using Metriquee.WorkerService.Search;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using MongoDB.Driver;
+using Metriquee.Shared.Logging;
 
 if (HealthcheckCommand.TryRun(args, HealthEndpoints.LivePath) is { } healthcheckExitCode) return healthcheckExitCode;
 
 // A web host only for /health/live and /health/ready on the internal port 8080; the work itself is done by
 // the hosted services below.
 var builder = WebApplication.CreateBuilder(args);
+builder.AddPlatformLogging();
 
 builder.Services.AddMongo(builder.Configuration);
 builder.Services.AddRabbitMq(builder.Configuration);

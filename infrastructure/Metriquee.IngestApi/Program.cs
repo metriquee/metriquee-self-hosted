@@ -5,10 +5,12 @@ using Metriquee.Shared.Apps;
 using Metriquee.Shared.Extensions;
 using Metriquee.Shared.Hosting;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Metriquee.Shared.Logging;
 
 if (HealthcheckCommand.TryRun(args, HealthEndpoints.LivePath) is { } healthcheckExitCode) return healthcheckExitCode;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddPlatformLogging();
 
 // One ingest request may carry at most 10 MB (the SDK splits batches well below this; nginx in front
 // enforces the same limit). Larger bodies are rejected with 413 before they are read. The request

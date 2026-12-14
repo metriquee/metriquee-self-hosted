@@ -9,10 +9,12 @@ using Metriquee.Shared.Extensions;
 using Metriquee.Shared.Hosting;
 using Metriquee.Shared.Services;
 using MongoDB.Driver;
+using Metriquee.Shared.Logging;
 
 if (HealthcheckCommand.TryRun(args, HealthEndpoints.LivePath) is { } healthcheckExitCode) return healthcheckExitCode;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddPlatformLogging();
 
 builder.Services.AddOpenApi();
 // Request models carry length limits as attributes; violations become 400 with per-field errors.

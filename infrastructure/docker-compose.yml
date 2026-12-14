@@ -200,6 +200,7 @@ services:
         condition: service_healthy
     environment:
       ASPNETCORE_URLS: "http://+:8080"
+      LOG_FORMAT: "${LOG_FORMAT:-text}"
       RabbitMQ__Username: "${RABBITMQ_USER:-admin}"
       RabbitMQ__Password: "${RABBITMQ_PASSWORD:?set it in .env}"
       # Requests per second each ingest key may send; above it the API answers 429 + Retry-After.
@@ -237,6 +238,7 @@ services:
       elasticsearch-init:
         condition: service_completed_successfully
     environment:
+      LOG_FORMAT: "${LOG_FORMAT:-text}"
       RabbitMQ__Username: "${RABBITMQ_USER:-admin}"
       RabbitMQ__Password: "${RABBITMQ_PASSWORD:?set it in .env}"
       Mongo__ConnectionString: "mongodb://${MONGO_USER:-root}:${MONGO_PASSWORD:?set it in .env}@mongo:27017/?authSource=admin"
@@ -284,6 +286,7 @@ services:
         condition: service_completed_successfully
     environment:
       ASPNETCORE_URLS: "http://+:8080"
+      LOG_FORMAT: "${LOG_FORMAT:-text}"
       RabbitMQ__Username: "${RABBITMQ_USER:-admin}"
       RabbitMQ__Password: "${RABBITMQ_PASSWORD:?set it in .env}"
       Mongo__ConnectionString: "mongodb://${MONGO_USER:-root}:${MONGO_PASSWORD:?set it in .env}@mongo:27017/?authSource=admin"
