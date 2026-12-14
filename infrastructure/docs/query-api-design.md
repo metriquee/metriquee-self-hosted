@@ -388,6 +388,7 @@ both the last hour and the last 5 minutes burn that fast.
 ### Admin (documented; minimal/stubbed)
 | Method | Path | Auth | Notes |
 |---|---|---|---|
+| GET | `/api/connection` | operator | `{ ingestUrl, connectionStringFormat, configKey }`: where apps send (`Ingest__BaseUrl`, else the address the browser used + `/ingest`), the connection string with `<api-key>` where the key goes, and the SDK setting it belongs in. |
 | GET | `/api/storage` | operator | `{ defaults, apps:[{ appId, name, env, retention, mongoDocs, mongoBytes, searchDocs, searchBytes, job }], totals, searchAvailable }`: Mongo counts are exact per app, sizes are count × the collection's average document size; search counts come from a terms aggregation on `appId`. Elasticsearch down → `searchAvailable: false`. |
 | GET | `/api/admin/apps` | operator | Lists registered apps + `appId` (no raw keys). App *creation* is `POST /api/apps`; key revocation/rotation stays in the control plane (out of scope). |
 

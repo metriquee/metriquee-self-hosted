@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { usePalette } from "../lib/appContext";
 import { useDeleteUptimeCheck, useRole, useSaveUptimeCheck, useUptimeChecks, useUptimeHistory } from "../lib/hooks";
-import { daysUntil, fmtDateTime, fmtMs, relTime } from "../lib/format";
+import { daysUntil, fmtDateTime, fmtMs, plural, relTime } from "../lib/format";
 import type { UptimeCheck, UptimeCheckInput } from "../lib/types";
 import { TimeChart } from "../components/charts/TimeChart";
 import { epochSeconds } from "../lib/series";
@@ -153,7 +153,11 @@ function CheckRow({
         <span style={{ color: "var(--text-2)" }}>
           {c.lastLatencyMs != null ? fmtMs(c.lastLatencyMs) : "—"}
           <div style={{ color: certDays != null && certDays < 14 ? "var(--warn)" : "var(--text-3)" }}>
-            {certDays != null ? `TLS ${certDays} days` : c.lastCheckedAt ? relTime(c.lastCheckedAt) : "not run yet"}
+            {certDays != null
+              ? `TLS ${plural(certDays, "day")}`
+              : c.lastCheckedAt
+                ? relTime(c.lastCheckedAt)
+                : "not run yet"}
           </div>
         </span>
       </button>

@@ -427,7 +427,8 @@ public sealed class SystemStatusReads(
         var (status, message) = noConsumer is not null
             ? (SystemLevels.Warning, $"No worker consumes {noConsumer.Queue}.")
             : deadLetters > 0
-                ? (SystemLevels.Warning, $"{deadLetters} message(s) in dead-letter queues.")
+                ? (SystemLevels.Warning,
+                    $"{deadLetters} {(deadLetters == 1 ? "message" : "messages")} in dead-letter queues.")
                 : (SystemLevels.Ok, (string?)null);
         return new BrokerView(status, queues, message);
     }

@@ -556,8 +556,9 @@ function ChannelModal({ edit, onClose }: { edit?: AlertChannel; onClose: () => v
           style={inputStyle}
         />
 
-        {type === "telegram" ? (
-          <>
+        {/* Both types' fields share one grid cell, so switching the type does not resize the dialog. */}
+        <div style={{ display: "grid" }}>
+          <div style={stackCell(type === "telegram")}>
             <label style={labelStyle}>Bot token</label>
             <input
               value={botToken}
@@ -579,9 +580,8 @@ function ChannelModal({ edit, onClose }: { edit?: AlertChannel; onClose: () => v
               style={inputStyle}
             />
             {showButton}
-          </>
-        ) : (
-          <>
+          </div>
+          <div style={stackCell(type === "webhook")}>
             <label style={labelStyle}>Webhook URL</label>
             <input
               value={url}
@@ -612,8 +612,8 @@ function ChannelModal({ edit, onClose }: { edit?: AlertChannel; onClose: () => v
               style={{ ...inputStyle, resize: "vertical" }}
             />
             {showButton}
-          </>
-        )}
+          </div>
+        </div>
 
         {error && (
           <div style={{ marginBottom: 14 }}>
@@ -866,6 +866,12 @@ function RuleModal({ edit, channels, onClose }: { edit?: AlertRule; channels: Al
       </form>
     </Modal>
   );
+}
+
+// One of several layers stacked in the same grid cell: the grid takes the tallest one's size,
+// and only the active layer is visible (hidden ones are out of the tab order and the a11y tree).
+function stackCell(active: boolean): React.CSSProperties {
+  return { gridArea: "1 / 1", visibility: active ? "visible" : "hidden" };
 }
 
 // ---------------- Modal shell ----------------

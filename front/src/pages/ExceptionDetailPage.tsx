@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAddComment, useExceptionGroup, useMe, useRole, useUpdateIssue } from "../lib/hooks";
-import { exceptionLevelColor, fmtDateTime, fmtNum, relTime, userLabel } from "../lib/format";
+import { exceptionLevelColor, fmtDateTime, fmtNum, plural, relTime, userLabel } from "../lib/format";
 import type { InnerExceptionView } from "../lib/types";
 import { Icon } from "../components/Icon";
 import { Card, ProblemBanner, Skeleton } from "../components/ui";
@@ -337,7 +337,8 @@ export function ExceptionDetailPage() {
         >
           <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>Stack trace</span>
           <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>
-            {frames.length} frames · app frames highlighted{sample ? ` · ${fmtDateTime(sample.timestamp)}` : ""}
+            {plural(frames.length, "frame")} · app frames highlighted
+            {sample ? ` · ${fmtDateTime(sample.timestamp)}` : ""}
           </span>
         </div>
         <div className="mono" style={{ padding: "6px 0", fontSize: "var(--fs-caption)", lineHeight: 1.5 }}>
@@ -400,6 +401,37 @@ export function ExceptionDetailPage() {
                   <div className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-2)", marginTop: 2 }}>
                     {inn.message}
                   </div>
+                  {inn.stackTrace && (
+                    <details style={{ marginTop: 6 }}>
+                      <summary
+                        style={{
+                          cursor: "pointer",
+                          fontSize: "var(--fs-caption)",
+                          fontWeight: "var(--fw-bold)",
+                          color: "var(--text-2)",
+                        }}
+                      >
+                        Stack trace · {plural(inn.stackTrace.split("\n").filter((l) => l.trim()).length, "line")}
+                      </summary>
+                      <pre
+                        className="mono"
+                        style={{
+                          margin: "6px 0 0",
+                          padding: "10px 12px",
+                          maxHeight: 320,
+                          overflow: "auto",
+                          borderRadius: "var(--r-lg)",
+                          background: "var(--surface-2)",
+                          fontSize: "var(--fs-caption)",
+                          color: "var(--text-2)",
+                          whiteSpace: "pre-wrap",
+                          wordBreak: "break-word",
+                        }}
+                      >
+                        {inn.stackTrace}
+                      </pre>
+                    </details>
+                  )}
                 </div>
               </div>
             ))}

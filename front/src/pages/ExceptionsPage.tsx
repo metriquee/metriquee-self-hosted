@@ -9,7 +9,8 @@ import type { ExceptionGroup } from "../lib/types";
 import { Card, EmptyState, ProblemBanner, Skeleton } from "../components/ui";
 
 const GRID = "1fr 104px 76px 116px 116px";
-const STATUS_FILTERS = ["all", "unresolved", "open", "resolved", "ignored"];
+// unresolved = open + regressed; regressed = resolved issues that came back.
+const STATUS_FILTERS = ["all", "unresolved", "open", "regressed", "resolved", "ignored"];
 
 export function ExceptionsPage() {
   const { appId = "" } = useParams();

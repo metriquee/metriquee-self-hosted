@@ -622,6 +622,13 @@ public class QueryApiTests(MongoFixture mongo)
         var firstKey = new Uri(created!.ConnectionString).UserInfo;
         Assert.StartsWith("mq_live_", firstKey);
         Assert.Equal("/ingest", new Uri(created.ConnectionString).AbsolutePath); // one port: <host>/ingest
+
+        // Settings shows the same address and the shape of the string, without a key.
+        var connection = await client.GetFromJsonAsync<JsonElement>("/api/connection");
+        var ingestUrl = connection.GetProperty("ingestUrl").GetString()!;
+        Assert.Equal(created.ConnectionString.Replace(firstKey + "@", ""), ingestUrl);
+        Assert.Equal(created.ConnectionString.Replace(firstKey, ConnectionStrings.KeyPlaceholder),
+            connection.GetProperty("connectionStringFormat").GetString());
         Assert.True(store.TryResolveKey(firstKey, out var resolved));
         Assert.Equal(created.AppId, resolved.AppId);
 

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { usePalette } from "../lib/appContext";
 import { useDeleteSlo, useRole, useSaveSlo, useSlo, useSlos } from "../lib/hooks";
-import { fmtNum } from "../lib/format";
+import { fmtNum, plural } from "../lib/format";
 import type { Slo, SloInput } from "../lib/types";
 import { TimeChart } from "../components/charts/TimeChart";
 import { epochSeconds } from "../lib/series";
@@ -32,7 +32,7 @@ function budgetColor(v: number | null) {
 
 export function describeSlo(s: Pick<Slo, "kind" | "objectivePercent" | "latencyMs" | "windowDays">): string {
   const what = s.kind === "latency" ? `faster than ${s.latencyMs} ms` : "without a 5xx";
-  return `${s.objectivePercent}% of requests ${what}, over ${s.windowDays} days`;
+  return `${s.objectivePercent}% of requests ${what}, over ${plural(s.windowDays, "day")}`;
 }
 
 // An app's service level objectives over its own requests, with the error budget left.

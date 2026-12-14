@@ -638,6 +638,18 @@ public static class QueryEndpoints
             revision = build.Revision
         }));
 
+        // Settings → Connection: where apps send telemetry and the shape of the connection string they need.
+        api.MapGet("/connection", (IngestBaseUrlResolver ingest) =>
+        {
+            var url = ingest.Resolve();
+            return Results.Ok(new
+            {
+                ingestUrl = url,
+                connectionStringFormat = ConnectionStrings.Template(url),
+                configKey = "Metriquee:Sender:ConnectionString"
+            });
+        });
+
         // Settings → Storage: the default retention, each app's retention and how much it stores.
         api.MapGet("/storage", async (StorageReads storage, CancellationToken ct) =>
             Results.Ok(await storage.ReadAsync(ct)));

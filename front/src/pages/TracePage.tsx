@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useTrace } from "../lib/hooks";
 import { durColor, exceptionLevelColor, fmtClock, fmtMs, methodColor, statusColor } from "../lib/format";
 import { RequestDrawer } from "../components/RequestDrawer";
@@ -10,6 +10,10 @@ import { Card, CardHeader, EmptyState, ProblemBanner, Skeleton } from "../compon
 export function TracePage() {
   const { appId = "", traceId = "" } = useParams();
   const navigate = useNavigate();
+  // Back to where the trace was opened from (a request, an exception, a log line, search); a trace
+  // opened directly by its link has no such page in the dashboard, so it goes to Requests.
+  const cameFromDashboard = useLocation().key !== "default";
+  const back = () => (cameFromDashboard ? navigate(-1) : navigate(`/apps/${appId}/requests`));
   const decoded = decodeURIComponent(traceId);
   const { data, isLoading, error, refetch } = useTrace(appId, decoded);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -17,7 +21,7 @@ export function TracePage() {
   return (
     <div style={{ padding: "18px 22px 40px", maxWidth: 1180 }}>
       <button
-        onClick={() => navigate(`/apps/${appId}/requests`)}
+        onClick={back}
         className="btn-ghost"
         style={{
           display: "inline-flex",
@@ -28,7 +32,7 @@ export function TracePage() {
           marginBottom: 14,
         }}
       >
-        <Icon name="chevronLeft" size={14} strokeWidth={2} /> Requests
+        <Icon name="chevronLeft" size={14} strokeWidth={2} /> {cameFromDashboard ? "Back" : "Requests"}
       </button>
 
       <div style={{ marginBottom: 16 }}>

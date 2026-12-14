@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useApps, useRole } from "../lib/hooks";
-import { healthMeta, relTime } from "../lib/format";
+import { useApps, useDimensions, useRole } from "../lib/hooks";
+import { fmtDateTime, healthMeta, plural, relTime } from "../lib/format";
 import { RegisterAppModal } from "../components/RegisterAppModal";
 import { EditAppModal } from "../components/EditAppModal";
 import { DeleteAppDialog } from "../components/DeleteAppDialog";
@@ -25,7 +25,7 @@ export function AppsPage() {
         <div>
           <h1 style={{ margin: 0, fontSize: "var(--fs-subtitle)", fontWeight: "var(--fw-bold)" }}>Applications</h1>
           <p style={{ margin: "4px 0 0", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
-            {data?.length ?? 0} apps known to this ingest API
+            {plural(data?.length ?? 0, "app")} registered
           </p>
         </div>
         {canEdit && (
@@ -85,18 +85,7 @@ export function AppsPage() {
                     }}
                   />
                   <span style={{ fontSize: "var(--fs-body)", fontWeight: "var(--fw-bold)" }}>{a.name}</span>
-                  <span
-                    className="mono"
-                    style={{
-                      fontSize: "var(--fs-caption)",
-                      color: "var(--text-3)",
-                      padding: "2px 6px",
-                      borderRadius: "var(--r-sm)",
-                      background: "var(--surface-2)",
-                    }}
-                  >
-                    {a.env}
-                  </span>
+                  <AppEnvironments app={a} />
                   <span style={{ flex: 1 }} />
                   <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", color: hm.color }}>
                     {hm.label}
@@ -118,7 +107,9 @@ export function AppsPage() {
                     color: "var(--text-3)",
                   }}
                 >
-                  <span>last seen {relTime(a.lastSeenAt)}</span>
+                  <span title={a.lastSeenAt ? fmtDateTime(a.lastSeenAt) : undefined}>
+                    {a.lastSeenAt ? `last event ${relTime(a.lastSeenAt)}` : "no events yet"}
+                  </span>
                   <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
                     <>
                       <button
@@ -192,6 +183,31 @@ export function AppsPage() {
 }
 
 // An app being deleted: its keys no longer work and the cleanup job's progress is shown until it is gone.
+// The environments the app has sent events from (its registered one until it has sent any).
+function AppEnvironments({ app }: { app: AppSummary }) {
+  const { data } = useDimensions(app.appId);
+  const envs = data?.environments.length ? data.environments : [app.env];
+  return (
+    <span style={{ display: "inline-flex", gap: 4, flexWrap: "wrap", minWidth: 0 }}>
+      {envs.map((e) => (
+        <span
+          key={e}
+          className="mono"
+          style={{
+            fontSize: "var(--fs-caption)",
+            color: "var(--text-3)",
+            padding: "2px 6px",
+            borderRadius: "var(--r-sm)",
+            background: "var(--surface-2)",
+          }}
+        >
+          {e}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function DeletingApp({ app }: { app: AppSummary }) {
   const job = app.deleteJob;
   const pct = job && job.stepsTotal > 0 ? Math.round((job.stepsDone / job.stepsTotal) * 100) : 0;

@@ -1,3 +1,4 @@
+import { plural } from "../lib/format";
 import { useDeadLetters, useRequeueDeadLetters } from "../lib/hooks";
 import { Card, ProblemBanner, Skeleton } from "./ui";
 
@@ -82,7 +83,7 @@ export function DeadLettersCard() {
           )}
           {requeue.data && (
             <div style={{ paddingTop: 10, fontSize: "var(--fs-caption)", color: "var(--ok)" }}>
-              Sent {requeue.data.requeued.toLocaleString()} message(s) back for processing.
+              Sent {plural(requeue.data.requeued, "message")} back for processing.
             </div>
           )}
           <div style={{ padding: "13px 0", fontSize: "var(--fs-caption)", color: "var(--text-3)", lineHeight: 1.5 }}>

@@ -59,6 +59,7 @@ import type {
   UpdateIssueRequest,
   UpdateRuleRequest,
   VersionResponse,
+  ConnectionInfo,
   ChannelSecrets,
   CreatedLink,
   InviteInfo,
@@ -792,6 +793,15 @@ export function useVersion() {
     staleTime: Infinity,
     gcTime: Infinity,
     retry: false,
+  });
+}
+
+// Settings → Connection. The address follows the one the browser used, so it is fetched per visit.
+export function useConnection() {
+  return useQuery({
+    queryKey: ["connection"],
+    queryFn: ({ signal }) => api.get<ConnectionInfo>("/api/connection", undefined, signal),
+    staleTime: Infinity,
   });
 }
 

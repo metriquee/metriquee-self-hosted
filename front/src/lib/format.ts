@@ -152,6 +152,11 @@ export function timespanToMs(ts: string | null | undefined): number | null {
   return (((days * 24 + h) * 60 + min) * 60 + sec) * 1000;
 }
 
+// "1 app", "3 apps", "1,204 messages": the count with the noun that fits it.
+export function plural(n: number, one: string, many = one + "s"): string {
+  return `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+}
+
 const rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 export function relTime(iso: string | null | undefined): string {
   if (!iso) return "never";

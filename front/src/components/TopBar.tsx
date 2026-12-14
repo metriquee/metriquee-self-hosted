@@ -35,7 +35,11 @@ export function TopBar({ apps, appId }: { apps: AppSummary[]; appId: string | un
 
   const current = apps.find((a) => a.appId === appId);
   const screen = currentScreen(pathname);
-  const { data: dims } = useDimensions(appId);
+  // The time range and the env/release filters apply to an app's pages (and the range to System logs);
+  // elsewhere (Apps, Alerts, Settings, System status) they would change nothing, so they are not shown.
+  const appScoped = /^\/apps\/[^/]+\//.test(pathname);
+  const usesRange = appScoped || pathname === "/system/logs";
+  const { data: dims } = useDimensions(appScoped ? appId : undefined);
 
   const pickApp = (id: string) => {
     setMenuOpen(false);
@@ -161,47 +165,49 @@ export function TopBar({ apps, appId }: { apps: AppSummary[]; appId: string | un
         )}
       </div>
 
-      <span style={{ width: 1, height: 22, background: "var(--border)" }} />
+      {usesRange && <span style={{ width: 1, height: 22, background: "var(--border)" }} />}
 
       {/* time range — pill-tab group; the dark fill marks the active step */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 2,
-          background: "var(--surface-2)",
-          border: "1px solid var(--border)",
-          borderRadius: "var(--r-full)",
-          padding: 3,
-        }}
-      >
-        {RANGES.map((r) => {
-          const active = range === r.key;
-          return (
-            <button
-              key={r.key}
-              onClick={() => setRange(r.key)}
-              className="mono"
-              style={{
-                padding: "5px 12px",
-                border: "none",
-                borderRadius: "var(--r-full)",
-                cursor: "pointer",
-                font: "inherit",
-                fontSize: "var(--fs-caption)",
-                fontWeight: active ? "var(--fw-bold)" : "var(--fw-regular)",
-                background: active ? "var(--mq-ink-deep)" : "transparent",
-                color: active ? "var(--mq-canvas)" : "var(--text-3)",
-              }}
-            >
-              {r.label}
-            </button>
-          );
-        })}
-      </div>
+      {usesRange && (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 2,
+            background: "var(--surface-2)",
+            border: "1px solid var(--border)",
+            borderRadius: "var(--r-full)",
+            padding: 3,
+          }}
+        >
+          {RANGES.map((r) => {
+            const active = range === r.key;
+            return (
+              <button
+                key={r.key}
+                onClick={() => setRange(r.key)}
+                className="mono"
+                style={{
+                  padding: "5px 12px",
+                  border: "none",
+                  borderRadius: "var(--r-full)",
+                  cursor: "pointer",
+                  font: "inherit",
+                  fontSize: "var(--fs-caption)",
+                  fontWeight: active ? "var(--fw-bold)" : "var(--fw-regular)",
+                  background: active ? "var(--mq-ink-deep)" : "transparent",
+                  color: active ? "var(--mq-canvas)" : "var(--text-3)",
+                }}
+              >
+                {r.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* env / release filters — shown only when the app reports those tags */}
-      {dims?.environments.length || dims?.releases.length ? (
+      {appScoped && (dims?.environments.length || dims?.releases.length) ? (
         <>
           <span style={{ width: 1, height: 22, background: "var(--border)" }} />
           {dims?.environments.length ? (

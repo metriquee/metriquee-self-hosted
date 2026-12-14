@@ -1,5 +1,5 @@
 import { QUERY_API_BASE } from "../lib/auth";
-import { useRole, useVersion } from "../lib/hooks";
+import { useConnection, useRole, useVersion } from "../lib/hooks";
 import { UsersCard } from "../components/UsersCard";
 import { SsoCard } from "../components/SsoCard";
 import { AccountCard } from "../components/AccountCard";
@@ -9,6 +9,7 @@ import { Card, ProblemBanner, Skeleton } from "../components/ui";
 
 export function SettingsPage() {
   const version = useVersion();
+  const connection = useConnection();
   const { isSuperAdmin, canEdit } = useRole();
 
   return (
@@ -38,10 +39,28 @@ export function SettingsPage() {
         >
           Connection
         </div>
+        {connection.isLoading ? (
+          <div style={{ padding: "14px 0" }}>
+            <Skeleton height={24} />
+          </div>
+        ) : connection.error ? (
+          <div style={{ padding: "14px 0" }}>
+            <ProblemBanner error={connection.error} onRetry={() => connection.refetch()} />
+          </div>
+        ) : (
+          <>
+            <Row label="Ingest address" value={connection.data!.ingestUrl} mono />
+            <Row label="Connection string" value={connection.data!.connectionStringFormat} mono />
+          </>
+        )}
         <Row label="Query API" value={QUERY_API_BASE} mono />
         <div style={{ padding: "13px 0", fontSize: "var(--fs-caption)", color: "var(--text-3)", lineHeight: 1.5 }}>
-          Capture toggles and masked-field patterns are configured in each app's SDK settings; retention, log levels and
-          search settings per app are on its App settings page.
+          An app sends to the ingest address with its own key in place of <span className="mono">&lt;api-key&gt;</span>{" "}
+          (each app's string is shown once, when the app or key is created). Put it in{" "}
+          <span className="mono">{connection.data?.configKey ?? "Metriquee:Sender:ConnectionString"}</span> or the
+          environment variable <span className="mono">Metriquee__Sender__ConnectionString</span>. Capture toggles and
+          masked fields are set in the app's SDK options; retention, log levels and search settings per app are on its
+          App settings page.
         </div>
       </Card>
 
@@ -113,6 +132,7 @@ function Row({
     >
       <div style={{ fontSize: "var(--fs-sm)", fontWeight: "var(--fw-medium)" }}>{label}</div>
       <span
+        title={value}
         className={mono ? "mono" : undefined}
         style={{
           fontSize: "var(--fs-caption)",

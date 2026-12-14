@@ -1208,7 +1208,7 @@ export const systemStatus: SystemStatus = {
       key: "rabbitmq",
       component: "RabbitMQ",
       status: "warning",
-      message: "3 message(s) in dead-letter queues.",
+      message: "3 messages in dead-letter queues.",
     },
   ],
   services: [
@@ -1260,7 +1260,7 @@ export const systemStatus: SystemStatus = {
   },
   rabbitMq: {
     status: "warning",
-    message: "3 message(s) in dead-letter queues.",
+    message: "3 messages in dead-letter queues.",
     queues: [
       { queue: "batch-logs", messages: 12, consumers: 2, deadLetter: false },
       { queue: "batch-logs.dlq", messages: 3, consumers: 0, deadLetter: true },
@@ -1348,6 +1348,13 @@ export function resolveFixture(method: string, path: string): unknown {
   if (path === "/api/alerts/channels") return channels;
   if (path === "/api/alerts/rules") return rules;
   if (path === "/api/storage") return storage;
+  if (path === "/api/version") return { version: "1.4.0", revision: "3f9a2c0d81e0b7a4" };
+  if (path === "/api/connection")
+    return {
+      ingestUrl: "https://metriquee.example.com/ingest",
+      connectionStringFormat: "https://<api-key>@metriquee.example.com/ingest",
+      configKey: "Metriquee:Sender:ConnectionString",
+    };
   if (path === "/api/settings/retention-defaults") return retentionDefaults;
 
   const app = /^\/api\/apps\/([^/]+)(\/.*)?$/.exec(path);

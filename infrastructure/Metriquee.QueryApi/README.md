@@ -58,6 +58,7 @@ app reports as resource tags — see `GET .../dimensions`).
 | GET / POST | `/api/apps/{appId}/alerts/rules` | List rules for an app (incl. global) / create one scoped to it. |
 | PUT / DELETE | `/api/alerts/rules/{id}` | Update / delete a rule. `conditionType` ∈ new-exception-issue, exception-regression, health-degraded, error-rate, latency-p95, no-data, cpu, memory. |
 | GET | `/api/apps/{appId}/alerts/history` | Fired / recovered alerts for an app, most-recent-first (`from`/`to`, `cursor`, `limit`). Each: `{ id, ruleName, conditionType, severity, summary, observed?, environment?, isRecovery, firedAt, deliveries[] }`; a delivery is `{ channelId, channelName, type, success, error? }`. |
+| GET | `/api/connection` | Settings → Connection: the ingest address and the shape of an app's connection string (`<api-key>` where the key goes). |
 | GET | `/api/storage` | Settings → Storage: default retention, every app's retention, estimated Mongo and search size. |
 | GET | `/api/admin/apps` | Read-only admin. |
 | GET | `/api/version` | Build this container is running (`version`, `revision`). Baked in at image build time; `0.0.0-dev` for source builds. Authenticated on purpose — an exact version is a targeting aid on a public instance. |

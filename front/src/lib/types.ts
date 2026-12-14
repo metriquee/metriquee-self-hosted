@@ -560,6 +560,13 @@ export interface VersionResponse {
   revision: string;
 }
 
+// Where apps send telemetry, and the connection string they need (the key goes where <api-key> is).
+export interface ConnectionInfo {
+  ingestUrl: string;
+  connectionStringFormat: string;
+  configKey: string;
+}
+
 // ---- Pagination envelope ----
 export interface Paged<T> {
   items: T[];
