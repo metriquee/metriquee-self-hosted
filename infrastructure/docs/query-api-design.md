@@ -343,6 +343,17 @@ Errors: `400` (bad series/step), `401`, `404`, `503`.
 
 `current` = latest `health_events` doc (per category merged) incl. its `entries`. Errors as above.
 
+### Export (CSV / JSON)
+| Method | Path | Query | Success `200` |
+|---|---|---|---|
+| GET | `/api/apps/{appId}/http/export` | `format=csv\|json` + the `/http` list filters | file `requests-{app}-{time}.csv/json` |
+| GET | `/api/apps/{appId}/exceptions/export` | `format` + the `/exceptions` list filters | file `exceptions-…` |
+| GET | `/api/apps/{appId}/logs/export` | `format` + the `/logs` list filters | file `logs-…` |
+
+Same rows and order as the lists, streamed in pages of 1000 and capped at 100,000 rows. Every role may export
+what it can read (API tokens too). CSV is UTF-8 with a byte-order mark and CRLF rows; nested values are JSON,
+and a cell starting with `=`, `+`, `-`, `@` (other than a number) gets a leading `'` so spreadsheets do not run it.
+
 ### Uptime checks and SLOs (per app; reads for everyone, changes for admins)
 | Method | Path | Body / query | Success `200` |
 |---|---|---|---|

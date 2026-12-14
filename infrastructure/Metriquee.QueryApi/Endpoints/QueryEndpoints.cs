@@ -291,6 +291,80 @@ public static class QueryEndpoints
     private static readonly string RetentionError =
         $"Each retention must be a number of days from {RetentionPolicy.MinDays} to {RetentionPolicy.MaxDays}, or null for no limit.";
 
+    /// <summary>The request list's <c>status</c> and <c>tag</c> filters (shared with its export).</summary>
+    internal static bool TryHttpFilters(string? status, string? tag, out StatusFilter? statusFilter,
+        out (string, string)? tagFilter, out IResult error)
+    {
+        statusFilter = null;
+        tagFilter = null;
+        error = Results.Empty;
+        if (!string.IsNullOrEmpty(status))
+        {
+            if (!StatusFilter.TryParse(status, out var parsed, out var statusError))
+            {
+                error = ApiResults.BadRequest(statusError!);
+                return false;
+            }
+
+            statusFilter = parsed;
+        }
+
+        // tag=key:value matches requests carrying that tag (IMetriquee.SetTag).
+        if (!string.IsNullOrEmpty(tag))
+        {
+            var colon = tag.IndexOf(':');
+            if (colon <= 0 || !EventContext.IsSafeKey(tag[..colon]))
+            {
+                error = ApiResults.BadRequest("Parameter 'tag' must look like key:value.");
+                return false;
+            }
+
+            tagFilter = (tag[..colon], tag[(colon + 1)..]);
+        }
+
+        return true;
+    }
+
+    /// <summary>The log list's level and property filters (shared with its export).</summary>
+    internal static bool TryLogFilters(string? level, string? minLevel, string[]? prop,
+        out IReadOnlyList<string>? levels, out IReadOnlyList<(string, string)> properties, out IResult error)
+    {
+        levels = null;
+        properties = [];
+        error = Results.Empty;
+        if (!string.IsNullOrWhiteSpace(level))
+        {
+            var parsed = level.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(l => (Raw: l, Level: LogLevels.Normalize(l))).ToList();
+            if (parsed.FirstOrDefault(p => p.Level is null) is { Raw: { } bad })
+            {
+                error = ApiResults.BadRequest($"Unknown level '{bad}'.");
+                return false;
+            }
+
+            levels = parsed.Select(p => p.Level!).Distinct().ToList();
+        }
+        else if (!string.IsNullOrWhiteSpace(minLevel))
+        {
+            if (LogLevels.Normalize(minLevel) is not { } min)
+            {
+                error = ApiResults.BadRequest($"Unknown level '{minLevel}'.");
+                return false;
+            }
+
+            levels = LogLevels.AtLeast(min);
+        }
+
+        if (!LogReads.TryParseProperties(prop, out var props, out var propError))
+        {
+            error = ApiResults.BadRequest(propError!);
+            return false;
+        }
+
+        properties = props;
+        return true;
+    }
+
     private static void MapHttp(RouteGroupBuilder api)
     {
         api.MapGet("/apps/{appId}/http", async Task<IResult> (
@@ -301,23 +375,8 @@ public static class QueryEndpoints
             if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
             if (!TryRange(from, to, limits.Value, out var range, out var rangeError)) return rangeError;
 
-            StatusFilter? statusFilter = null;
-            if (!string.IsNullOrEmpty(status))
-            {
-                if (!StatusFilter.TryParse(status, out var parsed, out var statusError))
-                    return ApiResults.BadRequest(statusError!);
-                statusFilter = parsed;
-            }
-
-            // tag=key:value matches requests carrying that tag (IMetriquee.SetTag).
-            (string, string)? tagFilter = null;
-            if (!string.IsNullOrEmpty(tag))
-            {
-                var colon = tag.IndexOf(':');
-                if (colon <= 0 || !EventContext.IsSafeKey(tag[..colon]))
-                    return ApiResults.BadRequest("Parameter 'tag' must look like key:value.");
-                tagFilter = (tag[..colon], tag[(colon + 1)..]);
-            }
+            if (!TryHttpFilters(status, tag, out var statusFilter, out var tagFilter, out var filterError))
+                return filterError;
 
             Cursor? keyset = null;
             if (Cursor.TryDecode(cursor, out var c)) keyset = c;
@@ -523,24 +582,8 @@ public static class QueryEndpoints
             if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
             if (!TryRange(from, to, limits.Value, out var range, out var rangeError)) return rangeError;
 
-            IReadOnlyList<string>? levels = null;
-            if (!string.IsNullOrWhiteSpace(level))
-            {
-                var parsed = level.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                    .Select(l => (Raw: l, Level: LogLevels.Normalize(l))).ToList();
-                if (parsed.FirstOrDefault(p => p.Level is null) is { Raw: { } bad })
-                    return ApiResults.BadRequest($"Unknown level '{bad}'.");
-                levels = parsed.Select(p => p.Level!).Distinct().ToList();
-            }
-            else if (!string.IsNullOrWhiteSpace(minLevel))
-            {
-                if (LogLevels.Normalize(minLevel) is not { } min)
-                    return ApiResults.BadRequest($"Unknown level '{minLevel}'.");
-                levels = LogLevels.AtLeast(min);
-            }
-
-            if (!LogReads.TryParseProperties(prop, out var properties, out var propError))
-                return ApiResults.BadRequest(propError!);
+            if (!TryLogFilters(level, minLevel, prop, out var levels, out var properties, out var filterError))
+                return filterError;
 
             Cursor? keyset = null;
             if (Cursor.TryDecode(cursor, out var c)) keyset = c;

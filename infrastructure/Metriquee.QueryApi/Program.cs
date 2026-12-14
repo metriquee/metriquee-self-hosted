@@ -136,6 +136,7 @@ app.MapSsoEndpoints();
 app.MapUserEndpoints();
 app.MapQueryEndpoints();
 app.MapUptimeSloEndpoints();
+app.MapExportEndpoints();
 
 app.Run();
 return 0;

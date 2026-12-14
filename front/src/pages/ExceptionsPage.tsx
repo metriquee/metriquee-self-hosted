@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useApp } from "../lib/appContext";
-import { useExceptions } from "../lib/hooks";
+import { useExceptions, useExportUrl } from "../lib/hooks";
+import { ExportMenu } from "../components/ExportMenu";
 import { rangePreset } from "../lib/time";
 import { exceptionLevelColor, fmtNum, issueStatusMeta, relTime } from "../lib/format";
 import type { ExceptionGroup } from "../lib/types";
@@ -15,16 +16,21 @@ export function ExceptionsPage() {
   const navigate = useNavigate();
   const { range } = useApp();
   const [status, setStatus] = useState("all");
-  const query = useExceptions(appId, { status: status === "all" ? undefined : status });
+  const filters = useMemo(() => ({ status: status === "all" ? undefined : status }), [status]);
+  const query = useExceptions(appId, filters);
+  const exportUrl = useExportUrl("exceptions", appId, filters);
   const rows = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data]);
 
   return (
     <div style={{ padding: "18px 22px 40px" }}>
-      <div style={{ marginBottom: 14 }}>
-        <h1 style={{ margin: 0, fontSize: "var(--fs-subtitle)", fontWeight: "var(--fw-bold)" }}>Exceptions</h1>
-        <p style={{ margin: "4px 0 0", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
-          Grouped by type &amp; message · {rangePreset(range).longLabel}
-        </p>
+      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 14 }}>
+        <div>
+          <h1 style={{ margin: 0, fontSize: "var(--fs-subtitle)", fontWeight: "var(--fw-bold)" }}>Exceptions</h1>
+          <p style={{ margin: "4px 0 0", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
+            Grouped by type &amp; message · {rangePreset(range).longLabel}
+          </p>
+        </div>
+        <ExportMenu url={exportUrl} />
       </div>
 
       {/* pill-tab group — the dark fill marks the active filter */}

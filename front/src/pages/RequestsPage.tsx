@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
-import { useHttpList, type HttpFilters } from "../lib/hooks";
+import { useHttpList, type HttpFilters, useExportUrl } from "../lib/hooks";
+import { ExportMenu } from "../components/ExportMenu";
 import { durColor, fmtClock, fmtMs, fmtNum, methodColor, statusColor } from "../lib/format";
 import type { HttpListItem } from "../lib/types";
 import { RequestDrawer } from "../components/RequestDrawer";
@@ -60,6 +61,7 @@ export function RequestsPage() {
   };
 
   const query = useHttpList(appId, filters);
+  const exportUrl = useExportUrl("http", appId, filters);
   const rows = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data]);
 
   const sorted = useMemo(() => {
@@ -203,6 +205,9 @@ export function RequestsPage() {
             Clear
           </button>
         )}
+        <div style={{ marginLeft: "auto" }}>
+          <ExportMenu url={exportUrl} />
+        </div>
       </div>
 
       <Card style={{ overflow: "hidden" }}>

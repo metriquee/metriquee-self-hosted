@@ -8,10 +8,10 @@ import {
   useQueryClient,
   type UseInfiniteQueryResult,
 } from "@tanstack/react-query";
-import { ApiError, api, type Query } from "./api";
+import { ApiError, api, buildUrl, type Query } from "./api";
 import { useApp } from "./appContext";
 import { queryClient } from "./queryClient";
-import { rangeToFromTo, suggestStep } from "./time";
+import { rangeToFromTo, suggestStep, type RangeKey } from "./time";
 import type {
   AlertChannel,
   AlertHistoryEntry,
@@ -356,22 +356,7 @@ export function useHttpList(
     queryKey: ["http", appId, range, env, release, filters],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) => {
-      const { from, to } = rangeToFromTo(range);
-      const q: Query = {
-        from,
-        to,
-        env,
-        release,
-        path: filters.path,
-        route: filters.route,
-        method: filters.method,
-        status: filters.status,
-        minDuration: filters.minDuration,
-        user: filters.user,
-        tag: filters.tag,
-        cursor: pageParam,
-        limit: 50,
-      };
+      const q: Query = { ...httpQuery(range, env, release, filters), cursor: pageParam, limit: 50 };
       return api.get<Paged<HttpListItem>>(`/api/apps/${appId}/http`, q, signal);
     },
     getNextPageParam: (last) => last.nextCursor ?? undefined,
@@ -412,19 +397,7 @@ export function useExceptions(appId: string, filters: ExceptionFilters = {}) {
     queryKey: ["exceptions", appId, range, env, release, filters],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) => {
-      const { from, to } = rangeToFromTo(range);
-      const q: Query = {
-        from,
-        to,
-        env,
-        release,
-        type: filters.type,
-        path: filters.path,
-        status: filters.status,
-        assignee: filters.assignee,
-        cursor: pageParam,
-        limit: 50,
-      };
+      const q: Query = { ...exceptionsQuery(range, env, release, filters), cursor: pageParam, limit: 50 };
       return api.get<Paged<ExceptionGroup>>(`/api/apps/${appId}/exceptions`, q, signal);
     },
     getNextPageParam: (last) => last.nextCursor ?? undefined,
@@ -586,20 +559,7 @@ export function useLogs(
     queryKey: ["logs", appId, range, env, release, filters],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) => {
-      const { from, to } = rangeToFromTo(range);
-      const q: Query = {
-        from,
-        to,
-        env,
-        release,
-        minLevel: filters.minLevel,
-        category: filters.category,
-        q: filters.q,
-        traceId: filters.traceId,
-        prop: filters.prop,
-        cursor: pageParam,
-        limit: 100,
-      };
+      const q: Query = { ...logsQuery(range, env, release, filters), cursor: pageParam, limit: 100 };
       return api.get<Paged<LogEntry>>(`/api/apps/${appId}/logs`, q, signal);
     },
     getNextPageParam: (last) => last.nextCursor ?? undefined,
@@ -1040,4 +1000,65 @@ export function useDeleteSlo(appId: string) {
     mutationFn: (id: string) => api.del<void>(`/api/apps/${appId}/slos/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["slos", appId] }),
   });
+}
+
+// ---- The list filters as Query API parameters (the lists and their CSV/JSON export share them) ----
+type Scope = string | null | undefined;
+
+function httpQuery(range: RangeKey, env: Scope, release: Scope, f: HttpFilters): Query {
+  const { from, to } = rangeToFromTo(range);
+  return {
+    from,
+    to,
+    env,
+    release,
+    path: f.path,
+    route: f.route,
+    method: f.method,
+    status: f.status,
+    minDuration: f.minDuration,
+    user: f.user,
+    tag: f.tag,
+  };
+}
+
+function exceptionsQuery(range: RangeKey, env: Scope, release: Scope, f: ExceptionFilters): Query {
+  const { from, to } = rangeToFromTo(range);
+  return { from, to, env, release, type: f.type, path: f.path, status: f.status, assignee: f.assignee };
+}
+
+function logsQuery(range: RangeKey, env: Scope, release: Scope, f: LogFilters): Query {
+  const { from, to } = rangeToFromTo(range);
+  return {
+    from,
+    to,
+    env,
+    release,
+    minLevel: f.minLevel,
+    category: f.category,
+    q: f.q,
+    traceId: f.traceId,
+    prop: f.prop,
+  };
+}
+
+export type ExportFormat = "csv" | "json";
+
+// A download link for the list as it is filtered now (up to 100,000 rows). The time window is taken when the
+// link is built, so call it on click.
+export function useExportUrl(
+  kind: "http" | "exceptions" | "logs",
+  appId: string,
+  filters: HttpFilters | ExceptionFilters | LogFilters,
+): (format: ExportFormat) => string {
+  const { range, env, release } = useApp();
+  return (format) => {
+    const q =
+      kind === "http"
+        ? httpQuery(range, env, release, filters as HttpFilters)
+        : kind === "exceptions"
+          ? exceptionsQuery(range, env, release, filters as ExceptionFilters)
+          : logsQuery(range, env, release, filters as LogFilters);
+    return buildUrl(`/api/apps/${appId}/${kind}/export`, { ...q, format });
+  };
 }

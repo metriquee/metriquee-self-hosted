@@ -5,6 +5,7 @@ using Metriquee.QueryApi.Apps;
 using Metriquee.QueryApi.Audit;
 using Metriquee.QueryApi.Auth;
 using Metriquee.QueryApi.Common;
+using Metriquee.QueryApi.Endpoints;
 using Metriquee.QueryApi.Models;
 using Metriquee.QueryApi.Storage;
 using Metriquee.Shared.Apps;
@@ -298,6 +299,60 @@ public class QueryApiTests(MongoFixture mongo)
         Assert.Equal(0.2, http.GetProperty("errorRate5xx").GetDouble(), 3);
         var endpoints = await client.GetFromJsonAsync<List<EndpointAggregate>>($"/api/apps/{AppId}/endpoints{Window()}", Json);
         Assert.Equal(5, Assert.Single(endpoints!).Count);
+    }
+
+    [SkippableFact]
+    public async Task Lists_export_as_csv_or_json_with_their_filters_across_pages()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var now = DateTimeOffset.UtcNow;
+        // More than one export page (1000 rows), plus a path a spreadsheet would run as a formula.
+        var rows = Enumerable.Range(0, 1204).Select(i => Http($"/items/{i}", "GET", 200, 5, now.AddMilliseconds(-i), $"t{i}"))
+            .Append(Http("=HYPERLINK(\"x\",\"y\")", "POST", 500, 9, now, "t-formula")).ToList();
+        await ctx.Http().InsertManyAsync(rows);
+        await ctx.Logs().InsertManyAsync([
+            new LogEventReadModel { Id = ObjectId.GenerateNewId(), AppId = AppId, Timestamp = now, Level = "Error",
+                Category = "Billing", Message = "Card, declined\nretry" },
+            new LogEventReadModel { Id = ObjectId.GenerateNewId(), AppId = AppId, Timestamp = now, Level = "Information",
+                Category = "Billing", Message = "ok" }
+        ]);
+
+        var client = await AuthedAsync(ctx);
+        var csv = await client.GetAsync($"/api/apps/{AppId}/http/export{Window()}&format=csv");
+        csv.EnsureSuccessStatusCode();
+        Assert.Equal("text/csv", csv.Content.Headers.ContentType!.MediaType);
+        Assert.StartsWith($"requests-{AppId}-", csv.Content.Headers.ContentDisposition!.FileNameStar ?? csv.Content.Headers.ContentDisposition.FileName);
+        var lines = (await csv.Content.ReadAsStringAsync()).TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(1 + 1205, lines.Length);
+        Assert.Contains("path", lines[0].Split(','));
+        Assert.Contains(lines, l => l.Contains("\"'=HYPERLINK(\"\"x\"\",\"\"y\"\")\""));
+
+        var json = await client.GetFromJsonAsync<List<HttpListItem>>($"/api/apps/{AppId}/http/export{Window()}&format=json&status=5xx", Json);
+        Assert.Equal("POST", Assert.Single(json!).Method);
+
+        var logs = await (await client.GetAsync($"/api/apps/{AppId}/logs/export{Window()}&minLevel=error")).Content.ReadAsStringAsync();
+        Assert.Contains("\"Card, declined\nretry\"", logs);
+        Assert.DoesNotContain(",ok,", logs);
+
+        var exceptions = await client.GetAsync($"/api/apps/{AppId}/exceptions/export{Window()}&format=json");
+        exceptions.EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync($"/api/apps/{AppId}/logs/export{Window()}&format=xml")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync($"/api/apps/{AppId}/http/export{Window()}&tag=bad")).StatusCode);
+    }
+
+    [Fact]
+    public void Csv_cells_are_quoted_and_formulas_defused()
+    {
+        Assert.Equal("plain", ExportEndpoints.Csv("plain"));
+        Assert.Equal("\"a,b\"", ExportEndpoints.Csv("a,b"));
+        Assert.Equal("\"say \"\"hi\"\"\"", ExportEndpoints.Csv("say \"hi\""));
+        Assert.Equal("'@SUM(A1)", ExportEndpoints.Csv("@SUM(A1)"));
+        Assert.Equal("-12.5", ExportEndpoints.Csv("-12.5"));
+        Assert.Equal("2026-01-02T03:04:05.0000000+00:00",
+            ExportEndpoints.Cell(new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero)));
+        Assert.Equal("{\"a\":\"b\"}", ExportEndpoints.Cell(new Dictionary<string, string> { ["a"] = "b" }));
+        Assert.Equal("1.5", ExportEndpoints.Cell(1.5));
     }
 
     [SkippableFact]
