@@ -163,7 +163,6 @@ services:
   # MongoDB (primary DB)
   # -------------------------
   mongo:
-    # 8.3.9 or later: earlier 8.x builds refuse to start on Linux kernels 6.19 and newer (SERVER-121912).
     image: mongo:8.3.13
     container_name: mongo
     restart: unless-stopped
@@ -174,6 +173,10 @@ services:
     environment:
       MONGO_INITDB_ROOT_USERNAME: "${MONGO_USER:-root}"
       MONGO_INITDB_ROOT_PASSWORD: "${MONGO_PASSWORD:?set it in .env}"
+      # mongod refuses to start on Linux kernels 6.19 to 7.0.13 (SERVER-121912: its allocator's per-CPU
+      # caches clash with the kernel's rseq). Letting glibc own rseq makes the allocator use per-thread
+      # caches instead, so it starts on every kernel, at a small cost in allocation speed.
+      GLIBC_TUNABLES: "glibc.pthread.rseq=1"
     volumes:
       - mongo_data:/data/db
     healthcheck:

@@ -48,7 +48,10 @@ public sealed partial class WorkerFixture : IAsyncLifetime
     {
         try
         {
-            _mongo = new MongoDbBuilder("mongo:8.3.13").Build();
+            _mongo = new MongoDbBuilder("mongo:8.3.13")
+                // Starts on Linux 6.19+ kernels too (see the mongo service in docker-compose.yml).
+                .WithEnvironment("GLIBC_TUNABLES", "glibc.pthread.rseq=1")
+                .Build();
             _rabbit = new RabbitMqBuilder("rabbitmq:4.3.2-management")
                 .WithUsername(RabbitUser).WithPassword(RabbitPassword).Build();
             _elastic = new ContainerBuilder("docker.elastic.co/elasticsearch/elasticsearch:9.5.7")
