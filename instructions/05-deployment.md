@@ -246,6 +246,26 @@ Authentik…) under **Settings → Single sign-on**. SAML is not supported.
 Accounts are matched by email; providers that report `email_verified` must have verified it. The flow is the
 authorization code flow with PKCE, and the sign-in is recorded in the audit log with method `sso`.
 
+## Traces from OpenTelemetry (OTLP)
+
+The ingest endpoint also takes OpenTelemetry traces over OTLP/HTTP, so any official OpenTelemetry SDK or
+the OpenTelemetry Collector can send spans to an app. The .NET SDK does this by itself (`opts.Tracing`).
+For anything else, point the OTLP trace exporter at `https://<your host>/ingest/v1/traces` and send the
+app's ingest key as a header:
+
+```bash
+OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=https://metriquee.example.com/ingest/v1/traces
+OTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf      # or http/json; gRPC is not accepted
+OTEL_EXPORTER_OTLP_TRACES_HEADERS=X-Api-Key=<ingest key>
+OTEL_SERVICE_NAME=checkout
+OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=production,service.version=1.4.2
+```
+
+`deployment.environment.name` (or `deployment.environment`), `service.version` and `host.name` become the
+spans' environment, release and host. Spans are kept as long as the app keeps its requests, and show as a
+waterfall on the trace page, next to the requests and exceptions of the same trace id. A span keeps
+at most 64 attributes (values cut at 4 KB) and 32 events; one request is at most 10 MB, as for the SDK.
+
 ## Building from source
 
 Only for modifying Metriquee itself. The overlay adds the `build:` blocks back and retags the results

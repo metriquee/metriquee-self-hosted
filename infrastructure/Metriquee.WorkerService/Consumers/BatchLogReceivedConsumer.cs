@@ -34,6 +34,7 @@ public sealed class BatchLogReceivedConsumer(
     private const string HealthEventsCollection = TelemetryCollections.HealthEvents;
     private const string SdkDropsCollection = TelemetryCollections.SdkDrops;
     private const string LogEventsCollection = TelemetryCollections.LogEvents;
+    private const string SpansCollection = TelemetryCollections.Spans;
 
     // Text a log entry contributes to full-text search: message, properties and the exception, capped.
     private const int MaxLogSearchText = 16 * 1024;
@@ -53,13 +54,14 @@ public sealed class BatchLogReceivedConsumer(
         var appId = batch.AppId;
         // Per batch, so Debug: at Information they would fill the console and system_logs under load.
         logger.LogDebug(
-            "Processing batch from app {AppId}: {Http} http, {Exception} exception, {Metrics} metrics, {Health} health, {Logs} log",
+            "Processing batch from app {AppId}: {Http} http, {Exception} exception, {Metrics} metrics, {Health} health, {Logs} log, {Spans} span",
             appId,
             batch.HttpEvents.Count,
             batch.ExceptionEvents.Count,
             batch.MetricsEvents.Count,
             batch.HealthEvents.Count,
-            batch.LogEvents.Count);
+            batch.LogEvents.Count,
+            batch.Spans.Count);
 
         // The batch is stored under the app's retention. A batch of an app that is deleted or being deleted
         // (its batches were still queued) is dropped, or it would outlive the deletion.
@@ -97,12 +99,15 @@ public sealed class BatchLogReceivedConsumer(
         var logs = batch.LogEvents.Count > 0
             ? ProcessLogEvents(appId, tags, messageKey, batch.LogEvents, search, ct)
             : Task.CompletedTask;
+        var spans = batch.Spans.Count > 0
+            ? ProcessSpans(appId, tags, batch.Spans, ct)
+            : Task.CompletedTask;
         var drops = batch.DroppedEvents is > 0
             ? RecordDroppedEvents(batch, messageKey, retention, ct)
             : Task.CompletedTask;
         try
         {
-            await Task.WhenAll(http, exceptions, metrics, health, logs, drops);
+            await Task.WhenAll(http, exceptions, metrics, health, logs, spans, drops);
         }
         finally
         {
@@ -643,6 +648,41 @@ public sealed class BatchLogReceivedConsumer(
         search.Start(searchDocs); // indexed while the Mongo writes below run
         await InsertNewAsync(LogEventsCollection, documents, d => d.Id, ct);
     }
+
+    // OTLP spans. The _id comes from the app, trace and span ids, so an exporter's retry stores a span once.
+    private async Task ProcessSpans(string appId, ResourceTags tags, List<SpanDto> spans, CancellationToken ct)
+    {
+        var documents = spans.Select(s => new SpanDocument
+        {
+            Id = SpanId(appId, s.TraceId, s.SpanId),
+            AppId = appId,
+            ExpireAt = tags.Retention.ExpireAt(RetentionKind.Http, s.StartTime),
+            Environment = tags.Environment,
+            Release = tags.Release,
+            Host = tags.Host,
+            TraceId = s.TraceId,
+            SpanId = s.SpanId,
+            ParentSpanId = s.ParentSpanId,
+            Name = s.Name,
+            Kind = s.Kind,
+            Timestamp = s.StartTime,
+            DurationMs = s.DurationMs,
+            Status = s.Status,
+            StatusMessage = s.StatusMessage,
+            Service = s.Service,
+            Scope = s.Scope,
+            Attributes = s.Attributes?.ToDictionary(),
+            Events = s.Events?.Select(e => new SpanEventDocument
+            {
+                Timestamp = e.Timestamp, Name = e.Name, Attributes = e.Attributes?.ToDictionary()
+            }).ToList()
+        }).ToList();
+
+        await InsertNewAsync(SpansCollection, documents, d => d.Id, ct);
+    }
+
+    internal static ObjectId SpanId(string appId, string traceId, string spanId) =>
+        new(SHA256.HashData(Encoding.UTF8.GetBytes($"{appId}:span:{traceId}:{spanId}")).AsSpan(0, 12).ToArray());
 
     // Property names become Mongo field names: no empty names, '$' prefixes or dots.
     private static bool IsSafeFieldName(string name) =>

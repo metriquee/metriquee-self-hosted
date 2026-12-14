@@ -339,6 +339,26 @@ export interface TraceResponse {
   traceId: string;
   httpEvents: HttpListItem[];
   exceptions: ExceptionOccurrence[];
+  spans: Span[];
+}
+
+// One OpenTelemetry span of a trace (sent over OTLP).
+export interface Span {
+  spanId: string;
+  parentSpanId: string | null;
+  name: string;
+  kind: "internal" | "server" | "client" | "producer" | "consumer" | string;
+  start: string;
+  durationMs: number;
+  status: "unset" | "ok" | "error" | string;
+  statusMessage: string | null;
+  service: string | null;
+  scope: string | null;
+  environment: string | null;
+  release: string | null;
+  host: string | null;
+  attributes: Record<string, string> | null;
+  events: { timestamp: string; name: string; attributes: Record<string, string> | null }[] | null;
 }
 
 // ---- Metrics ----

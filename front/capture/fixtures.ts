@@ -10,6 +10,8 @@
 
 import type {
   AlertChannel,
+  Span,
+  SsoSettings,
   AlertHistoryEntry,
   AlertRule,
   AppRetention,
@@ -633,7 +635,68 @@ export const trace: TraceResponse = {
     },
   ],
   exceptions: exceptionDetail.occurrences.slice(0, 1),
+  spans: traceSpans(),
 };
+
+// The featured request as OpenTelemetry spans: the server span, a database read, and the payment
+// provider call that timed out after 5 s.
+function traceSpans(): Span[] {
+  const t0 = NOW - 1000 * 60 * 4;
+  const span = (
+    spanId: string,
+    parentSpanId: string | null,
+    name: string,
+    kind: Span["kind"],
+    startMs: number,
+    durationMs: number,
+    extra: Partial<Span> = {},
+  ): Span => ({
+    spanId,
+    parentSpanId,
+    name,
+    kind,
+    start: new Date(t0 + startMs).toISOString(),
+    durationMs,
+    status: "unset",
+    statusMessage: null,
+    service: "payments-api",
+    scope: "Microsoft.AspNetCore",
+    environment: "production",
+    release: "2026.8.1",
+    host: "payments-api-7d9f4b6c8-x2mkq",
+    attributes: null,
+    events: null,
+    ...extra,
+  });
+  return [
+    span("a1b2c3d4e5f60718", null, "POST /api/v1/payments", "server", 0, 5_012, {
+      status: "error",
+      attributes: {
+        "http.request.method": "POST",
+        "http.route": "/api/v1/payments",
+        "http.response.status_code": "500",
+      },
+    }),
+    span("a1b2c3d4e5f60719", "a1b2c3d4e5f60718", "SELECT customers", "client", 3.2, 4.1, {
+      scope: "Npgsql",
+      attributes: { "db.system": "postgresql", "db.operation.name": "SELECT" },
+    }),
+    span("a1b2c3d4e5f6071a", "a1b2c3d4e5f60718", "authorize card", "internal", 8.5, 5_001, { scope: "Payments" }),
+    span("a1b2c3d4e5f6071b", "a1b2c3d4e5f6071a", "POST api.stripe.com", "client", 9.1, 5_000, {
+      status: "error",
+      statusMessage: "The operation was canceled.",
+      scope: "System.Net.Http",
+      attributes: { "http.request.method": "POST", "server.address": "api.stripe.com" },
+      events: [
+        {
+          timestamp: new Date(t0 + 5_009).toISOString(),
+          name: "exception",
+          attributes: { "exception.type": "System.Threading.Tasks.TaskCanceledException" },
+        },
+      ],
+    }),
+  ];
+}
 
 // ---------------------------------------------------------------- health
 
@@ -1242,11 +1305,28 @@ const paged = <T>(items: T[]): Paged<T> => ({ items, nextCursor: null });
  * screenshot run does not exercise, which the mock surfaces as a 404 so a
  * missing fixture is visible rather than silently empty.
  */
+const ssoSettings: SsoSettings = {
+  enabled: false,
+  displayName: "",
+  authority: "",
+  clientId: "",
+  clientSecret: null,
+  newUsers: "invited",
+  allowedDomains: [],
+  passwordForEveryone: true,
+  redirectUri: "https://metriquee.example.com/api/auth/sso/callback",
+  updatedAt: null,
+  updatedBy: null,
+};
+
 export function resolveFixture(method: string, path: string): unknown {
   if (method !== "GET") return null; // mutations succeed with an empty body
 
   if (path === "/api/auth/me") return { email: "operator@example.com", role: "superadmin" };
   if (path === "/api/auth/sessions") return [];
+  if (path === "/api/auth/tokens") return [];
+  if (path === "/api/auth/sso") return { enabled: false, displayName: null };
+  if (path === "/api/settings/sso") return ssoSettings;
   if (path === "/api/users") return { users: [], invites: [] };
   if (path === "/api/system/dead-letters")
     return [
@@ -1282,6 +1362,7 @@ export function resolveFixture(method: string, path: string): unknown {
     if (rest === "/retention") return appRetention;
     if (rest.startsWith("/http/")) return httpDetail;
     if (rest.startsWith("/traces/")) return trace;
+    if (rest === "/uptime" || rest === "/slos") return [];
 
     const group = /^\/exceptions\/([^/]+)$/.exec(rest);
     if (group) {

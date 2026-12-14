@@ -28,6 +28,7 @@ public static class TelemetryCollections
     public const string HealthEvents = "health_events";
     public const string LogEvents = "log_events";
     public const string SdkDrops = "sdk_drops";
+    public const string Spans = "spans";
 
     /// <summary>The field every expiring document carries (TTL index, expireAfterSeconds 0).</summary>
     public const string ExpireAtField = "ExpireAt";
@@ -38,6 +39,8 @@ public static class TelemetryCollections
         new(HttpBodies, RetentionKind.Http, "Timestamp"),
         new(HttpRollups.Minute, RetentionKind.Http, "T") { FixedDays = HttpRollups.MinuteDays },
         new(HttpRollups.Hour, RetentionKind.Http, "T"),
+        // OpenTelemetry spans are kept as long as the requests they belong to.
+        new(Spans, RetentionKind.Http, "Timestamp"),
         new(ExceptionEvents, RetentionKind.Exceptions, "Timestamp"),
         new(ExceptionIssues, RetentionKind.Exceptions, "LastSeen"),
         new(MetricsEvents, RetentionKind.Metrics, "Timestamp"),

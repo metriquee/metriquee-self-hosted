@@ -182,6 +182,7 @@ Common query params: `from`, `to` (UTC), `limit`, `cursor`. All responses are JS
 |---|---|---|---|---|
 | POST | `/api/logs` | `X-Api-Key` | `202 Accepted` (publishes batch) | `401` invalid key, `400` unparseable body |
 | GET | `/api/logs/config` | `X-Api-Key` | `{ version, logLevels:[{category, level}] }` with `ETag: "v<version>"`; `304` on a matching `If-None-Match` | `401` invalid key |
+| POST | `/v1/traces` (nginx: `/ingest/v1/traces`) | `X-Api-Key` | OTLP/HTTP trace export, `application/x-protobuf` or OTLP JSON, gzip allowed: `200` with an empty `ExportTraceServiceResponse` | `401` invalid key, `415` other content types, `400` malformed body, `429`/`503` with `Retry-After` |
 
 > Note: the prompt asks ingestion to return a `{accepted,rejected}` summary and skip malformed
 > *individual* events. Today the ingest API validates the envelope and enqueues the whole batch
@@ -293,9 +294,13 @@ Errors: `400` bad range, `401`, `404` unknown app, `503` storage.
 ### Trace correlation
 | Method | Path | Success `200` |
 |---|---|---|
-| GET | `/api/apps/{appId}/traces/{traceId}` | `{ traceId, httpEvents:[HttpListItem], exceptions:[ExceptionOccurrence] }` |
+| GET | `/api/apps/{appId}/traces/{traceId}` | `{ traceId, httpEvents:[HttpListItem], exceptions:[ExceptionOccurrence], spans:[SpanView] }` |
 
-Joins `http_events` + `exception_events` on `TraceId`. `404` if neither has the trace.
+Joins `http_events`, `exception_events` and `spans` on `TraceId`. `404` if none has the trace. `spans` (at most
+2000, by start time) are the OpenTelemetry spans received over OTLP: `{ spanId, parentSpanId, name, kind, start,
+durationMs, status, statusMessage, service, scope, environment, release, host, attributes, events }`. The
+dashboard draws them as a waterfall. Spans are stored in `spans` under the app's **requests** retention, with an
+`_id` from the app, trace and span ids, so an exporter's retry stores a span once.
 
 ### Logs
 | Method | Path | Query | Success `200` |

@@ -385,7 +385,28 @@ public sealed record SearchHit(
 public sealed record TraceResponse(
     string TraceId,
     IReadOnlyList<HttpListItem> HttpEvents,
-    IReadOnlyList<ExceptionOccurrence> Exceptions);
+    IReadOnlyList<ExceptionOccurrence> Exceptions,
+    IReadOnlyList<SpanView> Spans);
+
+// One OpenTelemetry span of a trace. Start is the span's start; ids are W3C hex.
+public sealed record SpanView(
+    string SpanId,
+    string? ParentSpanId,
+    string Name,
+    string Kind,
+    DateTimeOffset Start,
+    double DurationMs,
+    string Status,
+    string? StatusMessage,
+    string? Service,
+    string? Scope,
+    string? Environment,
+    string? Release,
+    string? Host,
+    IReadOnlyDictionary<string, string>? Attributes,
+    IReadOnlyList<SpanEventView>? Events);
+
+public sealed record SpanEventView(DateTimeOffset Timestamp, string Name, IReadOnlyDictionary<string, string>? Attributes);
 
 // ---- Metrics ----
 public sealed record SeriesPoint(DateTimeOffset T, double? V);

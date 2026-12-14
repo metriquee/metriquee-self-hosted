@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useTrace } from "../lib/hooks";
 import { durColor, exceptionLevelColor, fmtClock, fmtMs, methodColor, statusColor } from "../lib/format";
 import { RequestDrawer } from "../components/RequestDrawer";
+import { TraceWaterfall } from "../components/TraceWaterfall";
 import { Icon } from "../components/Icon";
 import { Card, CardHeader, EmptyState, ProblemBanner, Skeleton } from "../components/ui";
 
@@ -14,7 +15,7 @@ export function TracePage() {
   const [openId, setOpenId] = useState<string | null>(null);
 
   return (
-    <div style={{ padding: "18px 22px 40px", maxWidth: 980 }}>
+    <div style={{ padding: "18px 22px 40px", maxWidth: 1180 }}>
       <button
         onClick={() => navigate(`/apps/${appId}/requests`)}
         className="btn-ghost"
@@ -41,15 +42,16 @@ export function TracePage() {
         <Skeleton height={140} />
       ) : error ? (
         <ProblemBanner error={error} onRetry={() => refetch()} />
-      ) : !data || (data.httpEvents.length === 0 && data.exceptions.length === 0) ? (
+      ) : !data || (data.httpEvents.length === 0 && data.exceptions.length === 0 && data.spans.length === 0) ? (
         <Card>
           <EmptyState
             title="No events for this trace"
-            hint="The traceId did not match any HTTP or exception events in range."
+            hint="The traceId did not match any request, exception or span of this app."
           />
         </Card>
       ) : (
         <>
+          {data.spans.length > 0 && <TraceWaterfall spans={data.spans} />}
           <Card style={{ overflow: "hidden", marginBottom: 14 }}>
             <CardHeader title={`HTTP events · ${data.httpEvents.length}`} />
             {data.httpEvents.length === 0 ? (

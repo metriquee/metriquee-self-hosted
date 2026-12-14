@@ -1,6 +1,7 @@
 using Metriquee.Shared.Contracts;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
+using MongoDB.Bson.Serialization.Options;
 
 namespace Metriquee.QueryApi.Storage;
 
@@ -144,4 +145,40 @@ public sealed class LogEventReadModel
     public string? Exception { get; set; }
     public string? TraceId { get; set; }
     public string? SpanId { get; set; }
+}
+
+[BsonIgnoreExtraElements]
+public sealed class SpanReadModel
+{
+    [BsonId] public ObjectId Id { get; set; }
+    public string AppId { get; set; } = "";
+    public string? Environment { get; set; }
+    public string? Release { get; set; }
+    public string? Host { get; set; }
+    public string TraceId { get; set; } = "";
+    public string SpanId { get; set; } = "";
+    public string? ParentSpanId { get; set; }
+    public string Name { get; set; } = "";
+    public string Kind { get; set; } = "";
+    public DateTimeOffset Timestamp { get; set; }
+    public double DurationMs { get; set; }
+    public string Status { get; set; } = "";
+    public string? StatusMessage { get; set; }
+    public string? Service { get; set; }
+    public string? Scope { get; set; }
+
+    [BsonDictionaryOptions(DictionaryRepresentation.ArrayOfDocuments)]
+    public Dictionary<string, string>? Attributes { get; set; }
+
+    public List<SpanEventReadModel>? Events { get; set; }
+}
+
+[BsonIgnoreExtraElements]
+public sealed class SpanEventReadModel
+{
+    public DateTimeOffset Timestamp { get; set; }
+    public string Name { get; set; } = "";
+
+    [BsonDictionaryOptions(DictionaryRepresentation.ArrayOfDocuments)]
+    public Dictionary<string, string>? Attributes { get; set; }
 }

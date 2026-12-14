@@ -26,6 +26,7 @@ public sealed class WorkerTests(WorkerFixture fixture)
     private static BatchLogReceived Batch(string appId, DateTimeOffset at, Guid? seed = null)
     {
         var ids = Enumerable.Range(0, 8).Select(i => Id(seed ?? Guid.NewGuid(), i)).ToList();
+        var traceId = ids[0].ToString("N");
         return new BatchLogReceived
         {
             AppId = appId,
@@ -63,7 +64,23 @@ public sealed class WorkerTests(WorkerFixture fixture)
             {
                 Id = ids[6 + i], Timestamp = at, Level = "Information", Category = "Shop.Orders",
                 Message = $"Order {i} placed"
-            }).ToList()
+            }).ToList(),
+            Spans =
+            [
+                new SpanDto
+                {
+                    TraceId = traceId, SpanId = "00f067aa0ba902b7", Name = "GET /orders/{id}", Kind = "server",
+                    StartTime = at, DurationMs = 12, Status = "ok", Service = "orders",
+                    Attributes = new Dictionary<string, string> { ["http.route"] = "/orders/{id}" }
+                },
+                new SpanDto
+                {
+                    TraceId = traceId, SpanId = "00f067aa0ba902b8", ParentSpanId = "00f067aa0ba902b7",
+                    Name = "SELECT orders", Kind = "client", StartTime = at.AddMilliseconds(2), DurationMs = 7,
+                    Status = "error", StatusMessage = "timeout", Service = "orders",
+                    Events = [new SpanEventItemDto { Timestamp = at.AddMilliseconds(5), Name = "exception" }]
+                }
+            ]
         };
     }
 
@@ -152,10 +169,19 @@ public sealed class WorkerTests(WorkerFixture fixture)
 
         foreach (var collection in new[]
                  {
-                     TelemetryCollections.MetricsEvents, TelemetryCollections.HealthEvents, TelemetryCollections.LogEvents
+                     TelemetryCollections.MetricsEvents, TelemetryCollections.HealthEvents, TelemetryCollections.LogEvents,
+                     TelemetryCollections.Spans
                  })
             Assert.All(await factory.Raw(collection).Find(OfApp(appId)).ToListAsync(),
                 d => Assert.Equal(Date(d, "Timestamp").AddDays(7), Date(d, "ExpireAt")));
+
+        // Spans are stored once (their _id comes from the trace and span ids); attributes as { k, v } pairs.
+        var spans = await factory.Raw(TelemetryCollections.Spans).Find(OfApp(appId)).ToListAsync();
+        Assert.Equal(2, spans.Count);
+        var root = spans.Single(d => d["Kind"] == "server");
+        Assert.Equal("/orders/{id}", root["Attributes"][0]["v"].AsString);
+        Assert.Equal("http.route", root["Attributes"][0]["k"].AsString);
+        Assert.Equal("exception", spans.Single(d => d["Kind"] == "client")["Events"][0]["Name"].AsString);
 
         var minute = await factory.Raw(HttpRollups.Minute).Find(OfApp(appId)).ToListAsync();
         Assert.Equal(3, minute.Sum(d => d["Count"].ToInt64()));

@@ -52,6 +52,11 @@ internal sealed class MongoIndexInitializer(MongoCollections collections, ILogge
                 Asc("AppId", Asc("Level"), Desc("Timestamp")),
                 Asc("AppId", Asc("Category"), Desc("Timestamp")));
 
+            // Spans are read per trace.
+            await CreateAsync(db, MongoCollections.Spans, cancellationToken,
+                Asc("AppId", Asc("TraceId")),
+                Asc("AppId", Desc("Timestamp")));
+
             // Rollups are read per app and time range.
             await CreateAsync(db, HttpRollups.Minute, cancellationToken, Asc("AppId", Asc("T")));
             await CreateAsync(db, HttpRollups.Hour, cancellationToken, Asc("AppId", Asc("T")));

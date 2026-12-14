@@ -520,17 +520,19 @@ public static class QueryEndpoints
     {
         api.MapGet("/apps/{appId}/traces/{traceId}", async Task<IResult> (
             string appId, string traceId,
-            AppRegistry registry, HttpReads http, ExceptionReads exceptions, CancellationToken ct) =>
+            AppRegistry registry, HttpReads http, ExceptionReads exceptions, SpanReads spans, CancellationToken ct) =>
         {
             if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
 
+            // W3C trace ids are lowercase hex; a pasted id in capitals still finds its spans.
             var httpEvents = await http.ByTraceAsync(resolved.AppId, traceId, ct);
             var exceptionEvents = await exceptions.ByTraceAsync(resolved.AppId, traceId, ct);
+            var traceSpans = await spans.ByTraceAsync(resolved.AppId, traceId.ToLowerInvariant(), ct);
 
-            if (httpEvents.Count == 0 && exceptionEvents.Count == 0)
+            if (httpEvents.Count == 0 && exceptionEvents.Count == 0 && traceSpans.Count == 0)
                 return ApiResults.NotFound($"No events for traceId '{traceId}'.");
 
-            return Results.Ok(new TraceResponse(traceId, httpEvents, exceptionEvents));
+            return Results.Ok(new TraceResponse(traceId, httpEvents, exceptionEvents, traceSpans));
         });
     }
 

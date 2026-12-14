@@ -78,6 +78,7 @@ builder.Services.AddScoped<MetricsReads>();
 builder.Services.AddScoped<HealthReads>();
 builder.Services.AddScoped<SearchReads>();
 builder.Services.AddScoped<LogReads>();
+builder.Services.AddScoped<SpanReads>();
 builder.Services.AddScoped<SystemLogReads>();
 // System status: checks every service, dependency and the host; one shared result every 10 s.
 builder.Services.Configure<SystemStatusSettings>(builder.Configuration.GetSection(SystemStatusSettings.SectionName));

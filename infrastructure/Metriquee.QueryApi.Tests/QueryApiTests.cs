@@ -203,6 +203,36 @@ public class QueryApiTests(MongoFixture mongo)
         Assert.Single(result.HttpEvents);
         Assert.Single(result.Exceptions);
         Assert.Equal("System.InvalidOperationException", result.Exceptions[0].Type);
+        Assert.Empty(result.Spans);
+
+        // A trace known only from OpenTelemetry spans: found by its W3C id in any case, spans by start time.
+        const string otelTrace = "4bf92f3577b34da6a3ce929d0e0e4736";
+        await ctx.Collection<SpanReadModel>(MongoCollections.Spans).InsertManyAsync([
+            new SpanReadModel
+            {
+                Id = ObjectId.GenerateNewId(), AppId = AppId, TraceId = otelTrace, SpanId = "00f067aa0ba902b8",
+                ParentSpanId = "00f067aa0ba902b7", Name = "SELECT orders", Kind = "client", Timestamp = now.AddMilliseconds(3),
+                DurationMs = 4, Status = "error", Service = "orders",
+                Attributes = new Dictionary<string, string> { ["db.system"] = "postgresql" }
+            },
+            new SpanReadModel
+            {
+                Id = ObjectId.GenerateNewId(), AppId = AppId, TraceId = otelTrace, SpanId = "00f067aa0ba902b7",
+                Name = "GET /orders/{id}", Kind = "server", Timestamp = now, DurationMs = 12, Status = "ok", Service = "orders"
+            },
+            new SpanReadModel
+            {
+                Id = ObjectId.GenerateNewId(), AppId = "another-app", TraceId = otelTrace, SpanId = "00f067aa0ba902b9",
+                Name = "not this app", Kind = "server", Timestamp = now, DurationMs = 1, Status = "ok"
+            }
+        ]);
+        var otel = await client.GetFromJsonAsync<TraceResponse>($"/api/apps/{AppId}/traces/{otelTrace.ToUpperInvariant()}", Json);
+        Assert.Empty(otel!.HttpEvents);
+        Assert.Equal(["GET /orders/{id}", "SELECT orders"], otel.Spans.Select(x => x.Name));
+        Assert.Equal("00f067aa0ba902b7", otel.Spans[1].ParentSpanId);
+        Assert.Equal("postgresql", otel.Spans[1].Attributes!["db.system"]);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await client.GetAsync($"/api/apps/{AppId}/traces/0af7651916cd43dd8448eb211c80319c")).StatusCode);
     }
 
     [SkippableFact]

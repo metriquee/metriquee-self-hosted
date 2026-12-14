@@ -35,6 +35,8 @@ Infrastructure/
 ├─ Metriquee.IngestApi/                      # ingestion API (thin/fast)
 │  ├─ Auth/IngestKeyMiddleware.cs            # X-Api-Key check before the body is read
 │  ├─ Endpoints/LogsEndpoints.cs             # POST /api/logs, /api/logs/console, GET /api/logs/config
+│  ├─ Endpoints/OtlpEndpoints.cs             # POST /v1/traces (OTLP/HTTP, protobuf or JSON)
+│  ├─ Otlp/                                  # OTLP trace decoder (no generated code)
 │  ├─ Models/BatchPayload.cs                 # wire payload
 │  └─ Program.cs · appsettings.json · Dockerfile
 │

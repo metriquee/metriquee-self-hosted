@@ -23,6 +23,11 @@ export class ApiError extends Error {
 type QueryValue = string | number | boolean | null | undefined;
 export type Query = Record<string, QueryValue>;
 
+// Download links (CSV/JSON export) are never followed during capture.
+export function buildUrl(path: string, _query?: Query): string {
+  return path;
+}
+
 // The app renders past the AuthGate because GET /api/auth/me answers with the
 // fixture operator (see fixtures.ts); there is no client-side token to seed.
 

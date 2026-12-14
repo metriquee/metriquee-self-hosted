@@ -76,6 +76,7 @@ public sealed class WorkerStats : IServiceActivity, IDisposable
         Events("metrics", batch.MetricsEvents.Count);
         Events("health", batch.HealthEvents.Count);
         Events("log", batch.LogEvents.Count);
+        Events("span", batch.Spans.Count);
         if (batch.DroppedEvents is > 0) _sdkDropped.Add(batch.DroppedEvents.Value);
     }
 

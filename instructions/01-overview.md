@@ -14,7 +14,7 @@ persists and indexes it, and operators read it back through a dashboard.
 | **Health** | Pluggable custom health checks (`IMetriqueeChecker`) with a worst-of rollup status per app. |
 | **Uptime & SLOs** | Per-app uptime checks from the server (status, keyword, latency, TLS expiry, uptime %, outages) and SLOs over the app's own requests (availability or latency, error budget chart, fast-burn alert). |
 | **Search** | Elasticsearch full-text + filtered search over log events, with highlights. |
-| **Tracing** | Request correlation by `traceId` (HTTP events + exceptions for a request). |
+| **Tracing** | OpenTelemetry spans over OTLP (from the .NET SDK or any official OTel SDK), shown as a waterfall with the requests and exceptions of the same W3C `traceId`. |
 | **Tagging** | `environment` / `release` / `host` carried end-to-end and filterable across every view. |
 | **Alerting** | Telegram + generic webhook channels, threshold and event-driven rules, cooldown, recovery notifications, history, and per-channel test send. |
 | **Multi-app** | App registry with per-app ingest keys and ready-to-paste connection strings. |

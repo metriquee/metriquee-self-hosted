@@ -31,6 +31,48 @@ public sealed record BatchLogReceived
     public List<MetricsEventDto> MetricsEvents { get; init; } = [];
     public List<HealthEventDto> HealthEvents { get; init; } = [];
     public List<LogEventDto> LogEvents { get; init; } = [];
+
+    /// <summary>OpenTelemetry spans, received over OTLP (<c>/v1/traces</c>).</summary>
+    public List<SpanDto> Spans { get; init; } = [];
+}
+
+/// <summary>One OpenTelemetry span, flattened from OTLP. Ids are lowercase hex (W3C trace context).</summary>
+public sealed record SpanDto
+{
+    public required string TraceId { get; init; }
+    public required string SpanId { get; init; }
+    public string? ParentSpanId { get; init; }
+    public required string Name { get; init; }
+
+    /// <summary>internal, server, client, producer or consumer.</summary>
+    public required string Kind { get; init; }
+
+    public required DateTimeOffset StartTime { get; init; }
+
+    /// <summary>Milliseconds, from the span's start and end times.</summary>
+    public required double DurationMs { get; init; }
+
+    /// <summary>unset, ok or error.</summary>
+    public required string Status { get; init; }
+
+    public string? StatusMessage { get; init; }
+
+    /// <summary>The resource's <c>service.name</c>.</summary>
+    public string? Service { get; init; }
+
+    /// <summary>The instrumentation scope (the ActivitySource or library that made the span).</summary>
+    public string? Scope { get; init; }
+
+    public IReadOnlyDictionary<string, string>? Attributes { get; init; }
+    public IReadOnlyList<SpanEventItemDto>? Events { get; init; }
+}
+
+/// <summary>A timestamped event on a span (for example an exception the instrumentation recorded).</summary>
+public sealed record SpanEventItemDto
+{
+    public required DateTimeOffset Timestamp { get; init; }
+    public required string Name { get; init; }
+    public IReadOnlyDictionary<string, string>? Attributes { get; init; }
 }
 
 public sealed record HttpEventDto
