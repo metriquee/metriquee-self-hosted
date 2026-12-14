@@ -180,7 +180,8 @@ try {
 }
 
 if (exitCode !== 0) {
-  stack.logs("ingest-api", "worker-service", "query-api");
+  // Every container, storage included: a dependency that never became healthy is the usual cause.
+  stack.logs();
   try {
     sh("docker", sampleCompose("logs", "--tail", "80"));
   } catch {
