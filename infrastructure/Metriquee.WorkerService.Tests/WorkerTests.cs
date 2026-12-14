@@ -152,7 +152,7 @@ public sealed class WorkerTests(WorkerFixture fixture)
             await channel.BasicPublishAsync(RabbitMqSettings.ExchangeName, "", false,
                 new BasicProperties { MessageId = messageId, DeliveryMode = DeliveryModes.Persistent }, body);
 
-        await WaitUntilAsync(async () => (await fixture.SearchDocsAsync(appId)).Count >= 8, "the batch to be indexed");
+        await WaitUntilAsync(async () => (await fixture.SearchDocsAsync(appId)).Count >= 7, "the batch to be indexed");
         await WaitUntilAsync(async () => await channel.MessageCountAsync(RabbitMqSettings.QueueName) == 0,
             "the queue to drain");
         await Task.Delay(2000); // any double processing would show by now
@@ -192,9 +192,11 @@ public sealed class WorkerTests(WorkerFixture fixture)
         Assert.Equal(300, hour.Sum(d => d["B"].ToInt64()));
         Assert.All(hour, d => Assert.Equal(Date(d, "T").AddDays(7), Date(d, "ExpireAt")));
 
+        // Everything but the metrics sample, which is not indexed.
         var search = await fixture.SearchDocsAsync(appId);
-        Assert.Equal(8, search.Count);
+        Assert.Equal(7, search.Count);
         Assert.Equal(3, search.Count(d => d.GetProperty("eventType").GetString() == "http"));
+        Assert.DoesNotContain(search, d => d.GetProperty("eventType").GetString() == "metrics");
 
         // /metrics answers on the internal port only.
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(PlatformMetrics.Path)).StatusCode);
@@ -240,7 +242,8 @@ public sealed class WorkerTests(WorkerFixture fixture)
         var appId = await factory.RegisterAppAsync();
         await ProcessAsync(factory, Batch(appId, Now.AddDays(-10)));
         await ProcessAsync(factory, Batch(appId, Now.AddHours(-1)));
-        Assert.Equal(16, (await fixture.SearchDocsAsync(appId)).Count);
+        // 7 documents of the first batch; the second one's health report repeats the first and is not indexed.
+        Assert.Equal(13, (await fixture.SearchDocsAsync(appId)).Count);
 
         await factory.Registry.SetRetentionAsync(appId,
             new RetentionPolicy { HttpDays = 3, ExceptionDays = 30, MetricsDays = 7, HealthDays = 7, LogDays = null },
@@ -256,13 +259,49 @@ public sealed class WorkerTests(WorkerFixture fixture)
         Assert.All(await factory.Raw(HttpRollups.Minute).Find(OfApp(appId)).ToListAsync(),
             d => Assert.Equal(Date(d, "T").AddDays(HttpRollups.MinuteDays), Date(d, "ExpireAt")));
 
-        // Search: the 10-day-old HTTP, metrics and health documents are past their days; the logs are kept
-        // without limit and the exception within its 30 days.
+        // Search: the 10-day-old HTTP and health documents are past their days; the logs are kept without
+        // limit and the exception within its 30 days.
         var search = await fixture.SearchDocsAsync(appId);
         var old = search.Where(d => d.GetProperty("@timestamp").GetDateTimeOffset() < Now.AddDays(-5)).ToList();
         Assert.Equal(["exception", "log", "log"],
             old.Select(d => d.GetProperty("eventType").GetString()).Order());
-        Assert.Equal(8, search.Count - old.Count);
+        Assert.Equal(6, search.Count - old.Count);
+    }
+
+    [SkippableFact]
+    public async Task Only_health_reports_that_change_a_status_are_indexed()
+    {
+        Skip.IfNot(fixture.Available, "Docker is not available.");
+        await using var factory = new WorkerFactory(fixture);
+        await StartedAsync(factory);
+        var appId = await factory.RegisterAppAsync();
+
+        HealthEventDto Report(int second, string status, string db) => new()
+        {
+            Id = Guid.NewGuid(), Timestamp = Now.AddMinutes(-10).AddSeconds(second), Category = "readiness",
+            Status = status, Entries = new Dictionary<string, HealthEntryDto>
+            {
+                ["db"] = new() { Status = db }, ["cache"] = new() { Status = "Healthy" }
+            }
+        };
+
+        BatchLogReceived Health(params HealthEventDto[] reports) => new()
+        {
+            AppId = appId, KeyId = "key-1", FlushedAt = Now, ReceivedAt = Now, Environment = "production",
+            Host = "web-1", HealthEvents = reports.ToList()
+        };
+
+        // First report, a repeat, a degraded check (overall status unchanged), the same again, then healthy.
+        await ProcessAsync(factory, Health(Report(0, "Healthy", "Healthy"), Report(10, "Healthy", "Healthy")));
+        await ProcessAsync(factory, Health(Report(20, "Healthy", "Degraded"), Report(30, "Healthy", "Degraded")));
+        await ProcessAsync(factory, Health(Report(40, "Healthy", "Healthy")));
+
+        Assert.Equal(5, await factory.Raw(TelemetryCollections.HealthEvents).CountDocumentsAsync(OfApp(appId)));
+        var indexed = (await fixture.SearchDocsAsync(appId))
+            .Select(d => d.GetProperty("@timestamp").GetDateTimeOffset())
+            .Order()
+            .ToList();
+        Assert.Equal([0, 20, 40], indexed.Select(t => (int)Math.Round((t - Now.AddMinutes(-10)).TotalSeconds)));
     }
 
     [SkippableFact]

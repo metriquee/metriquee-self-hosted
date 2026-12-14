@@ -313,7 +313,7 @@ export interface ExceptionGroupDetail {
 }
 
 // ---- Search (M3, Elasticsearch full-text over the log-events index) ----
-export type SearchEventType = "http" | "exception" | "metrics" | "health" | "log" | string;
+export type SearchEventType = "http" | "exception" | "health" | "log" | string;
 
 export interface SearchHit {
   id: string;

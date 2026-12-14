@@ -20,14 +20,15 @@ public sealed class SearchMaintenance(IHttpClientFactory httpClientFactory, ILog
         var expired = new JsonArray();
         foreach (var kind in Enum.GetValues<RetentionKind>())
         {
-            if (retention.DaysFor(kind) is not { } days) continue;
+            if (retention.DaysFor(kind) is not { } days
+                || TelemetryCollections.SearchEventType(kind) is not { } eventType) continue;
             expired.Add(new JsonObject
             {
                 ["bool"] = new JsonObject
                 {
                     ["filter"] = new JsonArray
                     {
-                        new JsonObject { ["term"] = new JsonObject { ["eventType.keyword"] = TelemetryCollections.SearchEventType(kind) } },
+                        new JsonObject { ["term"] = new JsonObject { ["eventType.keyword"] = eventType } },
                         new JsonObject { ["range"] = new JsonObject { ["@timestamp"] = new JsonObject { ["lt"] = $"now-{days}d" } } }
                     }
                 }

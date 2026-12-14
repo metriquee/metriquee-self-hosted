@@ -33,10 +33,6 @@ public sealed class LogSearchDocument
     public string? Level { get; set; }
     public string? Category { get; set; }
 
-    // Metrics fields
-    public double? CpuPercent { get; set; }
-    public long? MemoryBytes { get; set; }
-
     /// <summary>Concatenated normalized text for full-text search.</summary>
     public required string SearchText { get; set; }
 }

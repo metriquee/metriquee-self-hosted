@@ -30,8 +30,14 @@ public sealed class SearchReads(ElasticsearchClient client, IOptions<ElasticSear
     private static string Field(string name) => char.ToLowerInvariant(name[0]) + name[1..];
     private static string Keyword(string name) => Field(name) + ".keyword";
 
+    /// <summary>The kinds of documents in the index (metrics are not indexed).</summary>
+    public static readonly IReadOnlyList<string> EventTypes = ["http", "exception", "log", "health"];
+
+    /// <param name="eventTypes">The kinds to return; null for all of them.</param>
+    /// <param name="logLevels">The levels a log hit must have; null for every level. Other kinds are not affected.</param>
     public async Task<Paged<SearchHit>> SearchAsync(
-        string appId, TimeRange range, string? q, string? eventType, string? path, string? method,
+        string appId, TimeRange range, string? q, IReadOnlyList<string>? eventTypes,
+        IReadOnlyList<string>? logLevels, string? path, string? method,
         StatusFilter? status, string? traceId, string? env, string? release,
         string? cursor, int limit, CancellationToken ct)
     {
@@ -49,8 +55,26 @@ public sealed class SearchReads(ElasticsearchClient client, IOptions<ElasticSear
             }
         };
 
-        if (!string.IsNullOrWhiteSpace(eventType))
-            filters.Add(new TermQuery { Field = Keyword(nameof(LogSearchReadModel.EventType)), Value = eventType.ToLowerInvariant() });
+        // One clause per kind; a log hit must also have one of the levels.
+        var kinds = (eventTypes ?? EventTypes).Select(type =>
+        {
+            Query kind = new TermQuery { Field = Keyword(nameof(LogSearchReadModel.EventType)), Value = type };
+            return type == "log" && logLevels is not null
+                ? new BoolQuery
+                {
+                    Filter =
+                    [
+                        kind,
+                        new TermsQuery
+                        {
+                            Field = Keyword(nameof(LogSearchReadModel.Level)),
+                            Terms = new TermsQueryField(logLevels.Select(FieldValue.String).ToArray())
+                        }
+                    ]
+                }
+                : kind;
+        }).ToList();
+        filters.Add(new BoolQuery { Should = kinds, MinimumShouldMatch = 1 });
         if (!string.IsNullOrWhiteSpace(path))
             filters.Add(new TermQuery { Field = Keyword(nameof(LogSearchReadModel.Path)), Value = path });
         if (!string.IsNullOrWhiteSpace(method))

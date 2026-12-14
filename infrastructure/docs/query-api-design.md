@@ -317,10 +317,11 @@ dashboard draws them as a waterfall. Spans are stored in `spans` under the app's
 ### Full-text search (Elasticsearch)
 | Method | Path | Query | Success `200` |
 |---|---|---|---|
-| GET | `/api/apps/{appId}/search` | `q,type,path,method,status,traceId,from,to,env,release,limit,cursor` | `{ items:[SearchHit], nextCursor }` |
+| GET | `/api/apps/{appId}/search` | `q,type,minLevel,path,method,status,traceId,from,to,env,release,limit,cursor` | `{ items:[SearchHit], nextCursor }` |
 
 - Reads the worker-built `log-events` index, **hard-scoped** to the resolved app's `ApiKey` (term
   filter applied server-side — an operator can never read another app's data).
+- `type` is a comma list of `http`, `exception`, `log`, `health` (all when absent); `minLevel` keeps log hits of that level and above and does not affect other kinds. The dashboard's default is `http,exception,log` with `minLevel=Warning`. Metrics are not indexed, and health only when a category's status (or one of its checks' status) changes.
 - `q` is full-text over `SearchText` (`match`, with `<em>` highlights); the rest are exact filters.
   Exact-match terms and the sort tiebreaker target the `.keyword` sub-field, which exists under both
   dynamic mapping and the worker's `log-events` index template — so search works with or without the
@@ -329,7 +330,7 @@ dashboard draws them as a waterfall. Spans are stored in `spans` under the app's
   as an opaque base64url cursor to match the rest of the API.
 - `SearchHit`: `{ id, timestamp, eventType, traceId, path, method, statusCode, durationMs,
   exceptionType?, exceptionMessage?, environment?, release?, host?, highlights[] }`.
-- Errors: `400` (bad `status`), `401`, `404` (unknown app), `503` (ES transport/cluster failure). A
+- Errors: `400` (bad `status`, `type` or `minLevel`), `401`, `404` (unknown app), `503` (ES transport/cluster failure). A
   not-yet-created index is treated as **no results**, not an error.
 
 ### Metrics series

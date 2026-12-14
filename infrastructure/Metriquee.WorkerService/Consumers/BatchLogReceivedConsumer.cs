@@ -91,7 +91,7 @@ public sealed class BatchLogReceivedConsumer(
             ? ProcessExceptionEvents(appId, tags, messageKey, batch.ExceptionEvents, search, ct)
             : Task.FromResult(new List<IssueTransition>());
         var metrics = batch.MetricsEvents.Count > 0
-            ? ProcessMetricsEvents(appId, tags, messageKey, batch.MetricsEvents, search, ct)
+            ? ProcessMetricsEvents(appId, tags, messageKey, batch.MetricsEvents, ct)
             : Task.CompletedTask;
         var health = batch.HealthEvents.Count > 0
             ? ProcessHealthEvents(appId, tags, messageKey, batch.HealthEvents, search, ct)
@@ -480,28 +480,13 @@ public sealed class BatchLogReceivedConsumer(
         return transitions;
     }
 
+    // Metrics are numbers to chart, not text to find: they are not written to the search index.
     private async Task ProcessMetricsEvents(string appId, ResourceTags tags, string messageKey,
-        List<MetricsEventDto> events, SearchWrites search, CancellationToken ct)
+        List<MetricsEventDto> events, CancellationToken ct)
     {
-        var searchDocs = new List<LogSearchDocument>();
         var documents = events.Select((e, i) =>
         {
             var docId = EventId(appId, messageKey, "metrics", i, e.Id);
-
-            searchDocs.Add(new LogSearchDocument
-            {
-                Id = docId.ToString(),
-                AppId = appId,
-                Environment = tags.Environment,
-                Release = tags.Release,
-                Host = tags.Host,
-                Timestamp = e.Timestamp,
-                EventType = "metrics",
-                CpuPercent = e.CpuProcessPercent,
-                MemoryBytes = e.WorkingSetBytes,
-                SearchText = $"metrics cpu: {e.CpuProcessPercent} memory: {e.WorkingSetBytes}"
-            });
-
             return new MetricsEventDocument
             {
                 Id = docId,
@@ -525,33 +510,37 @@ public sealed class BatchLogReceivedConsumer(
             };
         }).ToList();
 
-        search.Start(searchDocs); // indexed while the Mongo writes below run
         await InsertNewAsync(MetricsEventsCollection, documents, d => d.Id, ct);
     }
 
+    // Health is reported every few seconds and is nearly always the same: only a report whose status (or one of
+    // its checks' status) differs from the one before it, for the same category, environment and host, goes
+    // to the search index. "The one before" is the stored report older than the batch, so processing the
+    // batch again picks the same reports.
     private async Task<List<HealthSignal>> ProcessHealthEvents(string appId, ResourceTags tags, string messageKey,
         List<HealthEventDto> events, SearchWrites search, CancellationToken ct)
     {
+        var changed = await HealthChangesAsync(appId, tags, events, ct);
         var searchDocs = new List<LogSearchDocument>();
         var documents = events.Select((e, i) =>
         {
             var docId = EventId(appId, messageKey, "health", i, e.Id);
 
-            var entriesNormalized =
-                string.Join(" ", e.Entries.Select(x => $"{x.Key}:{x.Value.Status}"));
-            searchDocs.Add(new LogSearchDocument
-            {
-                Id = docId.ToString(),
-                AppId = appId,
-                Environment = tags.Environment,
-                Release = tags.Release,
-                Host = tags.Host,
-                Timestamp = e.Timestamp,
-                EventType = "health",
-                HealthCategory = e.Category,
-                HealthStatus = e.Status,
-                SearchText = $"health: {e.Category} {e.Status} entries: {entriesNormalized}"
-            });
+            if (changed.Contains(i))
+                searchDocs.Add(new LogSearchDocument
+                {
+                    Id = docId.ToString(),
+                    AppId = appId,
+                    Environment = tags.Environment,
+                    Release = tags.Release,
+                    Host = tags.Host,
+                    Timestamp = e.Timestamp,
+                    EventType = "health",
+                    HealthCategory = e.Category,
+                    HealthStatus = e.Status,
+                    SearchText = $"health: {e.Category} {e.Status} entries: " +
+                                 string.Join(" ", e.Entries.Select(x => $"{x.Key}:{x.Value.Status}"))
+                });
 
             return new HealthEventDocument
             {
@@ -591,6 +580,41 @@ public sealed class BatchLogReceivedConsumer(
             .Distinct()
             .ToList();
     }
+
+    /// <summary>The positions (in <paramref name="events" />) of the reports that change a category's status.</summary>
+    private async Task<HashSet<int>> HealthChangesAsync(string appId, ResourceTags tags, List<HealthEventDto> events,
+        CancellationToken ct)
+    {
+        var changed = new HashSet<int>();
+        var collection = database.GetCollection<HealthEventDocument>(HealthEventsCollection);
+        var f = Builders<HealthEventDocument>.Filter;
+        foreach (var category in events.Select((e, i) => (e, i)).GroupBy(x => x.e.Category))
+        {
+            var ordered = category.OrderBy(x => x.e.Timestamp).ToList();
+            var before = await collection
+                .Find(f.Eq(d => d.AppId, appId) & f.Eq(d => d.Environment, tags.Environment)
+                      & f.Eq(d => d.Host, tags.Host) & f.Eq(d => d.Category, category.Key)
+                      & f.Lt(d => d.Timestamp, ordered[0].e.Timestamp))
+                .SortByDescending(d => d.Timestamp)
+                .Limit(1)
+                .FirstOrDefaultAsync(ct);
+            var last = before is null
+                ? null
+                : HealthSignature(before.Status, before.Entries.Select(x => (x.Key, x.Value.Status)));
+            foreach (var (e, i) in ordered)
+            {
+                var signature = HealthSignature(e.Status, e.Entries.Select(x => (x.Key, x.Value.Status)));
+                if (signature != last) changed.Add(i);
+                last = signature;
+            }
+        }
+
+        return changed;
+    }
+
+    internal static string HealthSignature(string status, IEnumerable<(string Check, string Status)> checks) =>
+        status + "|" + string.Join(",", checks.OrderBy(c => c.Check, StringComparer.Ordinal)
+            .Select(c => $"{c.Check}={c.Status}"));
 
     private async Task ProcessLogEvents(string appId, ResourceTags tags, string messageKey,
         List<LogEventDto> events, SearchWrites search, CancellationToken ct)

@@ -52,12 +52,15 @@ public static class TelemetryCollections
         new(LogEvents, RetentionKind.Logs, "Timestamp")
     ];
 
-    /// <summary>The <c>eventType</c> of a kind's documents in the Elasticsearch <c>log-events</c> data stream.</summary>
-    public static string SearchEventType(RetentionKind kind) => kind switch
+    /// <summary>
+    ///     The <c>eventType</c> of a kind's documents in the Elasticsearch <c>log-events</c> data stream; null for
+    ///     metrics, which are not indexed.
+    /// </summary>
+    public static string? SearchEventType(RetentionKind kind) => kind switch
     {
         RetentionKind.Http => "http",
         RetentionKind.Exceptions => "exception",
-        RetentionKind.Metrics => "metrics",
+        RetentionKind.Metrics => null,
         RetentionKind.Health => "health",
         RetentionKind.Logs => "log",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)

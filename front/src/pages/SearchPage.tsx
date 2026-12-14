@@ -3,12 +3,20 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useApp } from "../lib/appContext";
 import { useSearch, type SearchFilters } from "../lib/hooks";
 import { rangePreset } from "../lib/time";
-import { fmtClock, fmtMs, fmtNum, methodColor, relTime, statusColor } from "../lib/format";
+import { fmtClock, fmtMs, fmtNum, LOG_LEVELS, logLevelColor, methodColor, relTime, statusColor } from "../lib/format";
 import type { SearchHit } from "../lib/types";
-import { Badge, Card, EmptyState, PageHeader, ProblemBanner, Skeleton } from "../components/ui";
+import { Badge, Card, EmptyState, PageHeader, ProblemBanner, Segmented, Skeleton } from "../components/ui";
 import { SearchIcon } from "../components/Icon";
 
-const TYPES = ["all", "http", "exception", "log", "metrics", "health"];
+const TYPES = [
+  { key: "http", label: "HTTP" },
+  { key: "exception", label: "Exceptions" },
+  { key: "log", label: "Logs" },
+  { key: "health", label: "Health changes" },
+];
+// What Search shows until the operator changes it: requests, exceptions and logs from Warning up.
+const DEFAULT_TYPES = ["http", "exception", "log"];
+const DEFAULT_LEVEL = "Warning";
 const STATUSES = ["all", "2xx", "3xx", "4xx", "5xx"];
 
 export function SearchPage() {
@@ -20,7 +28,8 @@ export function SearchPage() {
   const [q, setQ] = useState("");
   const [pathInput, setPathInput] = useState("");
   const [path, setPath] = useState("");
-  const [type, setType] = useState("all");
+  const [types, setTypes] = useState<string[]>(DEFAULT_TYPES);
+  const [minLevel, setMinLevel] = useState(DEFAULT_LEVEL);
   const [status, setStatus] = useState("all");
 
   // Debounce the free-text inputs so we don't fire a query on every keystroke.
@@ -35,25 +44,35 @@ export function SearchPage() {
 
   const filters: SearchFilters = {
     q: q || undefined,
-    type: type === "all" ? undefined : type,
+    types: types.length === TYPES.length ? undefined : types,
+    minLevel: types.includes("log") && minLevel !== "Trace" ? minLevel : undefined,
     path: path || undefined,
     status: status === "all" ? undefined : status,
   };
 
-  const query = useSearch(appId, filters);
+  const query = useSearch(appId, filters, types.length > 0);
   const rows = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data]);
 
-  const hasFilter = !!q || !!path || type !== "all" || status !== "all";
+  const toggleType = (key: string) =>
+    setTypes((t) =>
+      t.includes(key) ? t.filter((x) => x !== key) : TYPES.map((x) => x.key).filter((x) => x === key || t.includes(x)),
+    );
+  const defaultTypes = types.length === DEFAULT_TYPES.length && DEFAULT_TYPES.every((t) => types.includes(t));
+  const hasFilter = !!q || !!path || !defaultTypes || minLevel !== DEFAULT_LEVEL || status !== "all";
   const clear = () => {
     setQInput("");
     setPathInput("");
-    setType("all");
+    setTypes(DEFAULT_TYPES);
+    setMinLevel(DEFAULT_LEVEL);
     setStatus("all");
   };
 
   return (
     <div style={{ padding: "18px 22px 40px" }}>
-      <PageHeader title="Search" subtitle={`Full-text across all telemetry · ${rangePreset(range).longLabel}`} />
+      <PageHeader
+        title="Search"
+        subtitle={`Full-text across requests, exceptions, logs and health changes · ${rangePreset(range).longLabel}`}
+      />
 
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
         <div style={{ position: "relative", width: 320 }}>
@@ -66,7 +85,36 @@ export function SearchPage() {
             style={{ width: "100%", padding: "8px 11px 8px 33px", fontSize: "var(--fs-caption)" }}
           />
         </div>
-        <Segmented options={TYPES} value={type} onChange={setType} />
+        <div role="group" aria-label="Kinds" style={{ display: "flex", gap: 4 }}>
+          {TYPES.map((t) => {
+            const on = types.includes(t.key);
+            return (
+              <button
+                key={t.key}
+                aria-pressed={on}
+                onClick={() => toggleType(t.key)}
+                className="btn"
+                style={{
+                  fontSize: "var(--fs-caption)",
+                  padding: "6px 10px",
+                  borderColor: on ? "var(--accent)" : "var(--border-2)",
+                  background: on ? "var(--accent-soft)" : "var(--surface-2)",
+                  color: on ? "var(--text)" : "var(--text-3)",
+                }}
+              >
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+        {types.includes("log") && (
+          <Segmented
+            options={LOG_LEVELS}
+            value={minLevel}
+            onChange={setMinLevel}
+            colorFor={(l) => logLevelColor(l).color}
+          />
+        )}
         <div style={{ position: "relative", width: 200 }}>
           <input
             value={pathInput}
@@ -76,7 +124,7 @@ export function SearchPage() {
             style={{ width: "100%", padding: "8px 11px", fontSize: "var(--fs-caption)" }}
           />
         </div>
-        <Segmented options={STATUSES} value={status} onChange={setStatus} mono />
+        <Segmented options={STATUSES} value={status} onChange={setStatus} />
         {hasFilter && (
           <button onClick={clear} className="btn-ghost" style={{ fontSize: "var(--fs-caption)" }}>
             Clear
@@ -103,7 +151,9 @@ export function SearchPage() {
           {query.isFetching && !query.isFetchingNextPage && <span>Searching…</span>}
         </div>
 
-        {query.isLoading ? (
+        {types.length === 0 ? (
+          <EmptyState title="Nothing to search" hint="Choose at least one kind of event above." />
+        ) : query.isLoading ? (
           Array.from({ length: 8 }).map((_, i) => (
             <div key={i} style={{ padding: "12px 16px", borderBottom: "1px solid var(--border)" }}>
               <Skeleton height={28} />
@@ -170,8 +220,6 @@ function typeMeta(t: string): TypeMeta {
       return { label: "HTTP", color: "var(--info)", soft: "var(--info-soft)" };
     case "exception":
       return { label: "EXC", color: "var(--err)", soft: "var(--err-soft)" };
-    case "metrics":
-      return { label: "METRIC", color: "var(--accent-2)", soft: "var(--accent-soft)" };
     case "health":
       return { label: "HEALTH", color: "var(--ok)", soft: "var(--ok-soft)" };
     case "log":
@@ -314,54 +362,4 @@ function Row({ h, onOpenTrace }: { h: SearchHit; onOpenTrace?: () => void }) {
 function renderHighlight(fragment: string): string {
   const escaped = fragment.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   return escaped.replace(/&lt;em&gt;/g, '<b class="mq-hl">').replace(/&lt;\/em&gt;/g, "</b>");
-}
-
-function Segmented({
-  options,
-  value,
-  onChange,
-  mono,
-}: {
-  options: string[];
-  value: string;
-  onChange: (v: string) => void;
-  mono?: boolean;
-}) {
-  return (
-    <div
-      style={{
-        display: "flex",
-        gap: 2,
-        background: "var(--surface-2)",
-        border: "1px solid var(--border)",
-        borderRadius: "var(--r-lg)",
-        padding: 2,
-      }}
-    >
-      {options.map((o) => {
-        const active = value === o;
-        return (
-          <button
-            key={o}
-            onClick={() => onChange(o)}
-            className={mono ? "mono" : undefined}
-            style={{
-              padding: "5px 9px",
-              border: "none",
-              borderRadius: "var(--r-md)",
-              cursor: "pointer",
-              font: "inherit",
-              fontSize: "var(--fs-caption)",
-              fontWeight: "var(--fw-bold)",
-              textTransform: mono ? "none" : "capitalize",
-              background: active ? "var(--surface)" : "transparent",
-              color: active ? "var(--text)" : "var(--text-3)",
-            }}
-          >
-            {o}
-          </button>
-        );
-      })}
-    </div>
-  );
 }
