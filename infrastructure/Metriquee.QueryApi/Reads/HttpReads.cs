@@ -186,13 +186,13 @@ public sealed class HttpReads(MongoCollections collections, BodyStore bodies)
             {
                 var id = c.Key.AsBsonDocument;
                 var cell = c.Value;
-                var errors = cell.Classes.FourXx + cell.Classes.FiveXx;
                 return new EndpointAggregate(
                     id.GetValue("route", "").AsString,
                     id.GetValue("method", "").AsString,
                     cell.Count,
                     cell.Classes,
-                    cell.Count > 0 ? errors / (double)cell.Count * 100 : 0,
+                    cell.Count > 0 ? cell.Classes.FourXx / (double)cell.Count * 100 : 0,
+                    cell.Count > 0 ? cell.Classes.FiveXx / (double)cell.Count * 100 : 0,
                     cell.Latency ?? new Percentiles(0, 0, 0),
                     cell.Count / seconds,
                     cell.AvgResponseBytes);

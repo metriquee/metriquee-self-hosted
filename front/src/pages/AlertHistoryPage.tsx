@@ -15,7 +15,7 @@ const CONDITION_LABELS: Record<string, string> = {
   "tls-expiring": "TLS",
   "slo-burn": "SLO burn",
   platform: "Metriquee",
-  "error-rate": "Error rate",
+  "error-rate": "5xx error rate",
   "latency-p95": "Latency p95",
   "no-data": "No data",
   cpu: "CPU",

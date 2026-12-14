@@ -63,7 +63,8 @@ public class QueryApiTests(MongoFixture mongo)
         var now = DateTimeOffset.UtcNow;
 
         var events = new List<HttpEventReadModel>();
-        for (var i = 0; i < 8; i++) events.Add(Http("/a", "GET", 200, 10, now, $"ok-{i}"));
+        for (var i = 0; i < 7; i++) events.Add(Http("/a", "GET", 200, 10, now, $"ok-{i}"));
+        events.Add(Http("/a", "GET", 404, 10, now, "missing"));
         for (var i = 0; i < 2; i++) events.Add(Http("/a", "GET", 500, 100, now, $"err-{i}"));
         await ctx.Http().InsertManyAsync(events);
 
@@ -76,8 +77,9 @@ public class QueryApiTests(MongoFixture mongo)
 
         Assert.Equal(10L, a.Count);
         Assert.Equal(2L, a.StatusClasses.FiveXx);
-        Assert.Equal(8L, a.StatusClasses.TwoXx);
-        Assert.Equal(20.0, a.ErrorRatePct, 3);
+        Assert.Equal(7L, a.StatusClasses.TwoXx);
+        Assert.Equal(10.0, a.ClientErrorPct, 3);
+        Assert.Equal(20.0, a.ServerErrorPct, 3);
     }
 
     [SkippableFact]

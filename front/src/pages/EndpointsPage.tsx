@@ -8,8 +8,8 @@ import type { EndpointAggregate } from "../lib/types";
 import { Icon } from "../components/Icon";
 import { Card, EmptyState, ProblemBanner, Skeleton } from "../components/ui";
 
-const GRID = "minmax(180px,1fr) 84px 74px 60px 60px 66px 80px 90px";
-type SortCol = "count" | "errPct" | "p50" | "p95" | "p99" | "size";
+const GRID = "minmax(180px,1fr) 84px 64px 64px 60px 60px 66px 80px 90px";
+type SortCol = "count" | "pct4xx" | "pct5xx" | "p50" | "p95" | "p99" | "size";
 
 export function EndpointsPage() {
   const { appId = "" } = useParams();
@@ -25,11 +25,13 @@ export function EndpointsPage() {
     const val = (e: EndpointAggregate) =>
       sortCol === "count"
         ? e.count
-        : sortCol === "errPct"
-          ? e.errorRatePct
-          : sortCol === "size"
-            ? (e.avgResponseBytes ?? -1)
-            : e.latencyMs[sortCol];
+        : sortCol === "pct4xx"
+          ? e.clientErrorPct
+          : sortCol === "pct5xx"
+            ? e.serverErrorPct
+            : sortCol === "size"
+              ? (e.avgResponseBytes ?? -1)
+              : e.latencyMs[sortCol];
     arr.sort((a, b) => (dir === "desc" ? val(b) - val(a) : val(a) - val(b)));
     return arr;
   }, [data, sortCol, dir]);
@@ -78,8 +80,11 @@ export function EndpointsPage() {
           <HeadSort align="right" onClick={() => toggle("count")}>
             Requests {arrow("count")}
           </HeadSort>
-          <HeadSort align="right" onClick={() => toggle("errPct")}>
-            Error % {arrow("errPct")}
+          <HeadSort align="right" onClick={() => toggle("pct4xx")}>
+            4xx % {arrow("pct4xx")}
+          </HeadSort>
+          <HeadSort align="right" onClick={() => toggle("pct5xx")}>
+            5xx % {arrow("pct5xx")}
           </HeadSort>
           <HeadSort align="right" onClick={() => toggle("p50")}>
             p50 {arrow("p50")}
@@ -164,14 +169,27 @@ export function EndpointsPage() {
               </span>
               <span
                 className="mono"
+                title="Share of requests answered with 4xx"
                 style={{
                   textAlign: "right",
                   fontSize: "var(--fs-caption)",
                   fontWeight: "var(--fw-bold)",
-                  color: e.errorRatePct >= 2 ? "var(--err)" : e.errorRatePct >= 0.5 ? "var(--warn)" : "var(--text-2)",
+                  color: e.clientErrorPct > 0 ? "var(--warn)" : "var(--text-3)",
                 }}
               >
-                {fmtPct(e.errorRatePct)}
+                {fmtPct(e.clientErrorPct)}
+              </span>
+              <span
+                className="mono"
+                title="Share of requests answered with 5xx"
+                style={{
+                  textAlign: "right",
+                  fontSize: "var(--fs-caption)",
+                  fontWeight: "var(--fw-bold)",
+                  color: e.serverErrorPct > 0 ? "var(--err)" : "var(--text-3)",
+                }}
+              >
+                {fmtPct(e.serverErrorPct)}
               </span>
               <span
                 className="mono"

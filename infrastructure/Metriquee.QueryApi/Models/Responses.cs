@@ -278,7 +278,9 @@ public sealed record EndpointAggregate(
     string Method,
     long Count,
     StatusClasses StatusClasses,
-    double ErrorRatePct,
+    // Shares of the endpoint's requests that answered 4xx and 5xx, in percent.
+    double ClientErrorPct,
+    double ServerErrorPct,
     Percentiles LatencyMs,
     double ThroughputRps,
     // Mean response body size in bytes over requests that reported one; null when none did.

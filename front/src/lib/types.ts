@@ -220,7 +220,8 @@ export interface EndpointAggregate {
   method: string;
   count: number;
   statusClasses: StatusClasses;
-  errorRatePct: number;
+  clientErrorPct: number; // share of 4xx answers, in percent
+  serverErrorPct: number; // share of 5xx answers, in percent
   latencyMs: Percentiles;
   throughputRps: number;
   // Mean response body size in bytes; null when no request in the range reported one.
