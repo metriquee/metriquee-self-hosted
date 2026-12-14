@@ -140,6 +140,31 @@ if ($env:METRIQUEE_BUILD -eq '1') {
 }
 Ok "Mode: $mode"
 
+# --- 4b. resource profile -----------------------------------------------------
+# Memory limits sized to what Docker can use: small (about 4 GB), medium (8 GB),
+# large (16 GB or more). $env:METRIQUEE_PROFILE = small|medium|large overrides the guess.
+$dockerMem = 0
+try { $dockerMem = [int64](& docker info --format '{{.MemTotal}}' 2>$null) } catch { $dockerMem = 0 }
+$dockerMemGb = [math]::Floor($dockerMem / 1GB)
+if ($env:METRIQUEE_PROFILE) { $profileName = $env:METRIQUEE_PROFILE }
+elseif ($dockerMemGb -ge 14) { $profileName = 'large' }
+elseif ($dockerMemGb -ge 7 -or $dockerMemGb -eq 0) { $profileName = 'medium' }
+else { $profileName = 'small' }
+$profiles = @{
+  small  = [ordered]@{ ES_HEAP = '512m'; ES_MEM_LIMIT = '1280m'; MONGO_CACHE_GB = '0.25'; MONGO_MEM_LIMIT = '768m'
+                       RABBITMQ_MEM_LIMIT = '384m'; RABBITMQ_WATERMARK = '200MiB'
+                       INGEST_MEM_LIMIT = '256m'; WORKER_MEM_LIMIT = '384m'; QUERY_MEM_LIMIT = '384m'; DASHBOARD_MEM_LIMIT = '64m' }
+  medium = [ordered]@{ ES_HEAP = '1g'; ES_MEM_LIMIT = '2g'; MONGO_CACHE_GB = '1'; MONGO_MEM_LIMIT = '2g'
+                       RABBITMQ_MEM_LIMIT = '512m'; RABBITMQ_WATERMARK = '300MiB'
+                       INGEST_MEM_LIMIT = '384m'; WORKER_MEM_LIMIT = '768m'; QUERY_MEM_LIMIT = '768m'; DASHBOARD_MEM_LIMIT = '64m' }
+  large  = [ordered]@{ ES_HEAP = '3g'; ES_MEM_LIMIT = '5g'; MONGO_CACHE_GB = '2.5'; MONGO_MEM_LIMIT = '4g'
+                       RABBITMQ_MEM_LIMIT = '1g'; RABBITMQ_WATERMARK = '600MiB'
+                       INGEST_MEM_LIMIT = '512m'; WORKER_MEM_LIMIT = '1g'; QUERY_MEM_LIMIT = '1g'; DASHBOARD_MEM_LIMIT = '128m' }
+}
+if (-not $profiles.ContainsKey($profileName)) { Die 'METRIQUEE_PROFILE must be small, medium or large.' }
+$resources = $profiles[$profileName]
+Ok "Resource profile: $profileName (Docker can use $dockerMemGb GB)"
+
 # --- 5. credentials ---------------------------------------------------------
 Write-Host ''
 # There are no default passwords: each one is generated, and in manual mode the
@@ -215,7 +240,12 @@ if ($writeEnv) {
     "ES_READER_PASSWORD=$($cfg.ES_READER_PASSWORD)"
     "# Encrypts stored alert secrets. Back it up with the data: without it they cannot be read."
     "SECRETS_ENCRYPTION_KEY=$($cfg.SECRETS_ENCRYPTION_KEY)"
-    "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+    ""
+    "# Memory: the $profileName profile (see .env.example for the others). Change any value, then"
+    "#   docker compose up -d"
+    ($resources.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" })
+    "# Batches one worker processes in parallel (0 = one per CPU core)."
+    "WORKER_CONCURRENCY=0"
     ""
     '# The one published port: dashboard at /, Query API at /api, ingest at /ingest.'
     "METRIQUEE_PORT=$($ports.METRIQUEE_PORT)"

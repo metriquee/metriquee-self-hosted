@@ -283,6 +283,27 @@ questions. Restore onto the same `METRIQUEE_VERSION` the backup was taken with.
 To move Metriquee to a new machine: install the same version there, copy an archive over and run
 restore.
 
+## Memory: resource profiles
+
+Every container runs with a memory limit. The installer picks a profile from the memory Docker can
+use and writes its values to `.env`:
+
+| | small (≈4 GB) | medium (≈8 GB) | large (16 GB+) |
+|---|---|---|---|
+| Elasticsearch heap / limit | 512m / 1280m | 1g / 2g | 3g / 5g |
+| MongoDB cache / limit | 0.25 GB / 768m | 1 GB / 2g | 2.5 GB / 4g |
+| RabbitMQ watermark / limit | 200MiB / 384m | 300MiB / 512m | 600MiB / 1g |
+| Ingest / worker / Query API | 256m / 384m / 384m | 384m / 768m / 768m | 512m / 1g / 1g |
+| Dashboard (nginx) | 64m | 64m | 128m |
+
+`METRIQUEE_PROFILE=small|medium|large` before running the installer overrides its guess. Each value
+is a line in `.env` (`ES_HEAP`, `ES_MEM_LIMIT`, `MONGO_CACHE_GB`, `MONGO_MEM_LIMIT`,
+`RABBITMQ_MEM_LIMIT`, `RABBITMQ_WATERMARK`, `INGEST_MEM_LIMIT`, `WORKER_MEM_LIMIT`, `QUERY_MEM_LIMIT`,
+`DASHBOARD_MEM_LIMIT`); change it and run `docker compose up -d`. Keep the Elasticsearch heap at most
+half its limit and the MongoDB cache about half its limit or less. The .NET services size their GC heap
+from their container limit. When RabbitMQ reaches its watermark it stops taking messages and the
+ingest API answers `503`, which the SDK retries: the queue backs up instead of the host swapping.
+
 ## Throughput: worker concurrency and scaling
 
 The worker stores telemetry batches from the `batch-logs` queue. One worker processes

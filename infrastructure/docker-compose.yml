@@ -50,6 +50,15 @@ x-hardened: &hardened
 networks:
   metriquee-net:
 
+# Memory: every container has a limit, sized by the resource profile the installer picked from the
+# host's RAM (small 4 GB, medium 8 GB, large 16 GB+; see instructions/05-deployment.md). Each value can
+# be changed in .env. The defaults below are the medium profile. The .NET services keep their GC heap
+# within 75 % of their container limit on their own.
+configs:
+  rabbitmq-memory:
+    content: |
+      vm_memory_high_watermark.absolute = ${RABBITMQ_WATERMARK:-300MiB}
+
 volumes:
   rabbitmq_data:
   mongo_data:
@@ -65,12 +74,14 @@ services:
     image: docker.elastic.co/elasticsearch/elasticsearch:9.5.7
     container_name: elasticsearch
     restart: unless-stopped
+    # Heap (ES_HEAP) at most half the limit: Lucene uses the rest through the file system cache.
+    mem_limit: ${ES_MEM_LIMIT:-2g}
     networks: [metriquee-net]
     environment:
       - "discovery.type=single-node"
       - "xpack.security.enabled=true"
       - "ELASTIC_PASSWORD=${ELASTIC_PASSWORD:?set it in .env}"
-      - "ES_JAVA_OPTS=${ES_JAVA_OPTS:--Xms512m -Xmx512m}"
+      - "ES_JAVA_OPTS=-Xms${ES_HEAP:-1g} -Xmx${ES_HEAP:-1g}"
       # Where backup.sh keeps incremental snapshots of the log-events data stream.
       - "path.repo=/usr/share/elasticsearch/backup"
     volumes:
@@ -131,6 +142,11 @@ services:
     # queued messages in the volume are left behind.
     hostname: rabbitmq
     restart: unless-stopped
+    # Publishers are blocked (ingest answers 503) once RabbitMQ uses RABBITMQ_WATERMARK, below the limit.
+    mem_limit: ${RABBITMQ_MEM_LIMIT:-512m}
+    configs:
+      - source: rabbitmq-memory
+        target: /etc/rabbitmq/conf.d/90-metriquee-memory.conf
     networks: [metriquee-net]
     environment:
       RABBITMQ_DEFAULT_USER: "${RABBITMQ_USER:-admin}"
@@ -150,6 +166,9 @@ services:
     image: mongo:8.3.4
     container_name: mongo
     restart: unless-stopped
+    # WiredTiger's cache (MONGO_CACHE_GB) well under the limit: connections, sorts and aggregations need room too.
+    mem_limit: ${MONGO_MEM_LIMIT:-2g}
+    command: ["mongod", "--wiredTigerCacheSizeGB", "${MONGO_CACHE_GB:-1}"]
     networks: [metriquee-net]
     environment:
       MONGO_INITDB_ROOT_USERNAME: "${MONGO_USER:-root}"
@@ -172,6 +191,7 @@ services:
     image: ${METRIQUEE_IMAGE_NAMESPACE:-ghcr.io/metriquee}/ingest-api:${METRIQUEE_VERSION:-latest}
     container_name: ingest-api
     restart: unless-stopped
+    mem_limit: ${INGEST_MEM_LIMIT:-384m}
     networks: [metriquee-net]
     depends_on:
       rabbitmq:
@@ -204,6 +224,7 @@ services:
     image: ${METRIQUEE_IMAGE_NAMESPACE:-ghcr.io/metriquee}/worker-service:${METRIQUEE_VERSION:-latest}
     # No container_name: more workers share the queue with `docker compose up -d --scale worker-service=N`.
     restart: unless-stopped
+    mem_limit: ${WORKER_MEM_LIMIT:-768m}
     networks: [metriquee-net]
     depends_on:
       rabbitmq:
@@ -249,6 +270,7 @@ services:
     image: ${METRIQUEE_IMAGE_NAMESPACE:-ghcr.io/metriquee}/query-api:${METRIQUEE_VERSION:-latest}
     container_name: query-api
     restart: unless-stopped
+    mem_limit: ${QUERY_MEM_LIMIT:-768m}
     networks: [metriquee-net]
     depends_on:
       rabbitmq:
@@ -297,6 +319,7 @@ services:
     image: ${METRIQUEE_IMAGE_NAMESPACE:-ghcr.io/metriquee}/dashboard:${METRIQUEE_VERSION:-latest}
     container_name: metriquee-dashboard
     restart: unless-stopped
+    mem_limit: ${DASHBOARD_MEM_LIMIT:-64m}
     networks: [metriquee-net]
     depends_on:
       query-api:

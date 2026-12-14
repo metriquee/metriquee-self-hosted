@@ -162,6 +162,29 @@ if [ "${METRIQUEE_BUILD:-0}" = "1" ]; then
 fi
 ok "Mode: $MODE"
 
+# --- 4b. resource profile -----------------------------------------------------
+# Memory limits sized to what Docker can use: small (about 4 GB), medium (8 GB),
+# large (16 GB or more). METRIQUEE_PROFILE=small|medium|large overrides the guess.
+DOCKER_MEM_BYTES="$(docker info --format '{{.MemTotal}}' 2>/dev/null || echo 0)"
+DOCKER_MEM_GB=$(( ${DOCKER_MEM_BYTES:-0} / 1024 / 1024 / 1024 ))
+if [ -n "${METRIQUEE_PROFILE:-}" ]; then PROFILE="$METRIQUEE_PROFILE"
+elif [ "$DOCKER_MEM_GB" -ge 14 ]; then PROFILE=large
+elif [ "$DOCKER_MEM_GB" -ge 7 ] || [ "$DOCKER_MEM_GB" -eq 0 ]; then PROFILE=medium
+else PROFILE=small; fi
+case "$PROFILE" in
+  small)  ES_HEAP=512m; ES_MEM_LIMIT=1280m; MONGO_CACHE_GB=0.25; MONGO_MEM_LIMIT=768m
+          RABBITMQ_MEM_LIMIT=384m; RABBITMQ_WATERMARK=200MiB
+          INGEST_MEM_LIMIT=256m; WORKER_MEM_LIMIT=384m; QUERY_MEM_LIMIT=384m; DASHBOARD_MEM_LIMIT=64m ;;
+  medium) ES_HEAP=1g; ES_MEM_LIMIT=2g; MONGO_CACHE_GB=1; MONGO_MEM_LIMIT=2g
+          RABBITMQ_MEM_LIMIT=512m; RABBITMQ_WATERMARK=300MiB
+          INGEST_MEM_LIMIT=384m; WORKER_MEM_LIMIT=768m; QUERY_MEM_LIMIT=768m; DASHBOARD_MEM_LIMIT=64m ;;
+  large)  ES_HEAP=3g; ES_MEM_LIMIT=5g; MONGO_CACHE_GB=2.5; MONGO_MEM_LIMIT=4g
+          RABBITMQ_MEM_LIMIT=1g; RABBITMQ_WATERMARK=600MiB
+          INGEST_MEM_LIMIT=512m; WORKER_MEM_LIMIT=1g; QUERY_MEM_LIMIT=1g; DASHBOARD_MEM_LIMIT=128m ;;
+  *) die "METRIQUEE_PROFILE must be small, medium or large." ;;
+esac
+ok "Resource profile: $PROFILE (Docker can use ${DOCKER_MEM_GB} GB)"
+
 # --- 5. credentials ---------------------------------------------------------
 echo
 # There are no default passwords: each one is generated, and in manual mode the
@@ -236,7 +259,21 @@ ES_WRITER_PASSWORD=${ES_WRITER_PASSWORD}
 ES_READER_PASSWORD=${ES_READER_PASSWORD}
 # Encrypts stored alert secrets. Back it up with the data: without it they cannot be read.
 SECRETS_ENCRYPTION_KEY=${SECRETS_ENCRYPTION_KEY}
-ES_JAVA_OPTS=-Xms512m -Xmx512m
+
+# Memory: the ${PROFILE} profile (see .env.example for the others). Change any value, then
+#   $DC up -d
+ES_HEAP=${ES_HEAP}
+ES_MEM_LIMIT=${ES_MEM_LIMIT}
+MONGO_CACHE_GB=${MONGO_CACHE_GB}
+MONGO_MEM_LIMIT=${MONGO_MEM_LIMIT}
+RABBITMQ_MEM_LIMIT=${RABBITMQ_MEM_LIMIT}
+RABBITMQ_WATERMARK=${RABBITMQ_WATERMARK}
+INGEST_MEM_LIMIT=${INGEST_MEM_LIMIT}
+WORKER_MEM_LIMIT=${WORKER_MEM_LIMIT}
+QUERY_MEM_LIMIT=${QUERY_MEM_LIMIT}
+DASHBOARD_MEM_LIMIT=${DASHBOARD_MEM_LIMIT}
+# Batches one worker processes in parallel (0 = one per CPU core).
+WORKER_CONCURRENCY=0
 
 # The one published port: dashboard at /, Query API at /api, ingest at /ingest.
 METRIQUEE_PORT=${METRIQUEE_PORT}
