@@ -91,8 +91,15 @@ async function run() {
     await hit("POST", "/api/auth/login", { email: "dev@example.com", password: "letmein" });
     await hit("GET", "/api/demo/error");
     if (i % 2 === 0) await hit("GET", "/api/demo/nested-error");
+    // IMetriquee: user + tag on every checkout, a handled exception on the declined (odd) ones.
+    await hit("POST", "/api/demo/checkout", {
+      userId: `u-${i}`,
+      email: `user${i}@example.com`,
+      tenant: "acme",
+      amount: i % 2 ? 5000 : 10,
+    });
   }
-  log(`sent ${rounds * 5 + rounds / 2} requests`);
+  log(`sent ${rounds * 6 + rounds / 2} requests`);
 
   // ---- what the platform shows
   const endpoint = (list, method, route) => list.find((e) => e.method === method && e.route === route);
@@ -125,7 +132,7 @@ async function run() {
 
   const groups = await eventually(async () => {
     const page = await api.get(`/apps/${app.appId}/exceptions?${recentWindow()}`);
-    return page.items.length >= 2 ? page.items : null;
+    return page.items.length >= 3 ? page.items : null;
   });
   const invalidOp = groups?.find((g) => g.type === "System.InvalidOperationException");
   const nested = groups?.find((g) => g.type === "System.ApplicationException");
@@ -135,6 +142,22 @@ async function run() {
     const detail = await api.get(`/apps/${app.appId}/exceptions/${nested.groupId}?${recentWindow()}`);
     check(detail.occurrences[0]?.innerException?.type === "System.FormatException", "the inner exception is kept");
   }
+
+  // 3.1 IMetriquee: the handled exception carries the request's user and tags; requests filter by them.
+  const declined = groups?.find((g) => g.type.endsWith("PaymentDeclinedException"));
+  check(declined?.count === rounds / 2, "CaptureException sends handled exceptions", JSON.stringify(declined));
+  if (declined) {
+    const occ = (await api.get(`/apps/${app.appId}/exceptions/${declined.groupId}?${recentWindow()}`)).occurrences[0];
+    check(
+      occ?.handled === true && occ.user?.id?.startsWith("u-") && occ.tags?.tenant === "acme" && occ.tags?.provider === "sample-pay",
+      "a captured exception has its user, request tag and own tag",
+      JSON.stringify(occ),
+    );
+  }
+  const tagged = await api.get(`/apps/${app.appId}/http?${recentWindow()}&tag=tenant:acme`);
+  check(tagged.items.length === rounds, "requests filter by tag", tagged.items.length);
+  const byUser = await api.get(`/apps/${app.appId}/http?${recentWindow()}&user=user3@example.com`);
+  check(byUser.items.length === 1 && byUser.items[0].statusCode === 422, "requests filter by user");
 
   const received = await eventually(async () => {
     const payloads = await (await fetch(`${sample}/webhooks/alerts`)).json();
