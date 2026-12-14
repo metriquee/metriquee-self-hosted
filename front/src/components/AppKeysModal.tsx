@@ -6,6 +6,7 @@ import { ConnectionStringOnce } from "./ConnectionStringOnce";
 import { Dialog } from "./Dialog";
 import { Icon } from "./Icon";
 import { ProblemBanner, Skeleton } from "./ui";
+import css from "./AppKeysModal.module.css";
 
 // Ingest keys of one app. Rotation is manual: create a new key, deploy it to the app, then revoke the
 // old one — the app keeps sending the whole time because both keys work until the revoke.
@@ -19,20 +20,20 @@ export function AppKeysModal({ app, onClose }: { app: AppSummary; onClose: () =>
 
   return (
     <Dialog title={<>Ingest keys · {app.name}</>} onClose={onClose} width={620}>
-      <div style={{ padding: 18 }}>
-        <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-2)", lineHeight: 1.55, marginBottom: 14 }}>
+      <div className={css.box}>
+        <div className={css.text}>
           To rotate a key: create a new key, put its connection string in the app's config and redeploy, then revoke the
           old key. Both keys work until you revoke one.
         </div>
 
         {create.data && (
-          <div style={{ marginBottom: 16 }}>
+          <div className={css.box2}>
             <ConnectionStringOnce value={create.data.connectionString} label={`New key ${create.data.key.prefix}…`} />
           </div>
         )}
 
         {(create.error || revoke.error) && (
-          <div style={{ marginBottom: 14 }}>
+          <div className={css.box3}>
             <ProblemBanner error={create.error ?? revoke.error} />
           </div>
         )}
@@ -42,16 +43,9 @@ export function AppKeysModal({ app, onClose }: { app: AppSummary; onClose: () =>
         ) : keys.error ? (
           <ProblemBanner error={keys.error} onRetry={() => keys.refetch()} />
         ) : (
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "var(--fs-caption)" }}>
+          <table className={css.table}>
             <thead>
-              <tr
-                style={{
-                  color: "var(--text-3)",
-                  textAlign: "left",
-                  textTransform: "uppercase",
-                  letterSpacing: ".04em",
-                }}
-              >
+              <tr className={css.label}>
                 <th style={th}>Key</th>
                 <th style={th}>Created</th>
                 <th style={th}>Last used</th>
@@ -61,28 +55,18 @@ export function AppKeysModal({ app, onClose }: { app: AppSummary; onClose: () =>
             </thead>
             <tbody>
               {keys.data?.map((k) => (
-                <tr key={k.keyId} style={{ borderTop: "1px solid var(--border)" }}>
+                <tr key={k.keyId} className={css.box4}>
                   <td style={td} className="mono">
                     {k.prefix}…
                   </td>
                   <td style={td}>{relTime(k.createdAt)}</td>
                   <td style={td}>{k.lastUsedAt ? relTime(k.lastUsedAt) : "never"}</td>
-                  <td
-                    style={{
-                      ...td,
-                      color: k.active ? "var(--ok-text)" : "var(--text-3)",
-                      fontWeight: "var(--fw-bold)",
-                    }}
-                  >
+                  <td className={css.td} style={{ ...td, color: k.active ? "var(--ok-text)" : "var(--text-3)" }}>
                     {k.active ? "active" : `revoked ${relTime(k.revokedAt)}`}
                   </td>
-                  <td style={{ ...td, textAlign: "right" }}>
+                  <td className={css.td2} style={{ ...td }}>
                     {k.active && canEdit && (
-                      <button
-                        onClick={() => setConfirmRevoke(k)}
-                        className="btn-ghost"
-                        style={{ color: "var(--err-text)", fontSize: "var(--fs-caption)" }}
-                      >
+                      <button onClick={() => setConfirmRevoke(k)} className={`btn-ghost ${css.revoke}`}>
                         Revoke
                       </button>
                     )}
@@ -94,30 +78,20 @@ export function AppKeysModal({ app, onClose }: { app: AppSummary; onClose: () =>
         )}
 
         {confirmRevoke && (
-          <div
-            style={{
-              marginTop: 14,
-              padding: "12px 14px",
-              background: "var(--err-soft)",
-              borderRadius: "var(--r-lg)",
-              fontSize: "var(--fs-caption)",
-              lineHeight: 1.55,
-            }}
-          >
+          <div className={css.text2}>
             Revoke <span className="mono">{confirmRevoke.prefix}…</span>? Any app still sending with it gets 401 from
             now on.
             {activeCount <= 1 && (
               <b> It is this app's only active key, so the app stops sending until you give it a new key.</b>
             )}
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 9, marginTop: 10 }}>
-              <button onClick={() => setConfirmRevoke(null)} className="btn" style={{ padding: "6px 13px" }}>
+            <div className={css.row}>
+              <button onClick={() => setConfirmRevoke(null)} className={`btn ${css.cancel}`}>
                 Cancel
               </button>
               <button
                 onClick={() => revoke.mutate(confirmRevoke.keyId, { onSuccess: () => setConfirmRevoke(null) })}
-                className="btn btn-danger"
+                className={`btn btn-danger ${css.cancel}`}
                 disabled={revoke.isPending}
-                style={{ padding: "6px 13px" }}
               >
                 {revoke.isPending ? "Revoking…" : "Revoke key"}
               </button>
@@ -125,17 +99,16 @@ export function AppKeysModal({ app, onClose }: { app: AppSummary; onClose: () =>
           </div>
         )}
 
-        <div style={{ display: "flex", justifyContent: "space-between", marginTop: 18 }}>
+        <div className={css.row2}>
           <button
             onClick={() => create.mutate()}
-            className="btn"
+            className={`btn ${css.button}`}
             disabled={!canEdit || create.isPending}
             title={canEdit ? undefined : "Needs the admin role"}
-            style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px" }}
           >
             <Icon name="plus" size={14} strokeWidth={2.2} /> {create.isPending ? "Creating…" : "New key"}
           </button>
-          <button onClick={onClose} className="btn btn-primary" style={{ padding: "8px 16px" }}>
+          <button onClick={onClose} className={`btn btn-primary ${css.done}`}>
             Done
           </button>
         </div>

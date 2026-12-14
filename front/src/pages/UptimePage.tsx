@@ -7,6 +7,7 @@ import type { UptimeCheck, UptimeCheckInput } from "../lib/types";
 import { TimeChart } from "../components/charts/TimeChart";
 import { epochSeconds } from "../lib/series";
 import { Badge, Card, EmptyState, ProblemBanner, Skeleton } from "../components/ui";
+import css from "./UptimePage.module.css";
 
 const EMPTY: UptimeCheckInput = {
   name: "",
@@ -40,19 +41,19 @@ export function UptimePage() {
   const [open, setOpen] = useState<string | null>(null);
 
   return (
-    <div style={{ padding: "18px 22px 40px", maxWidth: 1100 }}>
-      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 14 }}>
+    <div className={css.box}>
+      <div className={css.row}>
         <div>
-          <h1 style={{ margin: 0, fontSize: "var(--fs-subtitle)", fontWeight: "var(--fw-bold)" }}>Uptime</h1>
-          <p style={{ margin: "4px 0 0", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
+          <h1 className={css.uptime}>Uptime</h1>
+          <p className={css.text}>
             URLs requested from the Metriquee server every 1–5 minutes. Runs and outages are kept as long as this app
             keeps health data; alert on them with the "Uptime check down" and "TLS certificate expiring" rules.
           </p>
         </div>
         {canEdit && editing === null && (
           <button
-            className="btn btn-primary"
-            style={{ fontSize: "var(--fs-caption)" }}
+            className={`btn btn-primary ${css.addCheck}`}
+
             onClick={() => setEditing("new")}
           >
             Add check
@@ -73,7 +74,7 @@ export function UptimePage() {
           <EmptyState title="No uptime checks yet" hint="Add a URL, such as your health endpoint or home page." />
         </Card>
       ) : (
-        <Card style={{ overflow: "hidden" }}>
+        <Card className={css.box2}>
           {checks.data!.map((c) => (
             <CheckRow
               key={c.id}
@@ -106,51 +107,37 @@ function CheckRow({
   const sc = statusColor(c.enabled ? c.status : "paused");
   const certDays = daysUntil(c.certExpiresAt);
   return (
-    <div style={{ borderBottom: "1px solid var(--border)" }}>
+    <div className={css.checkRowBox}>
       <button
         onClick={onToggle}
         aria-expanded={open}
-        className="row-hover"
-        style={{
-          display: "grid",
-          gridTemplateColumns: "90px 1fr 90px 90px 90px 120px",
-          gap: 10,
-          alignItems: "center",
-          width: "100%",
-          padding: "10px 14px",
-          border: "none",
-          background: open ? "var(--surface-2)" : "none",
-          color: "var(--text)",
-          cursor: "pointer",
-          textAlign: "left",
-          font: "inherit",
-          fontSize: "var(--fs-caption)",
-        }}
+        className={`row-hover ${css.checkRowButton}`}
+        style={{ background: open ? "var(--surface-2)" : "none" }}
       >
         <span>
           <Badge color={sc.color} soft={sc.soft}>
             {c.enabled ? c.status : "paused"}
           </Badge>
         </span>
-        <span style={{ minWidth: 0 }}>
-          <div style={{ fontWeight: "var(--fw-bold)" }}>{c.name}</div>
-          <div className="mono" style={{ color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis" }}>
+        <span className={css.checkRowBox2}>
+          <div className={css.checkRowName}>{c.name}</div>
+          <div className={`mono ${css.checkRowText}`}>
             {c.method} {c.url}
           </div>
         </span>
         <span title="Last 24 hours">
-          <div style={{ color: "var(--text-3)" }}>24h</div>
+          <div className={css.checkRowText2}>24h</div>
           {pct(c.uptime24h)}
         </span>
         <span title="Last 7 days">
-          <div style={{ color: "var(--text-3)" }}>7d</div>
+          <div className={css.checkRowText2}>7d</div>
           {pct(c.uptime7d)}
         </span>
         <span title="Last 30 days (as far as retention allows)">
-          <div style={{ color: "var(--text-3)" }}>30d</div>
+          <div className={css.checkRowText2}>30d</div>
           {pct(c.uptime30d)}
         </span>
-        <span style={{ color: "var(--text-2)" }}>
+        <span className={css.checkRowText3}>
           {c.lastLatencyMs != null ? fmtMs(c.lastLatencyMs) : "—"}
           <div style={{ color: certDays != null && certDays < 14 ? "var(--warn-text)" : "var(--text-3)" }}>
             {certDays != null
@@ -174,8 +161,8 @@ function CheckDetail({ appId, check: c, onEdit }: { appId: string; check: Uptime
   const runs = [...(history.data?.runs ?? [])].reverse();
 
   return (
-    <div style={{ padding: "12px 14px 16px", background: "var(--surface-2)", fontSize: "var(--fs-caption)" }}>
-      <div style={{ display: "flex", gap: 14, flexWrap: "wrap", color: "var(--text-2)", marginBottom: 10 }}>
+    <div className={css.checkDetailText}>
+      <div className={css.checkDetailRow}>
         <span>Every {c.intervalSeconds / 60} min</span>
         <span>
           Expects {c.expectedStatusMin}–{c.expectedStatusMax}
@@ -187,16 +174,16 @@ function CheckDetail({ appId, check: c, onEdit }: { appId: string; check: Uptime
             {c.status} since {fmtDateTime(c.statusSince)}
           </span>
         )}
-        {c.lastError && <span style={{ color: "var(--err-text)" }}>Last error: {c.lastError}</span>}
+        {c.lastError && <span className={css.checkDetailText2}>Last error: {c.lastError}</span>}
         {c.certExpiresAt && <span>Certificate expires {fmtDateTime(c.certExpiresAt)}</span>}
       </div>
-      <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
+      <div className={css.checkDetailRow2}>
         {[24, 168, 720].map((h) => (
           <button
             key={h}
-            className="btn"
+            className={`btn ${css.checkDetailButton}`}
             aria-pressed={hours === h}
-            style={{ padding: "4px 9px", fontSize: "var(--fs-caption)", fontWeight: hours === h ? 700 : 400 }}
+            style={{ fontWeight: hours === h ? 700 : 400 }}
             onClick={() => setHours(h)}
           >
             {h === 24 ? "24h" : h === 168 ? "7d" : "30d"}
@@ -208,10 +195,10 @@ function CheckDetail({ appId, check: c, onEdit }: { appId: string; check: Uptime
       ) : history.error ? (
         <ProblemBanner error={history.error} />
       ) : runs.length === 0 ? (
-        <div style={{ color: "var(--text-3)", padding: "10px 0" }}>No runs yet.</div>
+        <div className={css.checkDetailNoRunsYet}>No runs yet.</div>
       ) : (
         <>
-          <div style={{ color: "var(--text-3)", marginBottom: 4 }}>Response time (failed runs are gaps)</div>
+          <div className={css.checkDetailText3}>Response time (failed runs are gaps)</div>
           <TimeChart
             area
             height={140}
@@ -225,29 +212,29 @@ function CheckDetail({ appId, check: c, onEdit }: { appId: string; check: Uptime
         </>
       )}
 
-      <div style={{ fontWeight: "var(--fw-bold)", margin: "12px 0 6px" }}>Outages</div>
+      <div className={css.checkDetailOutages}>Outages</div>
       {(history.data?.outages ?? []).length === 0 ? (
-        <div style={{ color: "var(--text-3)" }}>None recorded.</div>
+        <div className={css.checkRowText2}>None recorded.</div>
       ) : (
         history.data!.outages.map((o) => (
-          <div key={o.startedAt} style={{ display: "flex", gap: 12, padding: "4px 0" }}>
+          <div key={o.startedAt} className={css.checkDetailRow3}>
             <span className="mono">{fmtDateTime(o.startedAt)}</span>
             <span style={{ color: o.endedAt ? "var(--text-2)" : "var(--err-text)" }}>
               {o.endedAt ? `lasted ${duration(o.startedAt, o.endedAt)}` : "ongoing"}
             </span>
-            <span style={{ color: "var(--text-3)" }}>{o.reason}</span>
+            <span className={css.checkRowText2}>{o.reason}</span>
           </div>
         ))
       )}
 
       {onEdit && (
-        <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-          <button className="btn" style={{ fontSize: "var(--fs-caption)" }} onClick={onEdit}>
+        <div className={css.checkDetailRow4}>
+          <button className={`btn ${css.addCheck}`} onClick={onEdit}>
             Edit
           </button>
           <button
-            className="btn"
-            style={{ fontSize: "var(--fs-caption)", color: "var(--err-text)" }}
+            className={`btn ${css.checkDetailDelete}`}
+
             disabled={remove.isPending}
             onClick={() => {
               if (window.confirm(`Delete "${c.name}" with its runs and outages?`)) remove.mutate(c.id);
@@ -295,9 +282,9 @@ function CheckForm({ appId, check, onDone }: { appId: string; check: UptimeCheck
   };
 
   return (
-    <Card style={{ padding: 16, marginBottom: 14 }}>
-      <form onSubmit={submit} style={{ fontSize: "var(--fs-caption)" }}>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr 90px", gap: 10, marginBottom: 10 }}>
+    <Card className={css.checkFormBox}>
+      <form onSubmit={submit} className={css.addCheck}>
+        <div className={css.checkFormGrid}>
           <Field label="Name">
             <input value={form.name} maxLength={64} onChange={(e) => set("name", e.target.value)} style={input} />
           </Field>
@@ -311,7 +298,7 @@ function CheckForm({ appId, check, onDone }: { appId: string; check: UptimeCheck
             </select>
           </Field>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 10, marginBottom: 10 }}>
+        <div className={css.checkFormGrid2}>
           <Field label="Every">
             <select
               value={form.intervalSeconds}
@@ -336,7 +323,7 @@ function CheckForm({ appId, check, onDone }: { appId: string; check: UptimeCheck
             />
           </Field>
           <Field label="Status from–to">
-            <div style={{ display: "flex", gap: 4 }}>
+            <div className={css.checkFormRow}>
               <input
                 type="number"
                 value={form.expectedStatusMin}
@@ -373,25 +360,20 @@ function CheckForm({ appId, check, onDone }: { appId: string; check: UptimeCheck
             />
           </Field>
         </div>
-        <label style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+        <label className={css.checkFormLabel}>
           <input type="checkbox" checked={form.enabled} onChange={(e) => set("enabled", e.target.checked)} />
           Enabled
         </label>
         {save.error && (
-          <div style={{ marginBottom: 10 }}>
+          <div className={css.checkFormBox2}>
             <ProblemBanner error={save.error} />
           </div>
         )}
-        <div style={{ display: "flex", gap: 8 }}>
-          <button
-            type="submit"
-            className="btn btn-primary"
-            disabled={save.isPending}
-            style={{ fontSize: "var(--fs-caption)" }}
-          >
+        <div className={css.checkFormRow2}>
+          <button type="submit" className={`btn btn-primary ${css.addCheck}`} disabled={save.isPending}>
             {save.isPending ? "Saving…" : check ? "Save" : "Add check"}
           </button>
-          <button type="button" className="btn" onClick={onDone} style={{ fontSize: "var(--fs-caption)" }}>
+          <button type="button" className={`btn ${css.addCheck}`} onClick={onDone}>
             Cancel
           </button>
         </div>
@@ -402,8 +384,8 @@ function CheckForm({ appId, check, onDone }: { appId: string; check: UptimeCheck
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <label style={{ display: "block" }}>
-      <span style={{ display: "block", color: "var(--text-3)", marginBottom: 4 }}>{label}</span>
+    <label className={css.fieldLabel}>
+      <span className={css.fieldLabel2}>{label}</span>
       {children}
     </label>
   );

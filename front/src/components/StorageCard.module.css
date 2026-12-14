@@ -1,0 +1,129 @@
+/* StorageCard: styles moved out of inline style attributes (4.3). */
+
+.box {
+  padding: 6px 18px 16px;
+  margin-bottom: 14px;
+}
+
+.storage {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-bold);
+}
+
+.box2 {
+  padding-top: 14px;
+}
+
+.defaultRetention {
+  margin: 16px 0 4px;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-3);
+}
+
+.text {
+  margin: 0 0 12px;
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+}
+
+.row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.discard {
+  font-size: var(--fs-caption);
+}
+
+.box3 {
+  margin-top: 10px;
+}
+
+.apps {
+  margin: 22px 0 4px;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-3);
+}
+
+.text2 {
+  margin: 0 0 10px;
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+}
+
+.table {
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  /* clips the rounded corners; rows wider than the card scroll sideways */
+  overflow: auto hidden;
+}
+
+.grid {
+  display: grid;
+  padding: 8px 12px;
+  background: var(--surface-2);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+  color: var(--text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.noAppsYet {
+  padding: 14px;
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+}
+
+.grid2 {
+  display: grid;
+  align-items: center;
+  padding: 9px 12px;
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-caption);
+}
+
+.box5 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.env {
+  color: var(--text-3);
+}
+
+.applying {
+  color: var(--accent-2);
+}
+
+.box6 {
+  text-align: right;
+}
+
+.button {
+  font-size: var(--fs-caption);
+  padding: 3px 8px;
+}
+
+.box7 {
+  padding: 4px 12px 0;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+/* The table's columns: the header and every row share them. Narrower than 780px, the card scrolls sideways. */
+.cols {
+  grid-template-columns: minmax(140px, 1.4fr) repeat(5, 62px) 1fr 1fr 58px;
+  min-width: 780px;
+}

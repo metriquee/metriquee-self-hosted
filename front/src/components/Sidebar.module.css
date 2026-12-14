@@ -1,0 +1,134 @@
+/* Sidebar: styles moved out of inline style attributes (4.3). */
+
+.label {
+  flex: 1;
+}
+
+.stack {
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 16px 14px;
+}
+
+.row2 {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--r-lg);
+  background: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.box {
+  line-height: 1.15;
+}
+
+.metriquee {
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-subtitle);
+  font-feature-settings: var(--ff-heading);
+}
+
+.selfHosted {
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.box2 {
+  padding: 4px 10px 0;
+}
+
+.observe {
+  margin: 0;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  padding: 12px 14px 8px;
+}
+
+.manage {
+  margin: 0;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  padding: 18px 14px 8px;
+}
+
+.box3 {
+  margin-top: auto;
+  padding: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.text {
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+  padding: 0 6px 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  justify-content: center;
+  color: var(--text-2);
+}
+
+.text2 {
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+  padding: 10px 6px 0;
+  text-align: center;
+}
+
+/* Below 1024 px: a menu that slides in from the left. Closed, it is hidden from keyboard and screen
+   readers too (visibility), not only moved off screen. */
+@media (max-width: 1023px) {
+  .stack {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 70;
+    width: min(280px, 86vw);
+    overflow-y: auto;
+    box-shadow: var(--shadow);
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition:
+      transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1),
+      visibility 0.18s;
+  }
+  .open {
+    transform: none;
+    visibility: visible;
+    /* visible at once on opening (so the first link can take focus); hidden only after sliding out */
+    transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stack {
+    transition: none;
+  }
+}

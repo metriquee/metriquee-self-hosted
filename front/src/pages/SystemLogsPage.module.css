@@ -1,0 +1,167 @@
+/* SystemLogsPage: styles moved out of inline style attributes (4.3). */
+
+.box {
+  padding: 18px var(--page-pad-x) 40px;
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.systemLogs {
+  margin: 0;
+  font-size: var(--fs-subtitle);
+  font-weight: var(--fw-bold);
+}
+
+.text {
+  margin: 4px 0 0;
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--fs-caption);
+  padding: 6px 11px;
+}
+
+.row2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.box2 {
+  position: relative;
+  width: 260px;
+}
+
+.input {
+  width: 100%;
+  padding: 7px 10px 7px 31px;
+  font-size: var(--fs-caption);
+}
+
+.clear {
+  font-size: var(--fs-caption);
+}
+
+.table {
+  /* clips the rounded corners; rows wider than the card scroll sideways */
+  overflow: auto hidden;
+}
+
+.grid {
+  display: grid;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.box4 {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.box5 {
+  padding: 16px;
+}
+
+.box6 {
+  padding: 12px;
+  text-align: center;
+}
+
+.systemLogRowBox {
+  border-bottom: 1px solid var(--border);
+}
+
+.systemLogRowButton {
+  display: grid;
+  align-items: center;
+  width: 100%;
+  padding: 7px 14px;
+  border: none;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+
+.systemLogRowTimestamp {
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+}
+
+.systemLogRowService {
+  color: var(--text-2);
+}
+
+.systemLogRowLevel {
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+}
+
+.systemLogRowText {
+  color: var(--err-text);
+}
+
+.systemLogRowText2 {
+  padding: 10px 14px 14px;
+  background: var(--surface-2);
+  font-size: var(--fs-caption);
+}
+
+.systemLogRowMessage {
+  margin: 0 0 10px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.systemLogRowGrid {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 4px 12px;
+  margin: 0;
+}
+
+.systemLogRowException {
+  margin: 10px 0 0;
+  padding: 10px;
+  max-height: 420px;
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  color: var(--err-text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.metaK {
+  color: var(--text-3);
+}
+
+.metaV {
+  margin: 0;
+  word-break: break-word;
+}
+
+/* The table's columns: the header and every row share them. Narrower than 940px, the card scrolls sideways. */
+.cols {
+  grid-template-columns: 150px 120px 92px 220px 1fr 22px;
+  min-width: 940px;
+}

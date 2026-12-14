@@ -7,6 +7,7 @@ import { lastValue, line, lines } from "../lib/series";
 import { LegendItem } from "../components/charts/LegendItem";
 import { TimeChart } from "../components/charts/TimeChart";
 import { Card, ProblemBanner, Skeleton } from "../components/ui";
+import css from "./MetricsPage.module.css";
 
 export function MetricsPage() {
   const { appId = "" } = useParams();
@@ -16,7 +17,7 @@ export function MetricsPage() {
 
   if (error)
     return (
-      <div style={{ padding: 22 }}>
+      <div className={css.box}>
         <ProblemBanner error={error} onRetry={() => refetch()} />
       </div>
     );
@@ -35,39 +36,27 @@ export function MetricsPage() {
   ];
 
   return (
-    <div style={{ padding: "18px 22px 40px" }}>
-      <div style={{ marginBottom: 14 }}>
-        <h1 style={{ margin: 0, fontSize: "var(--fs-subtitle)", fontWeight: "var(--fw-bold)" }}>Runtime metrics</h1>
-        <p style={{ margin: "4px 0 0", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
+    <div className={css.box2}>
+      <div className={css.box3}>
+        <h1 className={css.runtimeMetrics}>Runtime metrics</h1>
+        <p className={css.text}>
           .NET process &amp; GC counters · {rangePreset(range).longLabel} · step {data?.step ?? "—"}
         </p>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 12, marginBottom: 14 }}>
+      <div className={css.grid}>
         {kpis.map((k) => (
-          <div key={k.label} className="card" style={{ padding: "13px 15px" }}>
-            <div
-              style={{
-                fontSize: "var(--fs-caption)",
-                fontWeight: "var(--fw-bold)",
-                letterSpacing: ".04em",
-                textTransform: "uppercase",
-                color: "var(--text-3)",
-              }}
-            >
-              {k.label}
-            </div>
-            <div style={{ display: "flex", alignItems: "baseline", gap: 5, marginTop: 7 }}>
-              <span className="mono" style={{ fontSize: "var(--fs-h3)", fontWeight: "var(--fw-bold)" }}>
-                {k.value}
-              </span>
-              <span style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>{k.unit}</span>
+          <div key={k.label} className={`card ${css.box4}`}>
+            <div className={css.label}>{k.label}</div>
+            <div className={css.row}>
+              <span className={`mono ${css.value}`}>{k.value}</span>
+              <span className={css.unit}>{k.unit}</span>
             </div>
           </div>
         ))}
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+      <div className={css.grid2}>
         <ChartCard title="CPU usage" legend="· %">
           {isLoading ? (
             <Skeleton height={170} />
@@ -152,15 +141,10 @@ function ChartCard({
   children: React.ReactNode;
 }) {
   return (
-    <Card style={{ padding: "14px 16px 8px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-        <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>{title}</span>
-        <div
-          className="mono"
-          style={{ display: "flex", gap: 12, fontSize: "var(--fs-caption)", color: "var(--text-3)" }}
-        >
-          {legend}
-        </div>
+    <Card className={css.chartCardBox}>
+      <div className={css.chartCardRow}>
+        <span className={css.chartCardTitle}>{title}</span>
+        <div className={`mono ${css.chartCardLegend}`}>{legend}</div>
       </div>
       {children}
     </Card>

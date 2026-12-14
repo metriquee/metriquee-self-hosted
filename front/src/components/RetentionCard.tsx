@@ -3,6 +3,7 @@ import { useAppRetention, useRole, useSaveAppRetention } from "../lib/hooks";
 import type { JobView, Retention } from "../lib/types";
 import { Card, ProblemBanner, Skeleton } from "./ui";
 import { RETENTION_KINDS, RetentionFields, fmtRetention, retentionValid, sameRetention } from "./RetentionFields";
+import css from "./RetentionCard.module.css";
 
 // The app's retention. A change applies to the data already stored too, so it asks first.
 export function RetentionCard({ appId }: { appId: string }) {
@@ -31,20 +32,9 @@ export function RetentionCard({ appId }: { appId: string }) {
   };
 
   return (
-    <Card style={{ padding: "6px 18px 16px", marginBottom: 14 }}>
-      <div
-        style={{
-          padding: "14px 0",
-          borderBottom: "1px solid var(--border)",
-          fontSize: "var(--fs-sm)",
-          fontWeight: "var(--fw-bold)",
-        }}
-      >
-        Data retention
-      </div>
-      <p style={{ margin: "12px 0", fontSize: "var(--fs-caption)", color: "var(--text-2)", lineHeight: 1.5 }}>
-        How long this app's data is kept. A change also applies to data already stored.
-      </p>
+    <Card className={css.box}>
+      <div className={css.dataRetention}>Data retention</div>
+      <p className={css.text}>How long this app's data is kept. A change also applies to data already stored.</p>
       {isLoading || !draft ? (
         error ? (
           <ProblemBanner error={error} onRetry={() => refetch()} />
@@ -56,27 +46,25 @@ export function RetentionCard({ appId }: { appId: string }) {
           <RetentionFields value={draft} onChange={setDraft} disabled={!canEdit || save.isPending} />
           {data?.job && <JobLine job={data.job} />}
           {canEdit && (
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 14 }}>
+            <div className={css.row}>
               <button
                 onClick={() => setDraft(data!.retention)}
                 disabled={!dirty || save.isPending}
-                className="btn-ghost"
-                style={{ fontSize: "var(--fs-caption)" }}
+                className={`btn-ghost ${css.discard}`}
               >
                 Discard
               </button>
               <button
                 onClick={submit}
                 disabled={!dirty || !retentionValid(draft) || save.isPending}
-                className="btn btn-primary"
-                style={{ fontSize: "var(--fs-caption)" }}
+                className={`btn btn-primary ${css.discard}`}
               >
                 {save.isPending ? "Saving…" : "Save"}
               </button>
             </div>
           )}
           {save.error && (
-            <div style={{ marginTop: 10 }}>
+            <div className={css.box2}>
               <ProblemBanner error={save.error} />
             </div>
           )}
@@ -100,11 +88,11 @@ export function JobLine({ job }: { job: JobView }) {
           : `Applying to the stored data… ${pct}%${job.currentStep ? ` (${job.currentStep})` : ""}`;
   const color = job.status === "failed" ? "var(--err)" : job.status === "done" ? "var(--ok)" : "var(--text-2)";
   return (
-    <div role="status" style={{ marginTop: 12, fontSize: "var(--fs-caption)", color }}>
+    <div role="status" className={css.jobLineText} style={{ color }}>
       {text}
       {(job.status === "running" || job.status === "queued") && (
-        <div style={{ marginTop: 6, height: 4, background: "var(--surface-3)", borderRadius: 2, overflow: "hidden" }}>
-          <div style={{ width: `${pct}%`, height: "100%", background: "var(--accent)", transition: "width .3s" }} />
+        <div className={css.jobLineBox}>
+          <div className={css.jobLineBox2} style={{ width: `${pct}%` }} />
         </div>
       )}
     </div>

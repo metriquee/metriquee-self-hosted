@@ -8,6 +8,7 @@ import type { SearchHit } from "../lib/types";
 import { Badge, Card, EmptyState, PageHeader, ProblemBanner, Segmented, Skeleton } from "../components/ui";
 import { SearchIcon } from "../components/Icon";
 import { focusOnMount } from "../lib/focus";
+import css from "./SearchPage.module.css";
 
 const TYPES = [
   { key: "http", label: "HTTP" },
@@ -69,24 +70,24 @@ export function SearchPage() {
   };
 
   return (
-    <div style={{ padding: "18px 22px 40px" }}>
+    <div className={css.box}>
       <PageHeader
         title="Search"
         subtitle={`Full-text across requests, exceptions, logs and health changes · ${rangePreset(range).longLabel}`}
       />
 
-      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
-        <div style={{ position: "relative", width: 320 }}>
+      <div className={css.row}>
+        <div className={css.box2}>
           <SearchIcon style={{ position: "absolute", left: 11, top: "50%", transform: "translateY(-50%)" }} />
           <input
             value={qInput}
             onChange={(e) => setQInput(e.target.value)}
             placeholder="Search messages, bodies, headers…"
             ref={focusOnMount}
-            style={{ width: "100%", padding: "8px 11px 8px 33px", fontSize: "var(--fs-caption)" }}
+            className={css.input}
           />
         </div>
-        <div role="group" aria-label="Kinds" style={{ display: "flex", gap: 4 }}>
+        <div role="group" aria-label="Kinds" className={css.row2}>
           {TYPES.map((t) => {
             const on = types.includes(t.key);
             return (
@@ -94,10 +95,8 @@ export function SearchPage() {
                 key={t.key}
                 aria-pressed={on}
                 onClick={() => toggleType(t.key)}
-                className="btn"
+                className={`btn ${css.label}`}
                 style={{
-                  fontSize: "var(--fs-caption)",
-                  padding: "6px 10px",
                   borderColor: on ? "var(--accent)" : "var(--border-2)",
                   background: on ? "var(--accent-soft)" : "var(--surface-2)",
                   color: on ? "var(--text)" : "var(--text-3)",
@@ -116,36 +115,24 @@ export function SearchPage() {
             colorFor={(l) => logLevelColor(l).color}
           />
         )}
-        <div style={{ position: "relative", width: 200 }}>
+        <div className={css.box3}>
           <input
             value={pathInput}
             onChange={(e) => setPathInput(e.target.value)}
             placeholder="Exact path…"
-            className="mono"
-            style={{ width: "100%", padding: "8px 11px", fontSize: "var(--fs-caption)" }}
+            className={`mono ${css.input2}`}
           />
         </div>
         <Segmented options={STATUSES} value={status} onChange={setStatus} />
         {hasFilter && (
-          <button onClick={clear} className="btn-ghost" style={{ fontSize: "var(--fs-caption)" }}>
+          <button onClick={clear} className={`btn-ghost ${css.clear}`}>
             Clear
           </button>
         )}
       </div>
 
-      <Card style={{ overflow: "hidden" }}>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            padding: "9px 16px",
-            borderBottom: "1px solid var(--border)",
-            background: "var(--surface-2)",
-            fontSize: "var(--fs-caption)",
-            color: "var(--text-3)",
-          }}
-        >
+      <Card className={css.box4}>
+        <div className={css.row3}>
           <span>
             {fmtNum(rows.length)} result{rows.length === 1 ? "" : "s"} loaded{query.hasNextPage ? "+" : ""}
           </span>
@@ -156,12 +143,12 @@ export function SearchPage() {
           <EmptyState title="Nothing to search" hint="Choose at least one kind of event above." />
         ) : query.isLoading ? (
           Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} style={{ padding: "12px 16px", borderBottom: "1px solid var(--border)" }}>
+            <div key={i} className={css.box5}>
               <Skeleton height={28} />
             </div>
           ))
         ) : query.error ? (
-          <div style={{ padding: 16 }}>
+          <div className={css.box6}>
             <ProblemBanner error={query.error} onRetry={() => query.refetch()} />
           </div>
         ) : rows.length === 0 ? (
@@ -174,7 +161,7 @@ export function SearchPage() {
             }
             action={
               hasFilter ? (
-                <button onClick={clear} className="btn-ghost" style={{ fontSize: "var(--fs-caption)" }}>
+                <button onClick={clear} className={`btn-ghost ${css.clear}`}>
                   Clear filters
                 </button>
               ) : undefined
@@ -193,12 +180,11 @@ export function SearchPage() {
         )}
 
         {query.hasNextPage && (
-          <div style={{ padding: 12, textAlign: "center" }}>
+          <div className={css.box7}>
             <button
               onClick={() => query.fetchNextPage()}
               disabled={query.isFetchingNextPage}
-              className="btn"
-              style={{ fontSize: "var(--fs-caption)" }}
+              className={`btn ${css.clear}`}
             >
               {query.isFetchingNextPage ? "Loading…" : "Load more"}
             </button>
@@ -236,57 +222,37 @@ function headline(h: SearchHit) {
     return (
       <>
         {h.method && (
-          <span className="mono" style={{ fontWeight: "var(--fw-bold)", color: methodColor(h.method) }}>
+          <span className={`mono ${css.text}`} style={{ color: methodColor(h.method) }}>
             {h.method}{" "}
           </span>
         )}
         <span className="mono">{h.path ?? "—"}</span>
         {h.statusCode != null && (
-          <span
-            className="mono"
-            style={{ marginLeft: 8, fontWeight: "var(--fw-bold)", color: statusColor(h.statusCode) }}
-          >
+          <span className={`mono ${css.statusCode}`} style={{ color: statusColor(h.statusCode) }}>
             {h.statusCode}
           </span>
         )}
-        {h.durationMs != null && (
-          <span className="mono" style={{ marginLeft: 8, color: "var(--text-3)" }}>
-            {fmtMs(h.durationMs)}
-          </span>
-        )}
+        {h.durationMs != null && <span className={`mono ${css.durationMs}`}>{fmtMs(h.durationMs)}</span>}
       </>
     );
   }
   if (h.eventType === "exception") {
     return (
       <>
-        <span className="mono" style={{ fontWeight: "var(--fw-bold)" }}>
-          {h.exceptionType ?? "Exception"}
-        </span>
-        {h.exceptionMessage && <span style={{ color: "var(--text-2)" }}>: {h.exceptionMessage}</span>}
+        <span className={`mono ${css.text}`}>{h.exceptionType ?? "Exception"}</span>
+        {h.exceptionMessage && <span className={css.text2}>: {h.exceptionMessage}</span>}
       </>
     );
   }
   if (h.eventType === "log") {
     return (
       <>
-        <span className="mono" style={{ fontWeight: "var(--fw-bold)" }}>
-          {h.level ?? "Log"}
-        </span>
-        {h.category && (
-          <span className="mono" style={{ color: "var(--text-2)" }}>
-            {" "}
-            {h.category}
-          </span>
-        )}
+        <span className={`mono ${css.text}`}>{h.level ?? "Log"}</span>
+        {h.category && <span className={`mono ${css.text2}`}> {h.category}</span>}
       </>
     );
   }
-  return (
-    <span className="mono" style={{ color: "var(--text-2)" }}>
-      {h.path ?? typeMeta(h.eventType).label}
-    </span>
-  );
+  return <span className={`mono ${css.text2}`}>{h.path ?? typeMeta(h.eventType).label}</span>;
 }
 
 function Row({ h, onOpenTrace }: { h: SearchHit; onOpenTrace?: () => void }) {
@@ -313,34 +279,24 @@ function Row({ h, onOpenTrace }: { h: SearchHit; onOpenTrace?: () => void }) {
         cursor: onOpenTrace ? "pointer" : "default",
       }}
     >
-      <span style={{ display: "flex", flexDirection: "column", gap: 5, paddingTop: 1 }}>
+      <span className={css.rowStack}>
         <Badge color={meta.color} soft={meta.soft} mono>
           {meta.label}
         </Badge>
-        <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }} title={h.timestamp}>
+        <span className={`mono ${css.rowTimestamp}`} title={h.timestamp}>
           {fmtClock(h.timestamp)}
         </span>
       </span>
 
-      <span style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 5 }}>
-        <span
-          style={{ fontSize: "var(--fs-caption)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
-        >
-          {headline(h)}
-        </span>
+      <span className={css.rowStack2}>
+        <span className={css.rowH}>{headline(h)}</span>
         {h.highlights.length > 0 && (
-          <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+          <span className={css.rowStack3}>
             {h.highlights.slice(0, 3).map((frag, i) => (
               <span
                 key={i}
-                className="mono"
-                style={{
-                  fontSize: "var(--fs-caption)",
-                  color: "var(--text-3)",
-                  whiteSpace: "nowrap",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                }}
+                className={`mono ${css.rowText}`}
+
                 dangerouslySetInnerHTML={{ __html: renderHighlight(frag) }}
               />
             ))}
@@ -348,7 +304,7 @@ function Row({ h, onOpenTrace }: { h: SearchHit; onOpenTrace?: () => void }) {
         )}
       </span>
 
-      <span style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
+      <span className={css.rowRow}>
         {h.environment && <Badge mono>{h.environment}</Badge>}
         {h.release && (
           <Badge mono color="var(--accent-2)" soft="var(--accent-soft)">
@@ -356,7 +312,7 @@ function Row({ h, onOpenTrace }: { h: SearchHit; onOpenTrace?: () => void }) {
           </Badge>
         )}
         {h.traceId && (
-          <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }} title={h.traceId}>
+          <span className={`mono ${css.rowTimestamp}`} title={h.traceId}>
             {relTime(h.timestamp)}
           </span>
         )}

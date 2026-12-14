@@ -7,6 +7,7 @@ import { Icon } from "../components/Icon";
 import { Card, ProblemBanner, Skeleton } from "../components/ui";
 import { StatusBadge } from "./ExceptionsPage";
 import { LIMITS } from "../lib/limits";
+import css from "./ExceptionDetailPage.module.css";
 
 function isAppFrame(line: string): boolean {
   return /\sin\s.+:line\s\d+/.test(line) || line.includes("/src/");
@@ -34,14 +35,14 @@ export function ExceptionDetailPage() {
 
   if (isLoading)
     return (
-      <div style={{ padding: "18px 22px", maxWidth: 980 }}>
+      <div className={css.box}>
         <Skeleton height={28} width={360} style={{ marginBottom: 18 }} />
         <Skeleton height={120} />
       </div>
     );
   if (error)
     return (
-      <div style={{ padding: 22 }}>
+      <div className={css.box2}>
         <ProblemBanner error={error} onRetry={() => refetch()} />
       </div>
     );
@@ -68,53 +69,21 @@ export function ExceptionDetailPage() {
   };
 
   return (
-    <div style={{ padding: "18px 22px 40px", maxWidth: 980 }}>
-      <button
-        onClick={() => navigate(`/apps/${appId}/exceptions`)}
-        className="btn-ghost"
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          gap: 6,
-          fontSize: "var(--fs-caption)",
-          color: "var(--text-2)",
-          marginBottom: 14,
-        }}
-      >
+    <div className={css.box3}>
+      <button onClick={() => navigate(`/apps/${appId}/exceptions`)} className={`btn-ghost ${css.button}`}>
         <Icon name="chevronLeft" size={14} strokeWidth={2} /> All exceptions
       </button>
 
-      <div style={{ display: "flex", alignItems: "flex-start", gap: 12, marginBottom: 12 }}>
-        <span
-          style={{ width: 10, height: 10, borderRadius: "var(--r-xs)", background: level, marginTop: 7, flex: "none" }}
-        />
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <h1 className="mono" style={{ margin: 0, fontSize: "var(--fs-subtitle)", fontWeight: "var(--fw-bold)" }}>
-            {group.type}
-          </h1>
-          <p
-            className="mono"
-            style={{ margin: "6px 0 0", fontSize: "var(--fs-sm)", color: "var(--text-2)", lineHeight: 1.5 }}
-          >
-            {group.message}
-          </p>
+      <div className={css.row}>
+        <span className={css.box4} style={{ background: level }} />
+        <div className={css.box5}>
+          <h1 className={`mono ${css.type}`}>{group.type}</h1>
+          <p className={`mono ${css.message}`}>{group.message}</p>
         </div>
         {sample?.traceId && (
           <button
             onClick={() => navigate(`/apps/${appId}/traces/${encodeURIComponent(sample.traceId)}`)}
-            className="btn"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 7,
-              padding: "8px 13px",
-              border: "1px solid var(--accent)",
-              background: "var(--accent-soft)",
-              color: "var(--accent-2)",
-              fontSize: "var(--fs-caption)",
-              fontWeight: "var(--fw-bold)",
-              whiteSpace: "nowrap",
-            }}
+            className={`btn ${css.button2}`}
           >
             <Icon name="arrowRight" size={14} strokeWidth={2} /> Correlated trace
           </button>
@@ -122,51 +91,26 @@ export function ExceptionDetailPage() {
       </div>
 
       {/* workflow toolbar */}
-      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 16 }}>
+      <div className={css.row2}>
         <StatusBadge status={status} />
         {group.assigneeEmail && (
-          <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
+          <span className={`mono ${css.text}`}>
             assigned to <b>{group.assigneeEmail}</b>
           </span>
         )}
-        <span style={{ flex: 1 }} />
+        <span className={css.box6} />
         {canEdit && openish && (
-          <button
-            className="btn"
-            disabled={busy}
-            onClick={() => setStatus("resolved")}
-            style={{
-              fontSize: "var(--fs-caption)",
-              padding: "6px 12px",
-              borderColor: "var(--ok)",
-              color: "var(--ok-text)",
-            }}
-          >
+          <button className={`btn ${css.resolve}`} disabled={busy} onClick={() => setStatus("resolved")}>
             Resolve
           </button>
         )}
         {canEdit && openish && (
-          <button
-            className="btn"
-            disabled={busy}
-            onClick={() => setStatus("ignored")}
-            style={{ fontSize: "var(--fs-caption)", padding: "6px 12px" }}
-          >
+          <button className={`btn ${css.ignore}`} disabled={busy} onClick={() => setStatus("ignored")}>
             Ignore
           </button>
         )}
         {canEdit && !openish && (
-          <button
-            className="btn"
-            disabled={busy}
-            onClick={() => setStatus("open")}
-            style={{
-              fontSize: "var(--fs-caption)",
-              padding: "6px 12px",
-              borderColor: "var(--accent)",
-              color: "var(--accent-2)",
-            }}
-          >
+          <button className={`btn ${css.reopen}`} disabled={busy} onClick={() => setStatus("open")}>
             Reopen
           </button>
         )}
@@ -174,19 +118,17 @@ export function ExceptionDetailPage() {
           email &&
           (assignedToMe ? (
             <button
-              className="btn"
+              className={`btn ${css.ignore}`}
               disabled={busy}
               onClick={() => update.mutate({ groupId, body: { assignee: "" } })}
-              style={{ fontSize: "var(--fs-caption)", padding: "6px 12px" }}
             >
               Unassign
             </button>
           ) : (
             <button
-              className="btn"
+              className={`btn ${css.ignore}`}
               disabled={busy}
               onClick={() => update.mutate({ groupId, body: { assignee: email } })}
-              style={{ fontSize: "var(--fs-caption)", padding: "6px 12px" }}
             >
               Assign to me
             </button>
@@ -194,18 +136,7 @@ export function ExceptionDetailPage() {
       </div>
 
       {status === "regressed" && (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "flex-start",
-            gap: 11,
-            padding: "12px 14px",
-            marginBottom: 16,
-            border: "1px solid var(--err)",
-            borderRadius: "var(--r-lg)",
-            background: "var(--err-soft)",
-          }}
-        >
+        <div className={css.row3}>
           <Icon
             name="exceptions"
             size={18}
@@ -213,9 +144,9 @@ export function ExceptionDetailPage() {
             strokeWidth={2}
             style={{ flex: "none", marginTop: 1 }}
           />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>This issue has regressed</div>
-            <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-2)", marginTop: 2 }}>
+          <div className={css.box5}>
+            <div className={css.text2}>This issue has regressed</div>
+            <div className={css.text3}>
               {group.resolvedInRelease ? `Resolved in ${group.resolvedInRelease}. ` : "Previously marked resolved. "}
               {group.regressedInRelease ? `Recurred in ${group.regressedInRelease}.` : "It has occurred again."}
             </div>
@@ -223,7 +154,7 @@ export function ExceptionDetailPage() {
         </div>
       )}
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 10, marginBottom: 16 }}>
+      <div className={css.grid}>
         <Stat label="Occurrences" value={fmtNum(group.count)} />
         <Stat label="First seen" value={relTime(group.firstSeen)} />
         <Stat label="Last seen" value={relTime(group.lastSeen)} color="var(--err-text)" />
@@ -231,23 +162,10 @@ export function ExceptionDetailPage() {
       </div>
 
       {group.affectedEndpoints.length > 0 && (
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14, flexWrap: "wrap" }}>
-          <span style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", fontWeight: "var(--fw-bold)" }}>
-            Affected endpoints:
-          </span>
+        <div className={css.row4}>
+          <span className={css.affectedEndpoints}>Affected endpoints:</span>
           {group.affectedEndpoints.map((ep, i) => (
-            <span
-              key={i}
-              className="mono"
-              style={{
-                fontSize: "var(--fs-caption)",
-                padding: "3px 8px",
-                borderRadius: "var(--r-md)",
-                background: "var(--surface-2)",
-                border: "1px solid var(--border)",
-                color: "var(--text-2)",
-              }}
-            >
+            <span key={i} className={`mono ${css.text4}`}>
               {`${ep.method ?? ""} ${ep.route ?? ""}`.trim() || "—"}
             </span>
           ))}
@@ -255,42 +173,22 @@ export function ExceptionDetailPage() {
       )}
 
       {occurrences.length > 0 && (
-        <Card style={{ overflow: "hidden", marginBottom: 14 }}>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              padding: "11px 15px",
-              borderBottom: "1px solid var(--border)",
-              background: "var(--surface-2)",
-            }}
-          >
-            <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>Recent occurrences</span>
-            <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>
-              {occurrences.length} loaded
-            </span>
+        <Card className={css.box7}>
+          <div className={css.row5}>
+            <span className={css.text2}>Recent occurrences</span>
+            <span className={`mono ${css.text5}`}>{occurrences.length} loaded</span>
           </div>
           <div>
             {occurrences.map((o) => (
-              <div
-                key={o.id}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 10,
-                  padding: "8px 15px",
-                  borderBottom: "1px solid var(--border)",
-                }}
-              >
+              <div key={o.id} className={css.row6}>
                 <span
-                  className="mono"
-                  style={{ fontSize: "var(--fs-caption)", color: "var(--text-2)", width: 132, flex: "none" }}
+                  className={`mono ${css.timestamp}`}
+
                   title={fmtDateTime(o.timestamp)}
                 >
                   {relTime(o.timestamp)}
                 </span>
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", flex: 1, minWidth: 0 }}>
+                <div className={css.row7}>
                   {o.handled && <TagChip label="handled" value="captured" />}
                   {o.environment && <TagChip label="env" value={o.environment} />}
                   {o.release && <TagChip label="release" value={o.release} />}
@@ -299,26 +197,14 @@ export function ExceptionDetailPage() {
                     <TagChip key={k} label={k} value={v} />
                   ))}
                   {!o.environment && !o.release && !o.handled && !userLabel(o.user) && !o.tags && (
-                    <span style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>—</span>
+                    <span className={css.text5}>—</span>
                   )}
                 </div>
                 {o.traceId && (
                   <button
                     onClick={() => navigate(`/apps/${appId}/traces/${encodeURIComponent(o.traceId)}`)}
-                    className="mono"
+                    className={`mono ${css.traceId}`}
                     title={`Open trace ${o.traceId}`}
-                    style={{
-                      fontSize: "var(--fs-caption)",
-                      color: "var(--accent-2)",
-                      background: "none",
-                      border: "none",
-                      cursor: "pointer",
-                      maxWidth: 190,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                      flex: "none",
-                    }}
                   >
                     {o.traceId}
                   </button>
@@ -329,39 +215,28 @@ export function ExceptionDetailPage() {
         </Card>
       )}
 
-      <Card style={{ overflow: "hidden", marginBottom: 14 }}>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            padding: "11px 15px",
-            borderBottom: "1px solid var(--border)",
-            background: "var(--surface-2)",
-          }}
-        >
-          <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>Stack trace</span>
-          <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>
+      <Card className={css.box7}>
+        <div className={css.row5}>
+          <span className={css.text2}>Stack trace</span>
+          <span className={`mono ${css.text5}`}>
             {plural(frames.length, "frame")} · app frames highlighted
             {sample ? ` · ${fmtDateTime(sample.timestamp)}` : ""}
           </span>
         </div>
-        <div className="mono" style={{ padding: "6px 0", fontSize: "var(--fs-caption)", lineHeight: 1.5 }}>
+        <div className={`mono ${css.text6}`}>
           {frames.length === 0 ? (
-            <div style={{ padding: "12px 16px", color: "var(--text-3)" }}>No stack trace captured.</div>
+            <div className={css.text7}>No stack trace captured.</div>
           ) : (
             frames.map((f, i) => {
               const app = isAppFrame(f);
               return (
                 <div
                   key={i}
+                  className={css.f}
                   style={{
-                    padding: "3px 16px",
                     background: app ? "var(--accent-soft)" : "transparent",
                     borderLeft: `2px solid ${app ? "var(--accent)" : "transparent"}`,
                     color: app ? "var(--text)" : "var(--text-2)",
-                    whiteSpace: "pre-wrap",
-                    wordBreak: "break-word",
                   }}
                 >
                   {f}
@@ -373,68 +248,24 @@ export function ExceptionDetailPage() {
       </Card>
 
       {inner.length > 0 && (
-        <Card style={{ overflow: "hidden", marginBottom: 14 }}>
-          <div
-            style={{
-              padding: "11px 15px",
-              borderBottom: "1px solid var(--border)",
-              background: "var(--surface-2)",
-              fontSize: "var(--fs-caption)",
-              fontWeight: "var(--fw-bold)",
-            }}
-          >
-            Inner exception chain
-          </div>
-          <div style={{ padding: "6px 14px 14px" }}>
+        <Card className={css.box7}>
+          <div className={css.innerExceptionChain}>Inner exception chain</div>
+          <div className={css.box8}>
             {inner.map((inn, i) => (
-              <div key={i} style={{ display: "flex", gap: 10, paddingTop: 12 }}>
-                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", flex: "none" }}>
-                  <span
-                    style={{ width: 9, height: 9, borderRadius: "50%", border: "2px solid var(--err)", marginTop: 4 }}
-                  />
-                  {i < inner.length - 1 && (
-                    <span style={{ width: 2, flex: 1, background: "var(--border-2)", margin: "3px 0" }} />
-                  )}
+              <div key={i} className={css.row8}>
+                <div className={css.stack}>
+                  <span className={css.box9} />
+                  {i < inner.length - 1 && <span className={css.box10} />}
                 </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div
-                    className="mono"
-                    style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", color: "var(--err-text)" }}
-                  >
-                    {inn.type}
-                  </div>
-                  <div className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-2)", marginTop: 2 }}>
-                    {inn.message}
-                  </div>
+                <div className={css.box5}>
+                  <div className={`mono ${css.type2}`}>{inn.type}</div>
+                  <div className={`mono ${css.text3}`}>{inn.message}</div>
                   {inn.stackTrace && (
-                    <details style={{ marginTop: 6 }}>
-                      <summary
-                        style={{
-                          cursor: "pointer",
-                          fontSize: "var(--fs-caption)",
-                          fontWeight: "var(--fw-bold)",
-                          color: "var(--text-2)",
-                        }}
-                      >
+                    <details className={css.box11}>
+                      <summary className={css.text8}>
                         Stack trace · {plural(inn.stackTrace.split("\n").filter((l) => l.trim()).length, "line")}
                       </summary>
-                      <pre
-                        className="mono"
-                        style={{
-                          margin: "6px 0 0",
-                          padding: "10px 12px",
-                          maxHeight: 320,
-                          overflow: "auto",
-                          borderRadius: "var(--r-lg)",
-                          background: "var(--surface-2)",
-                          fontSize: "var(--fs-caption)",
-                          color: "var(--text-2)",
-                          whiteSpace: "pre-wrap",
-                          wordBreak: "break-word",
-                        }}
-                      >
-                        {inn.stackTrace}
-                      </pre>
+                      <pre className={`mono ${css.stackTrace}`}>{inn.stackTrace}</pre>
                     </details>
                   )}
                 </div>
@@ -445,49 +276,32 @@ export function ExceptionDetailPage() {
       )}
 
       {/* comments */}
-      <Card style={{ overflow: "hidden" }}>
-        <div
-          style={{
-            padding: "11px 15px",
-            borderBottom: "1px solid var(--border)",
-            background: "var(--surface-2)",
-            fontSize: "var(--fs-caption)",
-            fontWeight: "var(--fw-bold)",
-          }}
-        >
-          Comments · {comments.length}
-        </div>
-        <div style={{ padding: "4px 15px 14px" }}>
-          {comments.length === 0 && (
-            <div style={{ padding: "10px 0", fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>
-              No comments yet.
-            </div>
-          )}
+      <Card className={css.box12}>
+        <div className={css.innerExceptionChain}>Comments · {comments.length}</div>
+        <div className={css.box13}>
+          {comments.length === 0 && <div className={css.noCommentsYet}>No comments yet.</div>}
           {comments.map((c, i) => (
             <div
               key={i}
-              style={{ padding: "10px 0", borderBottom: i < comments.length - 1 ? "1px solid var(--border)" : "none" }}
+              className={css.box14}
+              style={{ borderBottom: i < comments.length - 1 ? "1px solid var(--border)" : "none" }}
             >
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <span className="mono" style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>
-                  {c.author}
-                </span>
-                <span style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }} title={fmtDateTime(c.at)}>
+              <div className={css.row9}>
+                <span className={`mono ${css.text2}`}>{c.author}</span>
+                <span className={css.text5} title={fmtDateTime(c.at)}>
                   {relTime(c.at)}
                 </span>
               </div>
-              <div style={{ fontSize: "var(--fs-sm)", marginTop: 3, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
-                {c.text}
-              </div>
+              <div className={css.text9}>{c.text}</div>
             </div>
           ))}
           {addComment.error && (
-            <div style={{ marginTop: 10 }}>
+            <div className={css.box15}>
               <ProblemBanner error={addComment.error} />
             </div>
           )}
           {canEdit && (
-            <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+            <div className={css.row10}>
               <input
                 value={commentText}
                 maxLength={LIMITS.comment}
@@ -496,13 +310,12 @@ export function ExceptionDetailPage() {
                   if (e.key === "Enter") submitComment();
                 }}
                 placeholder="Add a comment…"
-                style={{ flex: 1, padding: "8px 11px", fontSize: "var(--fs-caption)" }}
+                className={css.input}
               />
               <button
-                className="btn"
+                className={`btn ${css.button3}`}
                 onClick={submitComment}
                 disabled={!commentText.trim() || addComment.isPending}
-                style={{ fontSize: "var(--fs-caption)" }}
               >
                 {addComment.isPending ? "Posting…" : "Comment"}
               </button>
@@ -516,70 +329,18 @@ export function ExceptionDetailPage() {
 
 function TagChip({ label, value }: { label: string; value: string }) {
   return (
-    <span
-      className="mono"
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 6,
-        fontSize: "var(--fs-caption)",
-        padding: "2px 8px",
-        borderRadius: "var(--r-md)",
-        background: "var(--surface-2)",
-        border: "1px solid var(--border)",
-        maxWidth: "100%",
-      }}
-    >
-      <span
-        style={{
-          fontSize: "var(--fs-caption)",
-          fontWeight: "var(--fw-bold)",
-          letterSpacing: ".05em",
-          textTransform: "uppercase",
-          color: "var(--text-3)",
-          flex: "none",
-        }}
-      >
-        {label}
-      </span>
-      <span
-        style={{
-          color: "var(--text)",
-          fontWeight: "var(--fw-bold)",
-          overflow: "hidden",
-          textOverflow: "ellipsis",
-          whiteSpace: "nowrap",
-        }}
-      >
-        {value}
-      </span>
+    <span className={`mono ${css.tagChipRow}`}>
+      <span className={css.tagChipLabel}>{label}</span>
+      <span className={css.tagChipValue}>{value}</span>
     </span>
   );
 }
 
 function Stat({ label, value, color }: { label: string; value: string; color?: string }) {
   return (
-    <div className="card" style={{ padding: "12px 14px" }}>
-      <div
-        style={{
-          fontSize: "var(--fs-caption)",
-          textTransform: "uppercase",
-          letterSpacing: ".04em",
-          color: "var(--text-3)",
-          fontWeight: "var(--fw-bold)",
-        }}
-      >
-        {label}
-      </div>
-      <div
-        className="mono"
-        style={{
-          fontSize: "var(--fs-body)",
-          fontWeight: "var(--fw-bold)",
-          marginTop: 6,
-          color: color ?? "var(--text)",
-        }}
-      >
+    <div className={`card ${css.statBox}`}>
+      <div className={css.statLabel}>{label}</div>
+      <div className={`mono ${css.statValue}`} style={{ color: color ?? "var(--text)" }}>
         {value}
       </div>
     </div>

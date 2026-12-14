@@ -1,0 +1,198 @@
+/* RequestsPage: styles moved out of inline style attributes (4.3). */
+
+.box {
+  padding: 18px var(--page-pad-x) 40px;
+}
+
+.box2 {
+  margin-bottom: 14px;
+}
+
+.httpRequests {
+  margin: 0;
+  font-size: var(--fs-subtitle);
+  font-weight: var(--fw-bold);
+}
+
+.text {
+  margin: 4px 0 0;
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.box3 {
+  position: relative;
+  width: 260px;
+}
+
+.input {
+  width: 100%;
+  padding: 7px 10px 7px 31px;
+  font-size: var(--fs-caption);
+}
+
+.input2 {
+  width: 170px;
+  padding: 7px 10px;
+  font-size: var(--fs-caption);
+}
+
+.input3 {
+  width: 150px;
+  padding: 7px 10px;
+  font-size: var(--fs-caption);
+}
+
+.row2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px 5px 10px;
+  font-size: var(--fs-caption);
+  border-radius: var(--r-sm);
+  background: var(--accent-soft);
+  color: var(--accent-2);
+}
+
+.button {
+  display: inline-flex;
+  padding: 2px;
+  color: var(--accent-2);
+}
+
+.slowGt1s {
+  font-size: var(--fs-caption);
+  padding: 6px 10px;
+}
+
+.clear {
+  font-size: var(--fs-caption);
+}
+
+.box4 {
+  margin-left: auto;
+}
+
+.table {
+  /* clips the rounded corners; rows wider than the card scroll sideways */
+  overflow: auto hidden;
+}
+
+.grid {
+  display: grid;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.box6 {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.box7 {
+  padding: 16px;
+}
+
+.box8 {
+  padding: 12px;
+  text-align: center;
+}
+
+.rowButton {
+  display: grid;
+  align-items: center;
+  width: 100%;
+  padding: 8px 14px;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+
+.rowTimestamp {
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+}
+
+.rowMethod {
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+}
+
+.rowPath {
+  font-size: var(--fs-caption);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-right: 10px;
+}
+
+.rowRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+}
+
+.rowBox {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.rowDurationMs {
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-medium);
+}
+
+.rowTraceId {
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rowBox2 {
+  text-align: right;
+}
+
+.sortBtnButton {
+  text-align: left;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* The table's columns: the header and every row share them. Narrower than 820px, the card scrolls sideways. */
+.cols {
+  grid-template-columns: 118px 64px 1fr 78px 96px 1fr 38px;
+  min-width: 820px;
+}

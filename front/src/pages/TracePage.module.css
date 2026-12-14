@@ -1,0 +1,132 @@
+/* TracePage: styles moved out of inline style attributes (4.3). */
+
+.box {
+  padding: 18px var(--page-pad-x) 40px;
+  max-width: 1180px;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+  margin-bottom: 14px;
+}
+
+.box2 {
+  margin-bottom: 16px;
+}
+
+.trace {
+  margin: 0;
+  font-size: var(--fs-subtitle);
+  font-weight: var(--fw-bold);
+}
+
+.decoded {
+  margin: 5px 0 0;
+  font-size: var(--fs-caption);
+  color: var(--accent-2);
+}
+
+.box3 {
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+
+.text {
+  padding: 16px;
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+}
+
+.button2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 16px;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+
+.method {
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+  width: 52px;
+}
+
+.path {
+  flex: 1;
+  font-size: var(--fs-caption);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.durationMs {
+  font-size: var(--fs-caption);
+}
+
+.statusCode {
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+  width: 40px;
+  text-align: right;
+}
+
+.timestamp {
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+  width: 96px;
+  text-align: right;
+}
+
+.box4 {
+  overflow: hidden;
+}
+
+.box5 {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.box6 {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-xs);
+  flex: none;
+}
+
+.type {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-bold);
+}
+
+.box7 {
+  flex: 1;
+}
+
+.timestamp2 {
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+}
+
+.message {
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+  margin-top: 4px;
+  padding-left: 18px;
+}

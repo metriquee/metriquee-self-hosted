@@ -1,4 +1,5 @@
 import type { ExportFormat } from "../lib/hooks";
+import css from "./ExportMenu.module.css";
 
 // "Export CSV / JSON" for a list, with its current filters. The browser downloads the file directly.
 export function ExportMenu({ url }: { url: (format: ExportFormat) => string }) {
@@ -11,17 +12,14 @@ export function ExportMenu({ url }: { url: (format: ExportFormat) => string }) {
     a.remove();
   };
   return (
-    <div
-      style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
-      title="Download the list with its current filters (up to 100,000 rows)"
-    >
-      <span style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>Export</span>
+    <div className={css.row} title="Download the list with its current filters (up to 100,000 rows)">
+      <span className={css.export}>Export</span>
       {(["csv", "json"] as const).map((f) => (
         <button
           key={f}
           type="button"
-          className="btn"
-          style={{ padding: "5px 9px", fontSize: "var(--fs-caption)" }}
+          className={`btn ${css.button}`}
+
           onClick={() => download(f)}
         >
           {f.toUpperCase()}

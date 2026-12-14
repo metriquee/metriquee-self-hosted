@@ -1,0 +1,134 @@
+/* UsersCard: styles moved out of inline style attributes (4.3). */
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.smallBtn {
+  padding: 6px 10px;
+  font-size: var(--fs-caption);
+}
+
+.box {
+  padding: 6px 18px;
+  margin-bottom: 14px;
+}
+
+.users {
+  padding: 14px 0;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-bold);
+  border-bottom: 1px solid var(--border);
+}
+
+.box2 {
+  padding: 14px 0;
+}
+
+.box3 {
+  padding-top: 12px;
+}
+
+.box4 {
+  padding-bottom: 12px;
+}
+
+.box5 {
+  flex: 1;
+  min-width: 0;
+}
+
+.text {
+  font-size: var(--fs-caption);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.you {
+  color: var(--text-3);
+}
+
+.input {
+  padding: 6px 8px;
+  font-size: var(--fs-caption);
+}
+
+.delete {
+  color: var(--err-text);
+}
+
+.pendingInvites {
+  padding: 14px 0 4px;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+  color: var(--text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.text2 {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-caption);
+}
+
+.inviteFormRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.inviteFormInput {
+  flex: 1;
+  padding: 8px 10px;
+  font-size: var(--fs-caption);
+}
+
+.inviteFormInput2 {
+  padding: 8px;
+  font-size: var(--fs-caption);
+}
+
+.inviteFormBox {
+  padding-top: 10px;
+}
+
+.oneTimeLinkBox {
+  margin-top: 12px;
+}
+
+.oneTimeLinkText {
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+  line-height: 1.5;
+  margin-bottom: 7px;
+}
+
+.oneTimeLinkRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+}
+
+.oneTimeLinkUrl {
+  flex: 1;
+  font-size: var(--fs-caption);
+  color: var(--accent-2);
+  word-break: break-all;
+}
+
+.oneTimeLinkButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--fs-caption);
+  flex: none;
+}

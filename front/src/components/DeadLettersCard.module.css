@@ -1,0 +1,68 @@
+/* DeadLettersCard: styles moved out of inline style attributes (4.3). */
+
+.box {
+  padding: 6px 18px;
+  margin-bottom: 14px;
+}
+
+.failedMessages {
+  padding: 14px 0;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-bold);
+  border-bottom: 1px solid var(--border);
+}
+
+.box2 {
+  padding: 14px 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--border);
+  gap: 16px;
+}
+
+.text {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+}
+
+.queue {
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+}
+
+.row2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.text2 {
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+}
+
+.button {
+  font-size: var(--fs-caption);
+}
+
+.box3 {
+  padding-top: 10px;
+}
+
+.text3 {
+  padding-top: 10px;
+  font-size: var(--fs-caption);
+  color: var(--ok-text);
+}
+
+.text4 {
+  padding: 13px 0;
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+  line-height: 1.5;
+}

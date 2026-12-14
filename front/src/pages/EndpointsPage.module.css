@@ -1,0 +1,153 @@
+/* EndpointsPage: styles moved out of inline style attributes (4.3). */
+
+.box {
+  padding: 18px var(--page-pad-x) 40px;
+}
+
+.box2 {
+  margin-bottom: 14px;
+}
+
+.endpoints {
+  margin: 0;
+  font-size: var(--fs-subtitle);
+  font-weight: var(--fw-bold);
+}
+
+.text {
+  margin: 4px 0 0;
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+}
+
+.table {
+  /* clips the rounded corners; rows wider than the card scroll sideways */
+  overflow: auto hidden;
+}
+
+.grid {
+  display: grid;
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.volume {
+  text-align: right;
+}
+
+.box4 {
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.box5 {
+  padding: 16px;
+}
+
+.button {
+  display: grid;
+  align-items: center;
+  width: 100%;
+  padding: 11px 16px;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.method {
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+  padding: 2px 6px;
+  border-radius: var(--r-sm);
+  background: var(--surface-3);
+  flex: none;
+}
+
+.route {
+  font-size: var(--fs-caption);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.count {
+  text-align: right;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-medium);
+}
+
+.activeRps {
+  text-align: right;
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+}
+
+.clientErrorPct {
+  text-align: right;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+}
+
+.p95 {
+  text-align: right;
+  font-size: var(--fs-caption);
+}
+
+.row2 {
+  padding-left: 14px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.box6 {
+  flex: 1;
+  height: 8px;
+  background: var(--surface-3);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+}
+
+.box7 {
+  display: block;
+  height: 100%;
+  border-radius: var(--r-sm);
+}
+
+.headSortButton {
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  display: flex;
+  gap: 3px;
+}
+
+/* The table's columns: the header and every row share them. Narrower than 940px, the card scrolls sideways. */
+.cols {
+  grid-template-columns: minmax(180px, 1fr) 84px 70px 64px 64px 60px 60px 66px 80px 90px;
+  min-width: 940px;
+}

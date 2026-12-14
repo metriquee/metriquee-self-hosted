@@ -6,6 +6,8 @@ import { AccountCard } from "../components/AccountCard";
 import { DeadLettersCard } from "../components/DeadLettersCard";
 import { StorageCard } from "../components/StorageCard";
 import { Card, ProblemBanner, Skeleton } from "../components/ui";
+import { cx } from "../lib/cx";
+import css from "./SettingsPage.module.css";
 
 export function SettingsPage() {
   const version = useVersion();
@@ -13,12 +15,10 @@ export function SettingsPage() {
   const { isSuperAdmin, canEdit } = useRole();
 
   return (
-    <div style={{ padding: "18px 22px 40px", maxWidth: 840 }}>
-      <div style={{ marginBottom: 18 }}>
-        <h1 style={{ margin: 0, fontSize: "var(--fs-subtitle)", fontWeight: "var(--fw-bold)" }}>Settings</h1>
-        <p style={{ margin: "4px 0 0", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
-          Instance configuration and, for superadmins, user management.
-        </p>
+    <div className={css.box}>
+      <div className={css.box2}>
+        <h1 className={css.settings}>Settings</h1>
+        <p className={css.text}>Instance configuration and, for superadmins, user management.</p>
       </div>
 
       <AccountCard />
@@ -28,23 +28,14 @@ export function SettingsPage() {
 
       <StorageCard />
 
-      <Card style={{ padding: "6px 18px", marginBottom: 14 }}>
-        <div
-          style={{
-            padding: "14px 0",
-            fontSize: "var(--fs-sm)",
-            fontWeight: "var(--fw-bold)",
-            borderBottom: "1px solid var(--border)",
-          }}
-        >
-          Connection
-        </div>
+      <Card className={css.box3}>
+        <div className={css.connection}>Connection</div>
         {connection.isLoading ? (
-          <div style={{ padding: "14px 0" }}>
+          <div className={css.box4}>
             <Skeleton height={24} />
           </div>
         ) : connection.error ? (
-          <div style={{ padding: "14px 0" }}>
+          <div className={css.box4}>
             <ProblemBanner error={connection.error} onRetry={() => connection.refetch()} />
           </div>
         ) : (
@@ -54,7 +45,7 @@ export function SettingsPage() {
           </>
         )}
         <Row label="Query API" value={QUERY_API_BASE} mono />
-        <div style={{ padding: "13px 0", fontSize: "var(--fs-caption)", color: "var(--text-3)", lineHeight: 1.5 }}>
+        <div className={css.text2}>
           An app sends to the ingest address with its own key in place of <span className="mono">&lt;api-key&gt;</span>{" "}
           (each app's string is shown once, when the app or key is created). Put it in{" "}
           <span className="mono">{connection.data?.configKey ?? "Metriquee:Sender:ConnectionString"}</span> or the
@@ -66,23 +57,14 @@ export function SettingsPage() {
 
       {/* Quote this in a bug report — it identifies the exact build, which a
           version-less install could never do. */}
-      <Card style={{ padding: "6px 18px" }}>
-        <div
-          style={{
-            padding: "14px 0",
-            fontSize: "var(--fs-sm)",
-            fontWeight: "var(--fw-bold)",
-            borderBottom: "1px solid var(--border)",
-          }}
-        >
-          Build
-        </div>
+      <Card className={css.box5}>
+        <div className={css.connection}>Build</div>
         {version.isLoading ? (
-          <div style={{ padding: "14px 0" }}>
+          <div className={css.box4}>
             <Skeleton height={24} />
           </div>
         ) : version.error ? (
-          <div style={{ padding: "14px 0" }}>
+          <div className={css.box4}>
             <ProblemBanner error={version.error} onRetry={() => version.refetch()} />
           </div>
         ) : (
@@ -96,7 +78,7 @@ export function SettingsPage() {
             {version.data!.revision !== "unknown" && (
               <Row label="Commit" value={version.data!.revision.slice(0, 12)} mono />
             )}
-            <div style={{ padding: "13px 0", fontSize: "var(--fs-caption)", color: "var(--text-3)", lineHeight: 1.5 }}>
+            <div className={css.text2}>
               Reported by the Query API container. Upgrade by changing <span className="mono">METRIQUEE_VERSION</span>{" "}
               in <span className="mono">.env</span>, then{" "}
               <span className="mono">docker compose pull &amp;&amp; docker compose up -d</span>.
@@ -120,33 +102,12 @@ function Row({
   mono?: boolean;
 }) {
   return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        padding: "13px 0",
-        borderBottom: "1px solid var(--border)",
-        gap: 16,
-      }}
-    >
-      <div style={{ fontSize: "var(--fs-sm)", fontWeight: "var(--fw-medium)" }}>{label}</div>
+    <div className={css.rowRow}>
+      <div className={css.rowLabel}>{label}</div>
       <span
         title={value}
-        className={mono ? "mono" : undefined}
-        style={{
-          fontSize: "var(--fs-caption)",
-          fontWeight: "var(--fw-bold)",
-          color: valueColor ?? "var(--text)",
-          padding: "5px 12px",
-          borderRadius: "var(--r-lg)",
-          background: "var(--surface-2)",
-          border: "1px solid var(--border-2)",
-          maxWidth: "60%",
-          overflow: "hidden",
-          textOverflow: "ellipsis",
-          whiteSpace: "nowrap",
-        }}
+        className={cx(mono ? "mono" : undefined, css.rowValue)}
+        style={{ color: valueColor ?? "var(--text)" }}
       >
         {value}
       </span>

@@ -1,0 +1,76 @@
+/* SettingsPage: styles moved out of inline style attributes (4.3). */
+
+.box {
+  padding: 18px var(--page-pad-x) 40px;
+  max-width: 840px;
+}
+
+.box2 {
+  margin-bottom: 18px;
+}
+
+.settings {
+  margin: 0;
+  font-size: var(--fs-subtitle);
+  font-weight: var(--fw-bold);
+}
+
+.text {
+  margin: 4px 0 0;
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+}
+
+.box3 {
+  padding: 6px 18px;
+  margin-bottom: 14px;
+}
+
+.connection {
+  padding: 14px 0;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-bold);
+  border-bottom: 1px solid var(--border);
+}
+
+.box4 {
+  padding: 14px 0;
+}
+
+.text2 {
+  padding: 13px 0;
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+  line-height: 1.5;
+}
+
+.box5 {
+  padding: 6px 18px;
+}
+
+.rowRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--border);
+  gap: 16px;
+}
+
+.rowLabel {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+}
+
+.rowValue {
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+  padding: 5px 12px;
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+  border: 1px solid var(--border-2);
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

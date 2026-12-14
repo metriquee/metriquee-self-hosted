@@ -1,0 +1,148 @@
+/* ui: styles moved out of inline style attributes (4.3). */
+
+.spinnerBox {
+  display: inline-block;
+  border: 2px solid var(--border-2);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: mq-spin 0.7s linear infinite;
+}
+
+.cardHeaderRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.cardHeaderTitle {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-bold);
+  letter-spacing: var(--ls-sm);
+}
+
+.pageHeaderRow {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-bottom: var(--sp-xl);
+  gap: 12px;
+}
+
+.pageHeaderTitle {
+  margin: 0;
+  font-size: var(--fs-h2);
+  font-weight: var(--fw-medium);
+  line-height: var(--lh-h2);
+}
+
+.pageHeaderSubtitle {
+  margin: 6px 0 0;
+  font-size: var(--fs-sm);
+  letter-spacing: var(--ls-sm);
+  color: var(--text-2);
+}
+
+.statusDotBox {
+  border-radius: 50%;
+  flex: none;
+}
+
+.badgeRow {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+  padding: 4px 10px;
+  border-radius: var(--r-full);
+  white-space: nowrap;
+}
+
+.emptyStateBox {
+  padding: 48px 20px;
+  text-align: center;
+}
+
+.emptyStateRow {
+  display: inline-flex;
+  margin-bottom: 12px;
+  color: var(--text-3);
+}
+
+.emptyStateTitle {
+  font-size: var(--fs-subtitle);
+  font-weight: var(--fw-bold);
+  color: var(--text-2);
+}
+
+.emptyStateHint {
+  font-size: var(--fs-sm);
+  letter-spacing: var(--ls-sm);
+  color: var(--text-3);
+  margin-top: 6px;
+}
+
+.emptyStateAction {
+  margin-top: var(--sp-base);
+}
+
+.problemBannerRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 20px;
+  border: 1px solid var(--err);
+  background: var(--err-soft);
+  border-radius: var(--r-xl);
+  color: var(--text);
+}
+
+.problemBannerText {
+  color: var(--err-text);
+  flex: none;
+  margin-top: 1px;
+}
+
+.problemBannerBox {
+  flex: 1;
+  min-width: 0;
+}
+
+.problemBannerText2 {
+  font-size: var(--fs-subtitle);
+  font-weight: var(--fw-bold);
+}
+
+.problemBannerDetail {
+  font-size: var(--fs-sm);
+  letter-spacing: var(--ls-sm);
+  color: var(--text-2);
+  margin-top: 4px;
+}
+
+.problemBannerRetry {
+  flex: none;
+}
+
+.segmentedRow {
+  display: flex;
+  gap: 2px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  padding: 2px;
+}
+
+.segmentedO {
+  padding: 5px 9px;
+  border: none;
+  border-radius: var(--r-md);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+}

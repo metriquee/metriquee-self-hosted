@@ -12,22 +12,14 @@ import {
 import type { CreatedApiToken } from "../lib/types";
 import { ConnectionStringOnce } from "./ConnectionStringOnce";
 import { Badge, Card, ProblemBanner, Skeleton } from "./ui";
+import css from "./AccountCard.module.css";
 
 // Settings → Account: change password (ends the other sessions), the list of open sessions and
 // personal API tokens.
 export function AccountCard() {
   return (
-    <Card style={{ padding: "6px 18px", marginBottom: 14 }}>
-      <div
-        style={{
-          padding: "14px 0",
-          fontSize: "var(--fs-sm)",
-          fontWeight: "var(--fw-bold)",
-          borderBottom: "1px solid var(--border)",
-        }}
-      >
-        Account
-      </div>
+    <Card className={css.box}>
+      <div className={css.account}>Account</div>
       <PasswordForm />
       <Sessions />
       <ApiTokens />
@@ -63,16 +55,16 @@ function PasswordForm() {
   };
 
   return (
-    <form onSubmit={submit} style={{ padding: "14px 0", borderBottom: "1px solid var(--border)" }}>
-      <div style={{ fontSize: "var(--fs-sm)", fontWeight: "var(--fw-medium)", marginBottom: 10 }}>Change password</div>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr auto", gap: 8 }}>
+    <form onSubmit={submit} className={css.passwordFormBox}>
+      <div className={css.passwordFormChangePassword}>Change password</div>
+      <div className={css.passwordFormGrid}>
         <input
           type="password"
           autoComplete="current-password"
           value={current}
           onChange={(e) => setCurrent(e.target.value)}
           placeholder="Current password"
-          style={inputStyle}
+          className={css.input}
         />
         <input
           type="password"
@@ -80,7 +72,7 @@ function PasswordForm() {
           value={next}
           onChange={(e) => setNext(e.target.value)}
           placeholder="New password"
-          style={inputStyle}
+          className={css.input}
         />
         <input
           type="password"
@@ -88,27 +80,23 @@ function PasswordForm() {
           value={confirm}
           onChange={(e) => setConfirm(e.target.value)}
           placeholder="Repeat new password"
-          style={inputStyle}
+          className={css.input}
         />
         <button
           type="submit"
-          className="btn btn-primary"
-          style={{ padding: "6px 12px", fontSize: "var(--fs-caption)" }}
+          className={`btn btn-primary ${css.passwordFormButton}`}
+
           disabled={!current || !next || change.isPending}
         >
           {change.isPending ? "Saving…" : "Change"}
         </button>
       </div>
       {(localError || change.error) && (
-        <div style={{ paddingTop: 10 }}>
+        <div className={css.passwordFormBox2}>
           <ProblemBanner error={localError ? new Error(localError) : change.error} />
         </div>
       )}
-      {done && (
-        <div style={{ paddingTop: 10, fontSize: "var(--fs-caption)", color: "var(--ok-text)" }}>
-          Password changed. Your other sessions were signed out.
-        </div>
-      )}
+      {done && <div className={css.passwordFormText}>Password changed. Your other sessions were signed out.</div>}
     </form>
   );
 }
@@ -119,12 +107,12 @@ function Sessions() {
   const everywhere = useSignOutEverywhere();
 
   return (
-    <div style={{ padding: "14px 0" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
-        <div style={{ fontSize: "var(--fs-sm)", fontWeight: "var(--fw-medium)" }}>Signed-in sessions</div>
+    <div className={css.sessionsBox}>
+      <div className={css.sessionsRow}>
+        <div className={css.sessionsSignedInSessions}>Signed-in sessions</div>
         <button
-          className="btn"
-          style={{ padding: "6px 10px", fontSize: "var(--fs-caption)", color: "var(--err-text)" }}
+          className={`btn ${css.sessionsSignOutEverywhere}`}
+
           disabled={everywhere.isPending}
           onClick={() => {
             if (window.confirm("Sign out of every session, this one included?")) everywhere.mutate();
@@ -139,18 +127,9 @@ function Sessions() {
         <ProblemBanner error={sessions.error} onRetry={() => sessions.refetch()} />
       ) : (
         sessions.data!.map((s) => (
-          <div
-            key={s.id}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 10,
-              padding: "9px 0",
-              borderBottom: "1px solid var(--border)",
-            }}
-          >
-            <div style={{ flex: 1, minWidth: 0, fontSize: "var(--fs-caption)" }}>
-              <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          <div key={s.id} className={css.sessionsRow2}>
+            <div className={css.sessionsText}>
+              <div className={css.sessionsBox2}>
                 {s.userAgent || "Unknown browser"}{" "}
                 {s.current && (
                   <Badge color="var(--ok-text)" soft="var(--ok-soft)">
@@ -158,14 +137,14 @@ function Sessions() {
                   </Badge>
                 )}
               </div>
-              <div style={{ color: "var(--text-3)" }}>
+              <div className={css.sessionsText2}>
                 {s.ip ? `${s.ip} · ` : ""}last active {new Date(s.lastSeenAt).toLocaleString()}
               </div>
             </div>
             {!s.current && (
               <button
-                className="btn"
-                style={{ padding: "6px 10px", fontSize: "var(--fs-caption)" }}
+                className={`btn ${css.sessionsSignOut}`}
+
                 onClick={() => revoke.mutate(s.id)}
               >
                 Sign out
@@ -175,7 +154,7 @@ function Sessions() {
         ))
       )}
       {(revoke.error || everywhere.error) && (
-        <div style={{ paddingTop: 10 }}>
+        <div className={css.passwordFormBox2}>
           <ProblemBanner error={revoke.error ?? everywhere.error} />
         </div>
       )}
@@ -215,23 +194,23 @@ function ApiTokens() {
   };
 
   return (
-    <div style={{ padding: "14px 0", borderTop: "1px solid var(--border)" }}>
-      <div style={{ fontSize: "var(--fs-sm)", fontWeight: "var(--fw-medium)", marginBottom: 4 }}>API tokens</div>
-      <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", marginBottom: 10, lineHeight: 1.5 }}>
+    <div className={css.apiTokensBox}>
+      <div className={css.apiTokensApiTokens}>API tokens</div>
+      <div className={css.apiTokensText}>
         For scripts that call the Query API as you: send{" "}
         <span className="mono">Authorization: Bearer &lt;token&gt;</span>. A read-only token can read what a viewer can;
         a full one has your role ({role ?? "…"}).
       </div>
-      <form onSubmit={submit} style={{ display: "grid", gridTemplateColumns: "1fr auto auto auto", gap: 8 }}>
+      <form onSubmit={submit} className={css.apiTokensGrid}>
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Name, e.g. deploy script"
           aria-label="Token name"
           maxLength={60}
-          style={inputStyle}
+          className={css.input}
         />
-        <select value={days} onChange={(e) => setDays(e.target.value)} aria-label="Expires" style={inputStyle}>
+        <select value={days} onChange={(e) => setDays(e.target.value)} aria-label="Expires" className={css.input}>
           {EXPIRY.map((o) => (
             <option key={o.label} value={o.days ?? "never"}>
               Expires: {o.label}
@@ -242,15 +221,15 @@ function ApiTokens() {
           value={readOnly ? "read" : "full"}
           onChange={(e) => setReadOnly(e.target.value === "read")}
           aria-label="Access"
-          style={inputStyle}
+          className={css.input}
         >
           <option value="read">Read-only</option>
           <option value="full">Full ({role ?? "your role"})</option>
         </select>
         <button
           type="submit"
-          className="btn btn-primary"
-          style={{ padding: "6px 12px", fontSize: "var(--fs-caption)" }}
+          className={`btn btn-primary ${css.passwordFormButton}`}
+
           disabled={!name.trim() || create.isPending}
         >
           {create.isPending ? "Creating…" : "Create"}
@@ -258,7 +237,7 @@ function ApiTokens() {
       </form>
 
       {created && (
-        <div style={{ paddingTop: 12 }}>
+        <div className={css.apiTokensBox2}>
           <ConnectionStringOnce
             value={created.token}
             label={`Token "${created.info.name}"`}
@@ -268,27 +247,18 @@ function ApiTokens() {
       )}
 
       {tokens.isLoading ? (
-        <div style={{ paddingTop: 10 }}>
+        <div className={css.passwordFormBox2}>
           <Skeleton height={32} />
         </div>
       ) : tokens.error ? (
-        <div style={{ paddingTop: 10 }}>
+        <div className={css.passwordFormBox2}>
           <ProblemBanner error={tokens.error} onRetry={() => tokens.refetch()} />
         </div>
       ) : (
         tokens.data!.map((t) => (
-          <div
-            key={t.id}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 10,
-              padding: "9px 0",
-              borderBottom: "1px solid var(--border)",
-            }}
-          >
-            <div style={{ flex: 1, minWidth: 0, fontSize: "var(--fs-caption)" }}>
-              <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          <div key={t.id} className={css.sessionsRow2}>
+            <div className={css.sessionsText}>
+              <div className={css.sessionsBox2}>
                 {t.name}{" "}
                 <Badge
                   color={t.readOnly ? "var(--text-2)" : "var(--warn-text)"}
@@ -297,14 +267,14 @@ function ApiTokens() {
                   {t.readOnly ? "read-only" : "full"}
                 </Badge>
               </div>
-              <div style={{ color: "var(--text-3)" }}>
+              <div className={css.sessionsText2}>
                 {t.expiresAt ? `expires ${new Date(t.expiresAt).toLocaleDateString()}` : "never expires"} ·{" "}
                 {t.lastUsedAt ? `last used ${new Date(t.lastUsedAt).toLocaleString()}` : "never used"}
               </div>
             </div>
             <button
-              className="btn"
-              style={{ padding: "6px 10px", fontSize: "var(--fs-caption)", color: "var(--err-text)" }}
+              className={`btn ${css.sessionsSignOutEverywhere}`}
+
               disabled={revoke.isPending}
               onClick={() => {
                 if (window.confirm(`Revoke "${t.name}"? Scripts using it stop working at once.`)) revoke.mutate(t.id);
@@ -316,12 +286,10 @@ function ApiTokens() {
         ))
       )}
       {(create.error || revoke.error) && (
-        <div style={{ paddingTop: 10 }}>
+        <div className={css.passwordFormBox2}>
           <ProblemBanner error={create.error ?? revoke.error} />
         </div>
       )}
     </div>
   );
 }
-
-const inputStyle: React.CSSProperties = { padding: "8px 10px", fontSize: "var(--fs-caption)", minWidth: 0 };

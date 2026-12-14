@@ -4,6 +4,7 @@ import { fmtMs, healthMeta, relTime, timespanToMs } from "../lib/format";
 import type { HealthEntryView, HealthStatus, HealthTimelinePoint } from "../lib/types";
 import { Icon } from "../components/Icon";
 import { Card, EmptyState, ProblemBanner, Skeleton } from "../components/ui";
+import css from "./HealthPage.module.css";
 
 export function HealthPage() {
   const { appId = "" } = useParams();
@@ -11,14 +12,14 @@ export function HealthPage() {
 
   if (isLoading)
     return (
-      <div style={{ padding: "18px 22px", maxWidth: 1000 }}>
+      <div className={css.box}>
         <Skeleton height={28} width={300} style={{ marginBottom: 16 }} />
         <Skeleton height={120} />
       </div>
     );
   if (error)
     return (
-      <div style={{ padding: 22 }}>
+      <div className={css.box2}>
         <ProblemBanner error={error} onRetry={() => refetch()} />
       </div>
     );
@@ -31,10 +32,8 @@ export function HealthPage() {
 
   if (!current) {
     return (
-      <div style={{ padding: "18px 22px 40px", maxWidth: 1000 }}>
-        <h1 style={{ margin: "0 0 14px", fontSize: "var(--fs-subtitle)", fontWeight: "var(--fw-bold)" }}>
-          Health checks
-        </h1>
+      <div className={css.box3}>
+        <h1 className={css.healthChecks}>Health checks</h1>
         <Card>
           <EmptyState title="No health reports in this range" hint="The app hasn't sent health-check telemetry yet." />
         </Card>
@@ -43,78 +42,50 @@ export function HealthPage() {
   }
 
   return (
-    <div style={{ padding: "18px 22px 40px", maxWidth: 1000 }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+    <div className={css.box3}>
+      <div className={css.row}>
         <div>
-          <h1 style={{ margin: 0, fontSize: "var(--fs-subtitle)", fontWeight: "var(--fw-bold)" }}>Health checks</h1>
-          <p style={{ margin: "4px 0 0", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
-            Custom health checks · updated {relTime(current.asOf)}
-          </p>
+          <h1 className={css.healthChecks2}>Health checks</h1>
+          <p className={css.text}>Custom health checks · updated {relTime(current.asOf)}</p>
         </div>
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6 }}>
-          <span
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 8,
-              padding: "8px 14px",
-              borderRadius: "var(--r-lg)",
-              background: hm.soft,
-              color: hm.color,
-              fontSize: "var(--fs-sm)",
-              fontWeight: "var(--fw-bold)",
-            }}
-          >
+        <div className={css.stack}>
+          <span className={css.row2} style={{ background: hm.soft, color: hm.color }}>
             <Icon name="health" size={16} stroke={hm.color} strokeWidth={2} />
             Overall: {hm.label}
           </span>
           {currentFailing.length > 0 && (
-            <span style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", textAlign: "right", maxWidth: 360 }}>
+            <span className={css.text2}>
               Caused by:{" "}
-              <span style={{ color: hm.color, fontWeight: "var(--fw-bold)" }}>{currentFailing.join(", ")}</span>
+              <span className={css.text3} style={{ color: hm.color }}>
+                {currentFailing.join(", ")}
+              </span>
             </span>
           )}
         </div>
       </div>
 
-      <Card style={{ padding: "14px 16px", marginBottom: 14 }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
-          <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>Status history</span>
-          <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>
-            {timeline.length} samples
-          </span>
+      <Card className={css.box4}>
+        <div className={css.row3}>
+          <span className={css.statusHistory}>Status history</span>
+          <span className={`mono ${css.text4}`}>{timeline.length} samples</span>
         </div>
         {timeline.length === 0 ? (
-          <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>No timeline samples in range.</div>
+          <div className={css.text4}>No timeline samples in range.</div>
         ) : (
           <>
             {/* The API returns the timeline newest-first, so it is reversed for
                 display — time has to read left-to-right, oldest to now. */}
-            <div style={{ display: "flex", gap: 2, alignItems: "flex-end" }}>
+            <div className={css.row4}>
               {[...timeline].reverse().map((h: HealthTimelinePoint, i) => (
                 <span
                   key={i}
                   title={barTitle(h)}
-                  style={{
-                    flex: 1,
-                    height: 34,
-                    borderRadius: "var(--r-xs)",
-                    background: healthMeta(h.status).color,
-                    opacity: 0.9,
-                  }}
+                  className={css.box5}
+                  style={{ background: healthMeta(h.status).color }}
                 />
               ))}
             </div>
-            <div
-              className="mono"
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                marginTop: 7,
-                fontSize: "var(--fs-caption)",
-                color: "var(--text-3)",
-              }}
-            >
+            <div className={`mono ${css.row5}`}>
               <span>{relTime(timeline[timeline.length - 1]?.timestamp)}</span>
               <span>now</span>
             </div>
@@ -122,25 +93,21 @@ export function HealthPage() {
         )}
       </Card>
 
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", margin: "2px 2px 10px" }}>
-        <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>Checks</span>
-        <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>
-          {entries.length} registered
-        </span>
+      <div className={css.row6}>
+        <span className={css.statusHistory}>Checks</span>
+        <span className={`mono ${css.text4}`}>{entries.length} registered</span>
       </div>
 
       {entries.length === 0 ? (
-        <Card style={{ padding: "14px 16px" }}>
-          <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>
+        <Card className={css.box6}>
+          <div className={css.text4}>
             No individual checks reported. Register one with{" "}
-            <span className="mono" style={{ color: "var(--text-2)" }}>
-              opts.Health.AddChecker&lt;T&gt;(name, intervalSeconds)
-            </span>{" "}
-            in your app.
+            <span className={`mono ${css.text5}`}>opts.Health.AddChecker&lt;T&gt;(name, intervalSeconds)</span> in your
+            app.
           </div>
         </Card>
       ) : (
-        <div style={{ display: "grid", gap: 10 }}>
+        <div className={css.grid}>
           {entries.map(([name, c]) => (
             <CheckCard key={name} name={name} c={c} timeline={timeline} />
           ))}
@@ -162,65 +129,33 @@ function CheckCard({ name, c, timeline }: { name: string; c: HealthEntryView; ti
   // left-to-right, oldest to now.
   const strip = timeline.slice(0, 60).reverse();
   return (
-    <div className="card" style={{ borderLeft: `3px solid ${hm.color}`, padding: "13px 16px" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
+    <div className={`card ${css.checkCardBox}`} style={{ borderLeft: `3px solid ${hm.color}` }}>
+      <div className={css.checkCardRow}>
         <Icon name="health" size={17} stroke={hm.color} strokeWidth={2} style={{ flex: "none" }} />
-        <span className="mono" style={{ fontSize: "var(--fs-sm)", fontWeight: "var(--fw-bold)" }}>
-          {name}
+        <span className={`mono ${css.checkCardName}`}>{name}</span>
+        <span className={css.checkCardBox2} />
+        <span className={css.statusHistory} style={{ color: hm.color }}>
+          {hm.label}
         </span>
-        <span style={{ flex: 1 }} />
-        <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", color: hm.color }}>{hm.label}</span>
       </div>
-      {meta.length > 0 && (
-        <div
-          className="mono"
-          style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", marginTop: 6, paddingLeft: 28 }}
-        >
-          {meta.join(" · ")}
-        </div>
-      )}
+      {meta.length > 0 && <div className={`mono ${css.checkCardText}`}>{meta.join(" · ")}</div>}
       {strip.length > 0 && (
-        <div style={{ display: "flex", gap: 1.5, alignItems: "flex-end", marginTop: 9, marginLeft: 28 }}>
+        <div className={css.checkCardRow2}>
           {strip.map((p, i) => {
             const s = p.entries?.[name];
             return (
               <span
                 key={i}
                 title={s ? `${s} · ${relTime(p.timestamp)}` : `not reported · ${relTime(p.timestamp)}`}
-                style={{
-                  flex: 1,
-                  height: 14,
-                  borderRadius: "var(--r-xs)",
-                  background: s ? healthMeta(s).color : "var(--surface-3)",
-                  opacity: s ? 0.9 : 0.5,
-                }}
+                className={css.checkCardBox3}
+                style={{ background: s ? healthMeta(s).color : "var(--surface-3)", opacity: s ? 0.9 : 0.5 }}
               />
             );
           })}
         </div>
       )}
-      {c.description && (
-        <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-2)", marginTop: 7, paddingLeft: 28 }}>
-          {c.description}
-        </div>
-      )}
-      {c.exceptionMessage && (
-        <div
-          className="mono"
-          style={{
-            fontSize: "var(--fs-caption)",
-            color: "var(--err-text)",
-            marginTop: 7,
-            padding: "8px 11px",
-            marginLeft: 28,
-            background: "var(--err-soft)",
-            borderRadius: "var(--r-md)",
-            wordBreak: "break-word",
-          }}
-        >
-          {c.exceptionMessage}
-        </div>
-      )}
+      {c.description && <div className={css.checkCardDescription}>{c.description}</div>}
+      {c.exceptionMessage && <div className={`mono ${css.checkCardExceptionMessage}`}>{c.exceptionMessage}</div>}
     </div>
   );
 }

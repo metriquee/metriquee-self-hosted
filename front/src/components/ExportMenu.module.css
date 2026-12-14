@@ -1,0 +1,17 @@
+/* ExportMenu: styles moved out of inline style attributes (4.3). */
+
+.row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.export {
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+}
+
+.button {
+  padding: 5px 9px;
+  font-size: var(--fs-caption);
+}

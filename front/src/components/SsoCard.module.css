@@ -1,0 +1,92 @@
+/* SsoCard: styles moved out of inline style attributes (4.3). */
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 12px;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.input {
+  width: 100%;
+  padding: 8px 10px;
+  font-size: var(--fs-caption);
+  box-sizing: border-box;
+}
+
+.box {
+  padding: 6px 18px;
+  margin-bottom: 14px;
+}
+
+.singleSignOn {
+  padding: 14px 0;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-bold);
+  border-bottom: 1px solid var(--border);
+}
+
+.box2 {
+  padding: 14px 0;
+}
+
+.ssoFormText {
+  padding: 14px 0;
+  font-size: var(--fs-caption);
+}
+
+.ssoFormText2 {
+  margin: 0 0 12px;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+
+.ssoFormRedirectUri {
+  color: var(--text);
+  word-break: break-all;
+}
+
+.ssoFormText3 {
+  color: var(--warn-text);
+  margin-top: 6px;
+}
+
+.ssoFormBox {
+  margin-bottom: 10px;
+}
+
+.ssoFormRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ssoFormButton {
+  padding: 6px 12px;
+  font-size: var(--fs-caption);
+}
+
+.ssoFormSaved {
+  color: var(--ok-text);
+}
+
+.ssoFormText4 {
+  color: var(--text-3);
+}
+
+.fieldLabel {
+  display: block;
+  margin-bottom: 12px;
+}
+
+.fieldLabel2 {
+  display: block;
+  color: var(--text-3);
+  margin-bottom: 5px;
+}

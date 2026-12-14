@@ -18,6 +18,7 @@ export const ICONS = {
   chevronRight: "M9 6l6 6-6 6",
   chevronLeft: "M15 6l-6 6 6 6",
   close: "M6 6l12 12M18 6L6 18",
+  menu: "M4 6h16M4 12h16M4 18h16",
   plus: "M12 5v14M5 12h14",
   arrowRight: "M5 12h14M13 6l6 6-6 6",
   copy: "M9 9h10v10H9zM5 15V5h10",

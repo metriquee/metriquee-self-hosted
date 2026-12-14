@@ -5,8 +5,7 @@ import type { Retention } from "../lib/types";
 import { Card, ProblemBanner, Skeleton } from "./ui";
 import { RETENTION_KINDS, RetentionFields, retentionValid, sameRetention } from "./RetentionFields";
 import { RetentionCard } from "./RetentionCard";
-
-const GRID = "minmax(140px,1.4fr) repeat(5, 62px) 1fr 1fr 58px";
+import css from "./StorageCard.module.css";
 
 // Settings → Storage: the retention new apps start from, and every app's retention and storage.
 export function StorageCard() {
@@ -22,110 +21,53 @@ export function StorageCard() {
   const dirty = !!data && !!defaults && !sameRetention(defaults, data.defaults);
 
   return (
-    <Card style={{ padding: "6px 18px 16px", marginBottom: 14 }}>
-      <div
-        style={{
-          padding: "14px 0",
-          borderBottom: "1px solid var(--border)",
-          fontSize: "var(--fs-sm)",
-          fontWeight: "var(--fw-bold)",
-        }}
-      >
-        Storage
-      </div>
+    <Card className={css.box}>
+      <div className={css.storage}>Storage</div>
       {isLoading || !defaults ? (
         error ? (
-          <div style={{ paddingTop: 14 }}>
+          <div className={css.box2}>
             <ProblemBanner error={error} onRetry={() => refetch()} />
           </div>
         ) : (
-          <div style={{ paddingTop: 14 }}>
+          <div className={css.box2}>
             <Skeleton height={200} />
           </div>
         )
       ) : (
         <>
-          <h3
-            style={{
-              margin: "16px 0 4px",
-              fontSize: "var(--fs-caption)",
-              fontWeight: "var(--fw-bold)",
-              textTransform: "uppercase",
-              letterSpacing: ".04em",
-              color: "var(--text-3)",
-            }}
-          >
-            Default retention
-          </h3>
-          <p style={{ margin: "0 0 12px", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
-            New apps start with these. Existing apps keep their own.
-          </p>
+          <h3 className={css.defaultRetention}>Default retention</h3>
+          <p className={css.text}>New apps start with these. Existing apps keep their own.</p>
           <RetentionFields value={defaults} onChange={setDefaults} disabled={!canEdit || saveDefaults.isPending} />
           {canEdit && (
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 12 }}>
-              <button
-                onClick={() => setDefaults(null)}
-                disabled={!dirty}
-                className="btn-ghost"
-                style={{ fontSize: "var(--fs-caption)" }}
-              >
+            <div className={css.row}>
+              <button onClick={() => setDefaults(null)} disabled={!dirty} className={`btn-ghost ${css.discard}`}>
                 Discard
               </button>
               <button
                 onClick={() => saveDefaults.mutate(defaults, { onSuccess: () => setDefaults(null) })}
                 disabled={!dirty || !retentionValid(defaults) || saveDefaults.isPending}
-                className="btn btn-primary"
-                style={{ fontSize: "var(--fs-caption)" }}
+                className={`btn btn-primary ${css.discard}`}
               >
                 {saveDefaults.isPending ? "Saving…" : "Save defaults"}
               </button>
             </div>
           )}
           {saveDefaults.error && (
-            <div style={{ marginTop: 10 }}>
+            <div className={css.box3}>
               <ProblemBanner error={saveDefaults.error} />
             </div>
           )}
 
-          <h3
-            style={{
-              margin: "22px 0 4px",
-              fontSize: "var(--fs-caption)",
-              fontWeight: "var(--fw-bold)",
-              textTransform: "uppercase",
-              letterSpacing: ".04em",
-              color: "var(--text-3)",
-            }}
-          >
-            Apps
-          </h3>
-          <p style={{ margin: "0 0 10px", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
+          <h3 className={css.apps}>Apps</h3>
+          <p className={css.text2}>
             Total: MongoDB {fmtNum(data!.totals.mongoDocs)} documents, {fmtBytes(data!.totals.mongoBytes)} on disk ·{" "}
             {data!.searchAvailable
               ? `Elasticsearch ${fmtNum(data!.totals.searchDocs)} documents, ${fmtBytes(data!.totals.searchBytes)}`
               : "Elasticsearch is unavailable"}
             . Per-app sizes are estimates. Retention in days; ∞ is unlimited.
           </p>
-          <div
-            role="table"
-            aria-label="Storage per app"
-            style={{ border: "1px solid var(--border)", borderRadius: "var(--r-lg)", overflow: "hidden" }}
-          >
-            <div
-              role="row"
-              className="mono"
-              style={{
-                display: "grid",
-                gridTemplateColumns: GRID,
-                padding: "8px 12px",
-                background: "var(--surface-2)",
-                fontSize: "var(--fs-caption)",
-                fontWeight: "var(--fw-bold)",
-                color: "var(--text-3)",
-                textTransform: "uppercase",
-                letterSpacing: ".04em",
-              }}
-            >
+          <div role="table" aria-label="Storage per app" className={css.table}>
+            <div role="row" className={`mono ${css.grid} ${css.cols}`}>
               <span role="columnheader">App</span>
               {RETENTION_KINDS.map((k) => (
                 <span role="columnheader" key={k.key} title={k.label}>
@@ -136,28 +78,13 @@ export function StorageCard() {
               <span role="columnheader">Search</span>
               <span />
             </div>
-            {data!.apps.length === 0 && (
-              <div style={{ padding: 14, fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>No apps yet.</div>
-            )}
+            {data!.apps.length === 0 && <div className={css.noAppsYet}>No apps yet.</div>}
             {data!.apps.map((a) => (
               <Fragment key={a.appId}>
-                <div
-                  role="row"
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: GRID,
-                    alignItems: "center",
-                    padding: "9px 12px",
-                    borderTop: "1px solid var(--border)",
-                    fontSize: "var(--fs-caption)",
-                  }}
-                >
-                  <span role="cell" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    <b>{a.name}</b>{" "}
-                    <span className="mono" style={{ color: "var(--text-3)" }}>
-                      {a.env}
-                    </span>
-                    {a.job && <span style={{ color: "var(--accent-2)" }}> · applying…</span>}
+                <div role="row" className={`${css.grid2} ${css.cols}`}>
+                  <span role="cell" className={css.box5}>
+                    <b>{a.name}</b> <span className={`mono ${css.env}`}>{a.env}</span>
+                    {a.job && <span className={css.applying}> · applying…</span>}
                   </span>
                   {RETENTION_KINDS.map((k) => (
                     <span
@@ -175,13 +102,12 @@ export function StorageCard() {
                   <span role="cell" className="mono">
                     {data!.searchAvailable ? `${fmtNum(a.searchDocs)} · ${fmtBytes(a.searchBytes)}` : "—"}
                   </span>
-                  <span role="cell" style={{ textAlign: "right" }}>
+                  <span role="cell" className={css.box6}>
                     {canEdit && (
                       <button
                         onClick={() => setEditing((e) => (e === a.appId ? null : a.appId))}
                         aria-expanded={editing === a.appId}
-                        className="btn-ghost"
-                        style={{ fontSize: "var(--fs-caption)", padding: "3px 8px" }}
+                        className={`btn-ghost ${css.button}`}
                       >
                         {editing === a.appId ? "Close" : "Edit"}
                       </button>
@@ -189,13 +115,7 @@ export function StorageCard() {
                   </span>
                 </div>
                 {editing === a.appId && (
-                  <div
-                    style={{
-                      padding: "4px 12px 0",
-                      borderTop: "1px solid var(--border)",
-                      background: "var(--surface-2)",
-                    }}
-                  >
+                  <div className={css.box7}>
                     <RetentionCard appId={a.appId} />
                   </div>
                 )}

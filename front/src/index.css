@@ -380,9 +380,9 @@ a {
 
 /* text-input — 8px rounding, hairline rule, 44px box to match the
    pill buttons' effective height. */
-input:not([type="checkbox"]):not([type="radio"]),
-textarea,
-select {
+/* :where() keeps these at zero specificity, so a component's class can set the padding, size or
+   border of its own field. */
+:where(input:not([type="checkbox"]):not([type="radio"]), textarea, select) {
   font: inherit;
   color: var(--text);
   background: var(--surface);
@@ -391,9 +391,7 @@ select {
   outline: none;
 }
 /* text-input-focused — the 2px Facebook-blue activation rule. */
-input:not([type="checkbox"]):not([type="radio"]):focus,
-textarea:focus,
-select:focus {
+:where(input:not([type="checkbox"]):not([type="radio"]), textarea, select):focus {
   border: 2px solid var(--mq-fb-blue);
 }
 input::placeholder,
@@ -455,4 +453,18 @@ input[type="radio"] {
 /* Containers focused by script (the skip link's target) do not draw the ring. */
 [tabindex="-1"]:focus {
   outline: none;
+}
+
+/* ============================================================
+   Layout breakpoints (media queries cannot read custom properties, so they are written out):
+   - below 1024px (tablet): the sidebar becomes a menu, multi-column grids fold;
+   - below 641px (phone): one column, tables scroll sideways, smaller page margins.
+   ============================================================ */
+:root {
+  --page-pad-x: 22px;
+}
+@media (max-width: 640px) {
+  :root {
+    --page-pad-x: 14px;
+  }
 }

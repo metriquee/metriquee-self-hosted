@@ -6,6 +6,7 @@ import { ConnectionStringOnce } from "./ConnectionStringOnce";
 import { Dialog } from "./Dialog";
 import { ProblemBanner } from "./ui";
 import { LIMITS } from "../lib/limits";
+import css from "./RegisterAppModal.module.css";
 
 const ENVS = ["prod", "staging", "dev"];
 
@@ -27,29 +28,27 @@ export function RegisterAppModal({ onClose }: { onClose: () => void }) {
   return (
     <Dialog title={created ? "Application registered" : "Register application"} onClose={onClose} width={520}>
       {created ? (
-        <div style={{ padding: 18 }}>
-          <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-2)", marginBottom: 14 }}>
-            <b style={{ color: "var(--text)" }}>{created.name}</b> is registered (appId{" "}
+        <div className={css.box}>
+          <div className={css.text}>
+            <b className={css.name}>{created.name}</b> is registered (appId{" "}
             <span className="mono">{created.appId}</span>).
           </div>
           <ConnectionStringOnce value={created.connectionString} label="Connection string" />
-          <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", marginTop: 8, lineHeight: 1.5 }}>
+          <div className={css.text2}>
             Put it in your app's{" "}
-            <span className="mono" style={{ color: "var(--text-2)" }}>
-              Metriquee:Sender:ConnectionString
-            </span>{" "}
+            <span className={`mono ${css.metriqueeSenderConnectionstring}`}>Metriquee:Sender:ConnectionString</span>{" "}
             config. The key works at once; telemetry appears within seconds. Manage keys later from the app's{" "}
             <b>Keys</b> button.
           </div>
-          <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 18 }}>
-            <button onClick={onClose} className="btn btn-primary" style={{ padding: "8px 16px" }}>
+          <div className={css.row}>
+            <button onClick={onClose} className={`btn btn-primary ${css.done}`}>
               Done
             </button>
           </div>
         </div>
       ) : (
-        <form onSubmit={submit} style={{ padding: 18 }}>
-          <label htmlFor="app-register-application-name" style={labelStyle}>
+        <form onSubmit={submit} className={css.box}>
+          <label htmlFor="app-register-application-name" className={css.label}>
             Application name
           </label>
           <input
@@ -59,17 +58,13 @@ export function RegisterAppModal({ onClose }: { onClose: () => void }) {
             maxLength={LIMITS.name}
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g. Orders Service"
-            style={{ width: "100%", padding: "9px 12px", fontSize: "var(--fs-sm)", marginBottom: 16 }}
+            className={css.input}
           />
 
-          <div id="app-register-environment" style={labelStyle}>
+          <div id="app-register-environment" className={css.label}>
             Environment
           </div>
-          <div
-            role="group"
-            aria-labelledby="app-register-environment"
-            style={{ display: "flex", gap: 8, marginBottom: 18 }}
-          >
+          <div role="group" aria-labelledby="app-register-environment" className={css.row2}>
             {ENVS.map((v) => {
               const active = env === v;
               return (
@@ -78,17 +73,12 @@ export function RegisterAppModal({ onClose }: { onClose: () => void }) {
                   key={v}
                   onClick={() => setEnv(v)}
                   aria-pressed={active}
-                  className="mono"
+                  className={`mono ${css.v}`}
                   style={{
-                    flex: 1,
-                    padding: "9px 0",
                     border: `1px solid ${active ? "var(--accent)" : "var(--border-2)"}`,
                     borderRadius: "var(--r-lg)",
                     background: active ? "var(--accent-soft)" : "var(--surface-2)",
                     color: active ? "var(--accent-2)" : "var(--text-2)",
-                    cursor: "pointer",
-                    fontSize: "var(--fs-caption)",
-                    fontWeight: "var(--fw-bold)",
                   }}
                 >
                   {v}
@@ -97,34 +87,33 @@ export function RegisterAppModal({ onClose }: { onClose: () => void }) {
             })}
           </div>
 
-          <div id="app-register-data-retention" style={labelStyle}>
+          <div id="app-register-data-retention" className={css.label}>
             Data retention
           </div>
-          <div role="group" aria-labelledby="app-register-data-retention" style={{ marginBottom: 18 }}>
+          <div role="group" aria-labelledby="app-register-data-retention" className={css.box2}>
             {retention ? (
               <RetentionFields value={retention} onChange={setRetention} />
             ) : defaults.error ? (
               <ProblemBanner error={defaults.error} onRetry={() => defaults.refetch()} />
             ) : (
-              <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>Loading defaults…</div>
+              <div className={css.loadingDefaults}>Loading defaults…</div>
             )}
           </div>
 
           {register.error && (
-            <div style={{ marginBottom: 14 }}>
+            <div className={css.box3}>
               <ProblemBanner error={register.error} />
             </div>
           )}
 
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: 9 }}>
-            <button type="button" onClick={onClose} className="btn" style={{ padding: "8px 15px" }}>
+          <div className={css.row3}>
+            <button type="button" onClick={onClose} className={`btn ${css.cancel}`}>
               Cancel
             </button>
             <button
               type="submit"
-              className="btn btn-primary"
+              className={`btn btn-primary ${css.done}`}
               disabled={!name.trim() || !retention || !retentionValid(retention) || register.isPending}
-              style={{ padding: "8px 16px" }}
             >
               {register.isPending ? "Creating…" : "Create application"}
             </button>
@@ -134,13 +123,3 @@ export function RegisterAppModal({ onClose }: { onClose: () => void }) {
     </Dialog>
   );
 }
-
-const labelStyle: React.CSSProperties = {
-  display: "block",
-  fontSize: "var(--fs-caption)",
-  fontWeight: "var(--fw-bold)",
-  letterSpacing: ".04em",
-  textTransform: "uppercase",
-  color: "var(--text-3)",
-  marginBottom: 7,
-};
