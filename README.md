@@ -90,17 +90,17 @@ starts the stack.
 **Linux / macOS**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/main/infrastructure/install.sh | bash
+curl -fsSL https://github.com/metriquee/metriquee-self-hosted/releases/latest/download/install.sh | bash
 ```
 
 **Windows (PowerShell)**
 
 ```powershell
-irm https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/main/infrastructure/install.ps1 | iex
+irm https://github.com/metriquee/metriquee-self-hosted/releases/latest/download/install.ps1 | iex
 ```
 
-Set `METRIQUEE_VERSION=1.2.3` in the environment first to install a specific release instead of the
-newest one.
+A given release: replace `latest/download` with `download/v1.2.3`. Each release's installers install
+that release's images (never a floating `latest` tag); `SHA256SUMS` on the release checks the downloads.
 
 ### Manual (Docker Compose)
 

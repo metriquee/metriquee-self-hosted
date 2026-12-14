@@ -58,18 +58,18 @@ in `.env`. A deployment host needs Docker and nothing else.
 
 ### Guided installer (recommended)
 
-The installer checks for Docker, resolves the newest release, downloads the compose files for that
-tag, asks a few questions (production vs development, credentials, ports), writes a `.env`, pulls the
+The installer checks for Docker, downloads the compose files of its release (newest, or the one
+`METRIQUEE_VERSION` names), asks a few questions (production vs development, credentials, ports), writes a `.env`, pulls the
 images, and starts the stack.
 
 **Linux / macOS**
 ```bash
-curl -fsSL https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/main/infrastructure/install.sh | bash
+curl -fsSL https://github.com/metriquee/metriquee-self-hosted/releases/latest/download/install.sh | bash
 ```
 
 **Windows (PowerShell)**
 ```powershell
-irm https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/main/infrastructure/install.ps1 | iex
+irm https://github.com/metriquee/metriquee-self-hosted/releases/latest/download/install.ps1 | iex
 ```
 
 Set `METRIQUEE_VERSION` to pin a release, `METRIQUEE_DIR` to choose the install directory, or

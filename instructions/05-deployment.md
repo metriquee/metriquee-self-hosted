@@ -49,25 +49,29 @@ gh attestation verify oci://ghcr.io/metriquee/query-api:1.2.3 --owner metriquee
 
 ## Guided installer (recommended)
 
-The installer checks for Docker, resolves the newest release, downloads the compose files for that
-tag, asks a few questions (production vs development, credentials, ports), writes a `.env`, pulls the
+The installer checks for Docker, downloads the compose files of its release, asks a few questions (production vs development, credentials, ports), writes a `.env`, pulls the
 images, and starts the stack.
 
 **Linux / macOS**
 ```bash
-curl -fsSL https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/main/infrastructure/install.sh | bash
+curl -fsSL https://github.com/metriquee/metriquee-self-hosted/releases/latest/download/install.sh | bash
 ```
 
 **Windows (PowerShell)**
 ```powershell
-irm https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/main/infrastructure/install.ps1 | iex
+irm https://github.com/metriquee/metriquee-self-hosted/releases/latest/download/install.ps1 | iex
 ```
+
+A given release: `https://github.com/metriquee/metriquee-self-hosted/releases/download/v1.2.3/install.sh`
+(or `install.ps1`). The installers attached to a release install that release's images, never the
+floating `latest` tag. To check a download, fetch `SHA256SUMS` from the same release and run
+`sha256sum -c SHA256SUMS --ignore-missing`.
 
 Environment overrides, both scripts:
 
 | Variable | Effect |
 |---|---|
-| `METRIQUEE_VERSION` | Install a specific release instead of the newest (e.g. `1.2.3`). |
+| `METRIQUEE_VERSION` | Install another release than the script's own (e.g. `1.2.3`). |
 | `METRIQUEE_DIR` | Install directory. Default `./metriquee`. |
 | `METRIQUEE_BUILD=1` | Build from source instead of pulling. Requires a full checkout; run from `infrastructure/`. |
 

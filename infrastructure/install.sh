@@ -2,8 +2,8 @@
 # =============================================================================
 # Metriquee installer (Linux / macOS)
 #
-# One-liner:
-#   curl -fsSL https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/main/infrastructure/install.sh | bash
+# One-liner (newest release; replace latest/download with download/v1.2.3 for a given one):
+#   curl -fsSL https://github.com/metriquee/metriquee-self-hosted/releases/latest/download/install.sh | bash
 #
 # Or download and run:
 #   ./install.sh
@@ -15,7 +15,8 @@
 # no Node — a few hundred MB of images instead of a multi-GB toolchain.
 #
 # Environment overrides:
-#   METRIQUEE_VERSION   release to install (e.g. 1.4.2). Default: newest release.
+#   METRIQUEE_VERSION   release to install (e.g. 1.4.2). Default: the release this
+#                       script is attached to; from the repository, the newest release.
 #   METRIQUEE_DIR       install directory. Default: ./metriquee
 #   METRIQUEE_BUILD=1   build the images from source instead of pulling them.
 #                       Requires a full source checkout; run from infrastructure/.
@@ -25,6 +26,10 @@ set -euo pipefail
 REPO_SLUG="metriquee/metriquee-self-hosted"
 RAW_BASE="https://raw.githubusercontent.com/${REPO_SLUG}"
 API_BASE="https://api.github.com/repos/${REPO_SLUG}"
+
+# The release workflow writes the version into the copy attached to each GitHub
+# Release, so that installer always installs the images of its own release.
+RELEASE_VERSION=""
 
 # --- pretty output ----------------------------------------------------------
 if [ -t 1 ]; then
@@ -99,22 +104,14 @@ resolve_latest() {
     | head -n1
 }
 
-VERSION="${METRIQUEE_VERSION:-}"
+VERSION="${METRIQUEE_VERSION:-$RELEASE_VERSION}"
 if [ -z "$VERSION" ]; then
   info "Looking up the newest release..."
   VERSION="$(resolve_latest || true)"
-  if [ -z "$VERSION" ]; then
-    warn "Could not reach the GitHub API — falling back to the 'latest' image tag."
-    warn "Set METRIQUEE_VERSION=x.y.z to pin a specific release instead."
-    VERSION="latest"
-  fi
+  [ -n "$VERSION" ] || die "Could not reach the GitHub API to find the newest release. Set METRIQUEE_VERSION=x.y.z and re-run."
 fi
-if [ "$VERSION" = "latest" ]; then
-  REF="main"
-else
-  REF="v${VERSION#v}"
-  VERSION="${VERSION#v}"
-fi
+VERSION="${VERSION#v}"
+REF="v${VERSION}"
 ok "Installing Metriquee ${VERSION}"
 
 # --- 3. locate or download the compose files --------------------------------
@@ -303,8 +300,7 @@ else
   # images without a word, so say so rather than fixing it behind their back.
   EXISTING_VERSION="$(sed -n 's/^METRIQUEE_VERSION=//p' .env | head -n1)"
   if [ -z "$EXISTING_VERSION" ]; then
-    warn "Existing .env has no METRIQUEE_VERSION — the stack will run the 'latest' images."
-    warn "Add 'METRIQUEE_VERSION=${VERSION}' to .env to pin this release."
+    warn "Existing .env has no METRIQUEE_VERSION; add 'METRIQUEE_VERSION=${VERSION}' to run this release."
   elif [ "$EXISTING_VERSION" != "$VERSION" ]; then
     warn "Existing .env pins METRIQUEE_VERSION=${EXISTING_VERSION}; that is what will run, not ${VERSION}."
   fi

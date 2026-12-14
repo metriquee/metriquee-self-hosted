@@ -2,7 +2,8 @@ name: Release
 
 # =============================================================================
 # Builds the four Metriquee service images and publishes them to GHCR, then
-# cuts a GitHub Release with an install bundle attached.
+# cuts a GitHub Release with install.sh, install.ps1 (both pinned to the
+# release), an install bundle and SHA256SUMS attached.
 #
 # Triggers
 #   - push of a `v*` tag  -> builds, pushes, and creates the GitHub Release
@@ -259,44 +260,78 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build install bundle
+      - name: Build release assets
         shell: bash
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           set -euo pipefail
+          mkdir -p assets
           out="metriquee-${VERSION}"
           mkdir -p "$out"
           cp infrastructure/docker-compose.yml \
              infrastructure/docker-compose.dev.yml \
              infrastructure/.env.example \
-             infrastructure/install.sh \
-             infrastructure/install.ps1 \
+             infrastructure/backup.sh \
+             infrastructure/restore.sh \
+             infrastructure/backup.ps1 \
+             infrastructure/restore.ps1 \
              "$out/"
 
-          # Pin the bundle to the version it shipped with, so an offline install
-          # from this tarball can never silently drift to `latest`.
-          sed -i "s|^# *METRIQUEE_VERSION=.*|METRIQUEE_VERSION=${VERSION}|" "$out/.env.example"
-          grep -q '^METRIQUEE_VERSION=' "$out/.env.example" \
-            || echo "METRIQUEE_VERSION=${VERSION}" >> "$out/.env.example"
+          # The installers attached to this release install this release's images, never `latest`:
+          # https://github.com/<repo>/releases/latest/download/install.sh is always the newest release.
+          sed "s/^RELEASE_VERSION=\"\"$/RELEASE_VERSION=\"${VERSION}\"/" infrastructure/install.sh > assets/install.sh
+          sed "s/^\$ReleaseVersion = ''$/\$ReleaseVersion = '${VERSION}'/" infrastructure/install.ps1 > assets/install.ps1
+          grep -q "^RELEASE_VERSION=\"${VERSION}\"$" assets/install.sh || { echo "::error::install.sh was not pinned"; exit 1; }
+          grep -q "^\$ReleaseVersion = '${VERSION}'$" assets/install.ps1 || { echo "::error::install.ps1 was not pinned"; exit 1; }
+          chmod +x assets/install.sh
+          cp assets/install.sh assets/install.ps1 "$out/"
 
-          tar -czf "${out}.tar.gz" "$out"
-          sha256sum "${out}.tar.gz" > "${out}.tar.gz.sha256"
+          # The bundle's .env.example pins the same release for manual or offline installs.
+          echo "METRIQUEE_VERSION=${VERSION}" >> "$out/.env.example"
+          tar -czf "assets/${out}.tar.gz" "$out"
+
+          cd assets
+          sha256sum install.sh install.ps1 "${out}.tar.gz" > SHA256SUMS
+          cat SHA256SUMS
 
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.prepare.outputs.version }}
           NAMESPACE: ${{ needs.prepare.outputs.namespace }}
+          REPO: ${{ github.repository }}
         shell: bash
         run: |
           set -euo pipefail
+          download="https://github.com/${REPO}/releases/download/${GITHUB_REF_NAME}"
+
+          # The rewrite changed every collection, index and queue: a 0.1.x install cannot be upgraded.
+          previous=$(gh release list --repo "$REPO" --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName // ""')
+          upgrade_note=""
+          case "$previous" in
+            v0.1.*) upgrade_note="> **Upgrading from ${previous} is not supported.** This release stores data differently. Back up anything you need, remove the old stack with \`docker compose down -v\`, and install this release clean." ;;
+          esac
+
           notes=$(cat <<EOF
+          ${upgrade_note}
+
           ## Install
 
+          Linux / macOS:
+
           \`\`\`bash
-          curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/${GITHUB_REF_NAME}/infrastructure/install.sh | bash
+          curl -fsSL ${download}/install.sh | bash
           \`\`\`
+
+          Windows (PowerShell):
+
+          \`\`\`powershell
+          irm ${download}/install.ps1 | iex
+          \`\`\`
+
+          These installers install ${VERSION}. \`releases/latest/download/install.sh\` always gives the newest release.
+          Check a download against \`SHA256SUMS\`: \`sha256sum -c SHA256SUMS --ignore-missing\`.
 
           ## Upgrade an existing install
 
@@ -321,8 +356,8 @@ jobs:
           gh attestation verify oci://${NAMESPACE}/query-api:${VERSION} --owner ${{ github.repository_owner }}
           \`\`\`
 
-          \`metriquee-${VERSION}.tar.gz\` contains the compose files, \`.env.example\`, and installers for
-          air-gapped or manual installs.
+          \`metriquee-${VERSION}.tar.gz\` holds the compose files, \`.env.example\` (pinned to ${VERSION}), the
+          installers and the backup scripts, for air-gapped or manual installs.
           EOF
           )
 
@@ -331,5 +366,7 @@ jobs:
             --notes "$notes" \
             ${{ needs.prepare.outputs.prerelease == 'true' && '--prerelease' || '' }} \
             --generate-notes \
-            "metriquee-${VERSION}.tar.gz" \
-            "metriquee-${VERSION}.tar.gz.sha256"
+            assets/install.sh \
+            assets/install.ps1 \
+            "assets/metriquee-${VERSION}.tar.gz" \
+            assets/SHA256SUMS

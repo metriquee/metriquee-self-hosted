@@ -1,8 +1,8 @@
 # =============================================================================
 # Metriquee installer (Windows / PowerShell)
 #
-# One-liner (PowerShell):
-#   irm https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/main/infrastructure/install.ps1 | iex
+# One-liner (PowerShell; newest release, or download/v1.2.3 for a given one):
+#   irm https://github.com/metriquee/metriquee-self-hosted/releases/latest/download/install.ps1 | iex
 #
 # Or download and run:
 #   ./install.ps1
@@ -14,7 +14,8 @@
 # no Node.
 #
 # Environment overrides:
-#   $env:METRIQUEE_VERSION   release to install (e.g. 1.4.2). Default: newest release.
+#   $env:METRIQUEE_VERSION   release to install (e.g. 1.4.2). Default: the release this
+#                            script is attached to; from the repository, the newest release.
 #   $env:METRIQUEE_DIR       install directory. Default: ./metriquee
 #   $env:METRIQUEE_BUILD=1   build the images from source instead of pulling them.
 #                            Requires a full source checkout; run from infrastructure/.
@@ -24,6 +25,10 @@ $ErrorActionPreference = 'Stop'
 $RepoSlug = 'metriquee/metriquee-self-hosted'
 $RawBase  = "https://raw.githubusercontent.com/$RepoSlug"
 $ApiBase  = "https://api.github.com/repos/$RepoSlug"
+
+# The release workflow writes the version into the copy attached to each GitHub
+# Release, so that installer always installs the images of its own release.
+$ReleaseVersion = ''
 
 function Info($m) { Write-Host "==> $m" -ForegroundColor Cyan }
 function Ok($m)   { Write-Host "OK  $m" -ForegroundColor Green }
@@ -72,7 +77,7 @@ function Invoke-Compose([string[]]$ComposeArgs) {
 # --- 2. pick the release ----------------------------------------------------
 # A pinned version is the whole point: it makes the install reproducible, makes
 # support answerable ("which version?"), and makes rollback a one-line edit.
-$version = $env:METRIQUEE_VERSION
+$version = if ($env:METRIQUEE_VERSION) { $env:METRIQUEE_VERSION } else { $ReleaseVersion }
 if ([string]::IsNullOrWhiteSpace($version)) {
   Info 'Looking up the newest release...'
   try {
@@ -80,13 +85,11 @@ if ([string]::IsNullOrWhiteSpace($version)) {
     $version = $rel.tag_name
   }
   catch {
-    Warn 'Could not reach the GitHub API - falling back to the ''latest'' image tag.'
-    Warn 'Set $env:METRIQUEE_VERSION="x.y.z" to pin a specific release instead.'
-    $version = 'latest'
+    Die 'Could not reach the GitHub API to find the newest release. Set $env:METRIQUEE_VERSION="x.y.z" and re-run.'
   }
 }
 $version = $version -replace '^v', ''
-if ($version -eq 'latest') { $ref = 'main' } else { $ref = "v$version" }
+$ref = "v$version"
 Ok "Installing Metriquee $version"
 
 # --- 3. locate or download the compose files --------------------------------
@@ -278,8 +281,7 @@ else {
   # images without a word, so say so rather than fixing it behind their back.
   $existing = (Select-String -Path '.env' -Pattern '^METRIQUEE_VERSION=(.*)$' | Select-Object -First 1)
   if ($null -eq $existing) {
-    Warn "Existing .env has no METRIQUEE_VERSION - the stack will run the 'latest' images."
-    Warn "Add 'METRIQUEE_VERSION=$version' to .env to pin this release."
+    Warn "Existing .env has no METRIQUEE_VERSION; add 'METRIQUEE_VERSION=$version' to run this release."
   }
   elseif ($existing.Matches[0].Groups[1].Value.Trim() -ne $version) {
     $pinned = $existing.Matches[0].Groups[1].Value.Trim()
