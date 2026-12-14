@@ -12,7 +12,7 @@ Full endpoint contract and rationale: [`../docs/query-api-design.md`](../docs/qu
 | Concern | Credential |
 |---|---|
 | Ingestion (`/api/logs` on the ingest API) | `X-Api-Key` header |
-| Query (everything here) | `mq_session` cookie (httpOnly, SameSite=Strict) |
+| Query (everything here) | `mq_session` cookie (httpOnly, SameSite=Strict), or a personal API token: `Authorization: Bearer mq_pat_…` |
 
 Operators register / sign in with email + password (`POST /api/auth/register` | `/api/auth/login`),
 which sets the session cookie. Accounts and sessions live in Mongo (passwords PBKDF2-hashed, session
@@ -33,6 +33,8 @@ app reports as resource tags — see `GET .../dimensions`).
 |--------|------|---------|
 | POST | `/api/auth/register` / `/api/auth/login` | Create an operator account / sign in; returns a session token. Body `{ email, password }`. |
 | POST | `/api/auth/logout` | Revoke the presented session token. |
+| GET / POST | `/api/auth/tokens` | Your personal API tokens (no values) / create one: `{ name, expiresInDays: 30\|90\|365\|null, readOnly }`, returns the token once. Browser session only. |
+| DELETE | `/api/auth/tokens/{id}` | Revoke one of your tokens. |
 | GET | `/api/apps` | Apps reporting in: `appId`, name, last-seen, health, and `connectionString`. |
 | POST | `/api/apps` | Register an app: mints an ingest key, returns a ready-to-paste `connectionString`. Body `{ name, env? }`. |
 | PUT | `/api/apps/{appId}` | Rename an app (name only; `connectionString`/`appId` are immutable). Body `{ name }`. |
@@ -115,4 +117,11 @@ curl -s -c jar.txt -X POST http://localhost:8380/api/auth/login \
   -H "Content-Type: application/json" \
   -d '{"email":"you@example.com","password":"…"}'
 curl -s -b jar.txt http://localhost:8380/api/apps
+```
+
+For scripts, create a personal API token in **Settings → Account → API tokens** (read-only, or with your
+role; it expires after 30/90/365 days or never) and send it as a bearer token:
+
+```bash
+curl -s -H "Authorization: Bearer mq_pat_…" http://localhost:8380/api/apps
 ```

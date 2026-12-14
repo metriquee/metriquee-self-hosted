@@ -46,6 +46,8 @@ public static class AuditActions
     public const string SessionsRevoked = "auth.sessions_revoked";
     public const string InviteAccepted = "auth.invite_accepted";
     public const string PasswordReset = "auth.password_reset";
+    public const string TokenCreated = "auth.token_created";
+    public const string TokenRevoked = "auth.token_revoked";
 
     public const string UserInvited = "user.invited";
     public const string InviteCancelled = "user.invite_cancelled";
@@ -67,6 +69,7 @@ public static class AuditActions
     public static readonly IReadOnlyList<string> All =
     [
         Login, LoginFailed, Logout, Registered, PasswordChanged, SessionsRevoked, InviteAccepted, PasswordReset,
+        TokenCreated, TokenRevoked,
         UserInvited, InviteCancelled, ResetLinkCreated, RoleChanged, UserDeactivated, UserReactivated, UserDeleted,
         AppCreated, AppDeleted, KeyCreated, KeyRevoked, RetentionChanged, RetentionDefaultsChanged,
         ChannelSecretsViewed

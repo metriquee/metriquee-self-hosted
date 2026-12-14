@@ -65,6 +65,8 @@ import type {
   OperatorRole,
   OperatorUser,
   SessionInfo,
+  ApiToken,
+  CreatedApiToken,
   UsersResponse,
 } from "./types";
 
@@ -184,6 +186,31 @@ export function useSignOutEverywhere() {
   return useMutation({
     mutationFn: () => api.del<void>("/api/auth/sessions"),
     onSuccess: () => markSignedOut(),
+  });
+}
+
+// Personal API tokens for scripts ("Authorization: Bearer").
+export function useApiTokens() {
+  return useQuery({
+    queryKey: ["apiTokens"],
+    queryFn: ({ signal }) => api.get<ApiToken[]>("/api/auth/tokens", undefined, signal),
+  });
+}
+
+export function useCreateApiToken() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { name: string; expiresInDays: number | null; readOnly: boolean }) =>
+      api.post<CreatedApiToken>("/api/auth/tokens", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["apiTokens"] }),
+  });
+}
+
+export function useRevokeApiToken() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.del<void>(`/api/auth/tokens/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["apiTokens"] }),
   });
 }
 

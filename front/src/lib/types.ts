@@ -43,6 +43,21 @@ export interface SessionInfo {
   current: boolean;
 }
 
+// A personal API token (Settings → Account), without its value.
+export interface ApiToken {
+  id: string;
+  name: string;
+  readOnly: boolean;
+  createdAt: string;
+  expiresAt: string | null; // null: never expires
+  lastUsedAt: string | null;
+}
+
+export interface CreatedApiToken {
+  info: ApiToken;
+  token: string; // shown once
+}
+
 export interface OperatorUser {
   email: string;
   role: OperatorRole;

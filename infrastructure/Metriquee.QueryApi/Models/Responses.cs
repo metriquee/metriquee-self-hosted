@@ -148,6 +148,17 @@ public sealed record InviteInfoResponse(string Kind, string Email, string Role, 
 public sealed record SessionView(string Id, string? UserAgent, string? Ip, DateTime CreatedAt, DateTime LastSeenAt,
     DateTime ExpiresAt, bool Current);
 
+/// <summary>A personal API token, without its value.</summary>
+public sealed record ApiTokenView(string Id, string Name, bool ReadOnly, DateTime CreatedAt, DateTime? ExpiresAt,
+    DateTime? LastUsedAt);
+
+/// <summary>A new API token. <c>Token</c> is the raw value, returned only here.</summary>
+public sealed record CreatedApiTokenResponse(ApiTokenView Info, string Token);
+
+/// <summary><c>ExpiresInDays</c>: 30, 90, 365, or null for never.</summary>
+public sealed record CreateApiTokenRequest(
+    [property: StringLength(ApiTokenStore.MaxNameLength)] string? Name, int? ExpiresInDays, bool ReadOnly);
+
 public sealed record OperatorUserView(string Email, string Role, bool Disabled, DateTime CreatedAt);
 
 public sealed record PendingInviteView(string Id, string Email, string Role, string CreatedBy, DateTime CreatedAt,

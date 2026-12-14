@@ -182,7 +182,7 @@ public static class AuthEndpoints
             await sessions.RevokeAllForAsync(op.Email, ct, keepId: op.SessionId);
             await audit.WriteAsync(http, AuditActions.PasswordChanged, op.Email);
             return Results.NoContent();
-        }).AddEndpointFilter<OperatorAuthFilter>();
+        }).AddEndpointFilter<OperatorAuthFilter>().AddEndpointFilter<SessionOnlyFilter>();
 
         // The signed-in operator's own sessions: where they are signed in, and a way to end them.
         auth.MapGet("/sessions", async Task<IResult> (
@@ -192,7 +192,7 @@ public static class AuthEndpoints
             var list = await sessions.ListForAsync(op.Email, ct);
             return Results.Ok(list.Select(s => new SessionView(s.Id, s.UserAgent, s.Ip, s.CreatedAt, s.LastSeenAt,
                 s.ExpiresAt, s.Id == op.SessionId)).ToList());
-        }).AddEndpointFilter<OperatorAuthFilter>();
+        }).AddEndpointFilter<OperatorAuthFilter>().AddEndpointFilter<SessionOnlyFilter>();
 
         auth.MapDelete("/sessions/{id}", async Task<IResult> (
             string id, HttpContext http, OperatorSessionStore sessions, AuditLog audit, CancellationToken ct) =>
@@ -202,7 +202,7 @@ public static class AuthEndpoints
             await audit.WriteAsync(http, AuditActions.SessionsRevoked, op.Email,
                 new Dictionary<string, string?> { ["session"] = id });
             return Results.NoContent();
-        }).AddEndpointFilter<OperatorAuthFilter>();
+        }).AddEndpointFilter<OperatorAuthFilter>().AddEndpointFilter<SessionOnlyFilter>();
 
         // Sign out everywhere, this browser included.
         auth.MapDelete("/sessions", async Task<IResult> (
@@ -213,7 +213,50 @@ public static class AuthEndpoints
                 new Dictionary<string, string?> { ["session"] = "all" });
             SessionCookie.Clear(http);
             return Results.NoContent();
-        }).AddEndpointFilter<OperatorAuthFilter>();
+        }).AddEndpointFilter<OperatorAuthFilter>().AddEndpointFilter<SessionOnlyFilter>();
+
+        // Personal API tokens: scripts call the Query API as their owner with "Authorization: Bearer". Managed
+        // from a signed-in browser only; the raw token is returned once.
+        auth.MapGet("/tokens", async Task<IResult> (HttpContext http, ApiTokenStore tokens, CancellationToken ct) =>
+        {
+            var list = await tokens.ListForAsync(http.RequireOperator().Email, ct);
+            return Results.Ok(list.Select(ToView).ToList());
+        }).AddEndpointFilter<OperatorAuthFilter>().AddEndpointFilter<SessionOnlyFilter>();
+
+        auth.MapPost("/tokens", async Task<IResult> (
+            CreateApiTokenRequest? request, HttpContext http, ApiTokenStore tokens, AuditLog audit,
+            CancellationToken ct) =>
+        {
+            var op = http.RequireOperator();
+            var name = request?.Name?.Trim();
+            if (string.IsNullOrEmpty(name)) return ApiResults.BadRequest("Field 'name' is required.");
+            if (name.Length > ApiTokenStore.MaxNameLength)
+                return ApiResults.BadRequest($"The name can be at most {ApiTokenStore.MaxNameLength} characters.");
+            if (request!.ExpiresInDays is { } days && !ApiTokenStore.AllowedDays.Contains(days))
+                return ApiResults.BadRequest("'expiresInDays' must be 30, 90, 365 or left out (never expires).");
+            if (await tokens.CountForAsync(op.Email, ct) >= ApiTokenStore.MaxPerUser)
+                return ApiResults.Conflict($"You already have {ApiTokenStore.MaxPerUser} tokens; revoke one first.");
+
+            var (doc, token) = await tokens.CreateAsync(op.Email, name, request.ReadOnly, request.ExpiresInDays, ct);
+            await audit.WriteAsync(http, AuditActions.TokenCreated, op.Email, new Dictionary<string, string?>
+            {
+                ["token"] = name,
+                ["access"] = doc.ReadOnly ? "read-only" : op.Role,
+                ["expires"] = doc.ExpiresAt?.ToString("yyyy-MM-dd") ?? "never"
+            });
+            return Results.Ok(new CreatedApiTokenResponse(ToView(doc), token));
+        }).AddEndpointFilter<OperatorAuthFilter>().AddEndpointFilter<SessionOnlyFilter>();
+
+        auth.MapDelete("/tokens/{id}", async Task<IResult> (
+            string id, HttpContext http, ApiTokenStore tokens, AuditLog audit, CancellationToken ct) =>
+        {
+            var op = http.RequireOperator();
+            var revoked = await tokens.RevokeAsync(op.Email, id, ct);
+            if (revoked is null) return ApiResults.NotFound("No such token.");
+            await audit.WriteAsync(http, AuditActions.TokenRevoked, op.Email,
+                new Dictionary<string, string?> { ["token"] = revoked.Name });
+            return Results.NoContent();
+        }).AddEndpointFilter<OperatorAuthFilter>().AddEndpointFilter<SessionOnlyFilter>();
 
         auth.MapPost("/logout", async Task<IResult> (
             HttpContext http, OperatorSessionStore sessions, AuditLog audit, CancellationToken ct) =>
@@ -238,6 +281,9 @@ public static class AuthEndpoints
         SessionCookie.Write(http, token, sessions.MaxLifetime);
         return Results.Ok(new AuthResponse(email, expiresAt));
     }
+
+    private static ApiTokenView ToView(ApiTokenDocument t) =>
+        new(t.Id, t.Name, t.ReadOnly, t.CreatedAt, t.ExpiresAt, t.LastUsedAt);
 
     private static IResult Locked(HttpContext http, DateTime lockedUntil) =>
         TooManyAttempts(http, lockedUntil - DateTime.UtcNow,

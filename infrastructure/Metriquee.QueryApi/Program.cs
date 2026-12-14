@@ -52,6 +52,7 @@ builder.Services.AddScoped<IngestBaseUrlResolver>();
 builder.Services.AddSingleton<OperatorUserStore>();
 builder.Services.AddSingleton<BodyStore>();
 builder.Services.AddSingleton<OperatorSessionStore>();
+builder.Services.AddSingleton<ApiTokenStore>();
 builder.Services.AddSingleton<OperatorInviteStore>();
 builder.Services.AddSingleton<LoginThrottle>();
 // Audit log: sign-ins, accounts, apps, keys, retention and secret reveals, kept one year.

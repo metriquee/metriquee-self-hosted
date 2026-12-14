@@ -64,7 +64,12 @@ dev overlay also publishes it directly on `5001`.
 - **Operator auth** — the `mq_session` cookie (httpOnly, SameSite=Strict, Secure over HTTPS). Operators
   register / sign in with email + password (`POST /api/auth/register` | `/api/auth/login`), which sets
   it (accounts + hashed sessions live in Mongo). Missing/invalid → `401`. Writes whose `Origin` names
-  another host → `403`. This is **separate** from the ingest
+  another host → `403`. Scripts use a **personal API token** instead (`Authorization: Bearer mq_pat_…`,
+  Settings → Account; `GET|POST /api/auth/tokens`, `DELETE /api/auth/tokens/{id}`): name, expiry 30/90/365
+  days or never, and either the owner's current role or read-only (acts as a viewer, GET only). Stored as a
+  SHA-256 hash and shown once; last use is recorded; deleting the account deletes its tokens. Tokens cannot
+  manage tokens, sessions or the password (`403`), and writes made with one name it in the audit log
+  (`details.via`). At most 20 per operator. This is **separate** from the ingest
   `X-Api-Key`; ingest keys cannot read the query API. `/api/auth/*`, `GET /health/live`, `/health/ready` and
   OpenAPI are unauthenticated.
 - **Tenancy / `appId`** — `appId` is a fixed GUID given at registration; it never changes, however

@@ -717,6 +717,86 @@ public class QueryApiTests(MongoFixture mongo)
     }
 
     [SkippableFact]
+    public async Task Api_tokens_authenticate_scripts_with_the_owners_role_or_read_only_and_can_be_revoked()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var admin = await AuthedAsync(ctx); // operator@test.local, superadmin
+
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await admin.PostAsJsonAsync("/api/auth/tokens", new { name = "ci", expiresInDays = 7 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await admin.PostAsJsonAsync("/api/auth/tokens", new { name = " " })).StatusCode);
+
+        var full = (await (await admin.PostAsJsonAsync("/api/auth/tokens", new { name = "deploy script", expiresInDays = 90 }))
+            .Content.ReadFromJsonAsync<CreatedApiTokenResponse>(Json))!;
+        var readOnly = (await (await admin.PostAsJsonAsync("/api/auth/tokens", new { name = "grafana", readOnly = true }))
+            .Content.ReadFromJsonAsync<CreatedApiTokenResponse>(Json))!;
+        Assert.StartsWith("mq_pat_", full.Token);
+        Assert.Null(readOnly.Info.ExpiresAt);
+        Assert.InRange(full.Info.ExpiresAt!.Value, DateTime.UtcNow.AddDays(89), DateTime.UtcNow.AddDays(91));
+
+        HttpClient Bearer(string token)
+        {
+            var c = ctx.Factory.CreateClient();
+            c.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+            return c;
+        }
+
+        var script = Bearer(full.Token);
+        var reader = Bearer(readOnly.Token);
+
+        // The full token acts as its owner (a superadmin), the read-only one as a viewer that cannot write.
+        Assert.Equal("superadmin", (await script.GetFromJsonAsync<MeResponse>("/api/auth/me", Json))!.Role);
+        Assert.Equal("viewer", (await reader.GetFromJsonAsync<MeResponse>("/api/auth/me", Json))!.Role);
+        Assert.Equal(HttpStatusCode.OK, (await reader.GetAsync("/api/apps")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await reader.PostAsJsonAsync("/api/apps", new { name = "nope", env = "prod" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.GetAsync($"/api/system/audit{Window()}")).StatusCode);
+        (await script.PostAsJsonAsync("/api/apps", new { name = "by-script", env = "prod" })).EnsureSuccessStatusCode();
+
+        // A token cannot manage tokens, sessions or the password.
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await script.PostAsJsonAsync("/api/auth/tokens", new { name = "more" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await script.GetAsync("/api/auth/sessions")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Bearer("mq_pat_nope").GetAsync("/api/apps")).StatusCode);
+
+        // The list shows names and last use, never the value.
+        var listJson = await admin.GetStringAsync("/api/auth/tokens");
+        Assert.DoesNotContain(full.Token, listJson);
+        var list = JsonSerializer.Deserialize<List<ApiTokenView>>(listJson, Json)!;
+        Assert.Equal(2, list.Count);
+        Assert.NotNull(list.Single(t => t.Name == "deploy script").LastUsedAt);
+        var storedTokens = await ctx.Raw(ApiTokenStore.CollectionName).Find(FilterDefinition<BsonDocument>.Empty).ToListAsync();
+        Assert.All(storedTokens, d => Assert.DoesNotContain(full.Token, d.ToJson()));
+
+        // Writes made with a token say so in the audit log.
+        var audit = await admin.GetFromJsonAsync<Paged<AuditEntryView>>(
+            $"/api/system/audit{Window()}&action=app.created", Json);
+        Assert.Equal("API token \"deploy script\"", Assert.Single(audit!.Items).Details!["via"]);
+        var created = await admin.GetFromJsonAsync<Paged<AuditEntryView>>(
+            $"/api/system/audit{Window()}&action=auth.token_created", Json);
+        Assert.Equal(2, created!.Items.Count);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/auth/tokens/{full.Info.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await script.GetAsync("/api/apps")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.DeleteAsync($"/api/auth/tokens/{full.Info.Id}")).StatusCode);
+
+        // A deleted account's tokens go with it.
+        var link = (await (await admin.PostAsJsonAsync("/api/users/invites", new { email = "bot@test.local", role = "admin" }))
+            .Content.ReadFromJsonAsync<CreatedLinkResponse>(Json))!;
+        var bot = ctx.Factory.CreateClient();
+        (await bot.PostAsJsonAsync($"/api/auth/invites/{link.Token}/accept", new { password = "bot-password" }))
+            .EnsureSuccessStatusCode();
+        var botToken = (await (await bot.PostAsJsonAsync("/api/auth/tokens", new { name = "bot" }))
+            .Content.ReadFromJsonAsync<CreatedApiTokenResponse>(Json))!;
+        Assert.Equal(HttpStatusCode.OK, (await Bearer(botToken.Token).GetAsync("/api/apps")).StatusCode);
+        await admin.DeleteAsync("/api/users/bot@test.local");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Bearer(botToken.Token).GetAsync("/api/apps")).StatusCode);
+        Assert.Equal(1, await ctx.Raw(ApiTokenStore.CollectionName).CountDocumentsAsync(FilterDefinition<BsonDocument>.Empty));
+    }
+
+    [SkippableFact]
     public async Task Invite_link_creates_an_account_once_and_the_last_superadmin_is_protected()
     {
         Skip.IfNot(mongo.Available, "Docker is not available.");

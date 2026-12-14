@@ -21,6 +21,8 @@ const ACTION_LABELS: Record<string, string> = {
   "auth.sessions_revoked": "Sessions revoked",
   "auth.invite_accepted": "Invite accepted",
   "auth.password_reset": "Password reset",
+  "auth.token_created": "API token created",
+  "auth.token_revoked": "API token revoked",
   "user.invited": "User invited",
   "user.invite_cancelled": "Invite cancelled",
   "user.reset_link_created": "Reset link created",

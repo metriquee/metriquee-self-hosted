@@ -108,7 +108,7 @@ public static class UserEndpoints
 
         users.MapDelete("/{email}", async Task<IResult> (
             string email, HttpContext http, OperatorUserStore store, OperatorSessionStore sessions,
-            AuditLog audit, CancellationToken ct) =>
+            ApiTokenStore tokens, AuditLog audit, CancellationToken ct) =>
         {
             email = email.Trim().ToLowerInvariant();
             if (email == http.RequireOperator().Email)
@@ -118,6 +118,7 @@ public static class UserEndpoints
             {
                 if (!await store.DeleteAsync(email, ct)) return ApiResults.NotFound("No account with that email.");
                 await sessions.RevokeAllForAsync(email, ct);
+                await tokens.RevokeAllForAsync(email, ct);
                 await audit.WriteAsync(http, AuditActions.UserDeleted, email);
                 return Results.NoContent();
             }

@@ -3,7 +3,7 @@ import { Icon } from "./Icon";
 
 // A freshly created connection string. It holds the full ingest key, which the server never returns
 // again, so the operator has to copy it now.
-export function ConnectionStringOnce({ value, label }: { value: string; label: string }) {
+export function ConnectionStringOnce({ value, label, note }: { value: string; label: string; note?: string }) {
   const [copied, setCopied] = useState(false);
 
   const copy = () => {
@@ -29,7 +29,9 @@ export function ConnectionStringOnce({ value, label }: { value: string; label: s
         }}
       >
         <Icon name="bell" size={14} strokeWidth={2} />
-        <span>Copy it now. This is the only time the full key is shown; afterwards only its prefix is visible.</span>
+        <span>
+          {note ?? "Copy it now. This is the only time the full key is shown; afterwards only its prefix is visible."}
+        </span>
       </div>
       <label
         style={{
