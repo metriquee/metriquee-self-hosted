@@ -1,16 +1,19 @@
-using Metriquee.IngestApi;
 using Metriquee.IngestApi.Auth;
+using Metriquee.IngestApi.Diagnostics;
 using Metriquee.IngestApi.Endpoints;
+using Metriquee.IngestApi;
 using Metriquee.Shared.Apps;
+using Metriquee.Shared.Diagnostics;
 using Metriquee.Shared.Extensions;
 using Metriquee.Shared.Hosting;
-using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Metriquee.Shared.Logging;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 if (HealthcheckCommand.TryRun(args, HealthEndpoints.LivePath) is { } healthcheckExitCode) return healthcheckExitCode;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddPlatformLogging();
+builder.AddPlatformMetrics("metriquee-ingest-api", IngestStats.MeterName);
 
 // One ingest request may carry at most 10 MB (the SDK splits batches well below this; nginx in front
 // enforces the same limit). Larger bodies are rejected with 413 before they are read. The request
@@ -29,6 +32,7 @@ builder.Services.AddAppRegistryChangeListener();
 builder.Services.AddSingleton<KeyUsageTracker>();
 builder.Services.AddHostedService<KeyUsageFlushService>();
 builder.Services.AddIngestRateLimiting(builder.Configuration);
+builder.Services.AddSingleton<IngestStats>();
 // gzip only (IngestKeyMiddleware rejects other encodings with 415).
 builder.Services.AddRequestDecompression(options =>
 {
@@ -55,6 +59,7 @@ if (app.Environment.IsDevelopment()) app.MapOpenApi();
 
 app.MapLogsEndpoints();
 app.MapMetriqueeHealth();
+app.MapPlatformMetrics();
 
 app.Run();
 return 0;

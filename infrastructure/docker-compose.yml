@@ -199,7 +199,6 @@ services:
       mongo:
         condition: service_healthy
     environment:
-      ASPNETCORE_URLS: "http://+:8080"
       LOG_FORMAT: "${LOG_FORMAT:-text}"
       RabbitMQ__Username: "${RABBITMQ_USER:-admin}"
       RabbitMQ__Password: "${RABBITMQ_PASSWORD:?set it in .env}"
@@ -285,7 +284,6 @@ services:
       elasticsearch-init:
         condition: service_completed_successfully
     environment:
-      ASPNETCORE_URLS: "http://+:8080"
       LOG_FORMAT: "${LOG_FORMAT:-text}"
       RabbitMQ__Username: "${RABBITMQ_USER:-admin}"
       RabbitMQ__Password: "${RABBITMQ_PASSWORD:?set it in .env}"

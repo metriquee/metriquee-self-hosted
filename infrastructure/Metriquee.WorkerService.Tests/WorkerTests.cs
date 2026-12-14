@@ -1,7 +1,9 @@
+using System.Net;
 using System.Text;
 using System.Text.Json;
 using Metriquee.Shared.Configuration;
 using Metriquee.Shared.Contracts;
+using Metriquee.Shared.Diagnostics;
 using Metriquee.Shared.Hosting;
 using Metriquee.Shared.Jobs;
 using Metriquee.Shared.Retention;
@@ -117,11 +119,11 @@ public sealed class WorkerTests(WorkerFixture fixture)
     private static DateTime Date(BsonDocument doc, string field) => doc[field].ToUniversalTime();
 
     [SkippableFact]
-    public async Task A_queued_batch_is_stored_once_with_expiry_rollups_and_search_documents()
+    public async Task A_queued_batch_is_stored_once_with_expiry_rollups_search_documents_and_metrics()
     {
         Skip.IfNot(fixture.Available, "Docker is not available.");
         await using var factory = new WorkerFactory(fixture);
-        await StartedAsync(factory);
+        var client = await StartedAsync(factory);
         var appId = await factory.RegisterAppAsync();
         var at = Now.AddHours(-1);
         var body = JsonSerializer.SerializeToUtf8Bytes(Batch(appId, at, Guid.NewGuid()));
@@ -167,6 +169,18 @@ public sealed class WorkerTests(WorkerFixture fixture)
         var search = await fixture.SearchDocsAsync(appId);
         Assert.Equal(8, search.Count);
         Assert.Equal(3, search.Count(d => d.GetProperty("eventType").GetString() == "http"));
+
+        // /metrics answers on the internal port only.
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(PlatformMetrics.Path)).StatusCode);
+        var scrape = new HttpRequestMessage(HttpMethod.Get, PlatformMetrics.Path);
+        scrape.Headers.Host = $"localhost:{PlatformMetrics.DefaultPort}";
+        var metrics = await (await client.SendAsync(scrape)).Content.ReadAsStringAsync();
+        Assert.Contains("metriquee_worker_batches_total{", metrics);
+        Assert.Contains("outcome=\"stored\"", metrics);
+        Assert.Contains("metriquee_worker_mongo_write_duration_seconds_bucket{", metrics);
+        Assert.Contains("metriquee_worker_search_write_duration_seconds_bucket{", metrics);
+        Assert.Contains("metriquee_worker_batch_lag_seconds_bucket{", metrics);
+        Assert.Contains("metriquee_worker_events_total{", metrics);
     }
 
     [SkippableFact]

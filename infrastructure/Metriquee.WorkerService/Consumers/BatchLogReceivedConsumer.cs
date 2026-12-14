@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -46,7 +47,8 @@ public sealed class BatchLogReceivedConsumer(
     // plus the event's position, which is stable across redeliveries of one message. Writes insert only
     // documents that are not stored yet (an existing one is left as it is), and Elasticsearch "create"
     // answers 409 for a document already there, so processing a batch twice stores everything once.
-    public async Task ProcessAsync(BatchLogReceived batch, string messageKey, CancellationToken ct)
+    // True when the batch was stored, false when it was skipped (its app is deleted or being deleted).
+    public async Task<bool> ProcessAsync(BatchLogReceived batch, string messageKey, CancellationToken ct)
     {
         var appId = batch.AppId;
         logger.LogInformation(
@@ -70,7 +72,7 @@ public sealed class BatchLogReceivedConsumer(
         if (app is null || app.IsDeleting)
         {
             logger.LogWarning("Batch from app {AppId} skipped: the app is deleted or being deleted", appId);
-            return;
+            return false;
         }
 
         var retention = app.Retention;
@@ -124,6 +126,7 @@ public sealed class BatchLogReceivedConsumer(
         }
 
         logger.LogInformation("Batch from app {AppId} processed successfully", appId);
+        return true;
     }
 
     private async Task ProcessHttpEvents(string appId, ResourceTags tags, string messageKey,
@@ -226,9 +229,11 @@ public sealed class BatchLogReceivedConsumer(
         try
         {
             var unordered = new BulkWriteOptions { IsOrdered = false };
+            var started = Stopwatch.GetTimestamp();
             await Task.WhenAll(
                 database.GetCollection<BsonDocument>(HttpRollups.Minute).BulkWriteAsync(minute, unordered, ct),
                 database.GetCollection<BsonDocument>(HttpRollups.Hour).BulkWriteAsync(hour, unordered, ct));
+            stats.MongoWrite("http_rollups", started);
         }
         catch
         {
@@ -660,14 +665,17 @@ public sealed class BatchLogReceivedConsumer(
     {
         if (documents.Count == 0) return;
 
+        var started = Stopwatch.GetTimestamp();
         try
         {
             await database.GetCollection<T>(collectionName)
                 .InsertManyAsync(documents, new InsertManyOptions { IsOrdered = false }, ct);
+            stats.MongoWrite(collectionName, started);
         }
         catch (MongoBulkWriteException<T> ex) when (ex.WriteErrors.All(e => e.Category == ServerErrorCategory.DuplicateKey)
                                                    && ex.WriteConcernError is null)
         {
+            stats.MongoWrite(collectionName, started);
             logger.LogDebug("{Count} {Collection} document(s) were already stored", ex.WriteErrors.Count,
                 collectionName);
         }
@@ -713,9 +721,11 @@ public sealed class BatchLogReceivedConsumer(
         var pending = docs;
         for (var attempt = 1;; attempt++)
         {
+            var started = Stopwatch.GetTimestamp();
             var response = await elasticClient.BulkAsync(b => b
                 .Index(ElasticIndexInitializer.DataStream)
                 .CreateMany(pending, (op, d) => op.Id(d.Id)), ct);
+            stats.SearchWrite(started);
 
             List<LogSearchDocument> retry;
             string reason;

@@ -353,6 +353,48 @@ users they create already live in the data volumes.
 Any other value stops the services at start with a message naming the setting. Apply a change with
 `docker compose up -d`.
 
+## Metrics for Prometheus
+
+`ingest-api`, `query-api` and each `worker-service` serve OpenTelemetry metrics in Prometheus format at
+`/metrics` on port **9090**. The port is internal: no host port publishes it and nginx never proxies to
+it (on the service port 8080 the path is 404). A Prometheus on the stack's network scrapes it:
+
+```yaml
+# docker-compose.override.yml, next to docker-compose.yml
+services:
+  prometheus:
+    image: prom/prometheus
+    networks: [metriquee-net]
+    configs: [{ source: prometheus, target: /etc/prometheus/prometheus.yml }]
+configs:
+  prometheus:
+    content: |
+      scrape_configs:
+        - job_name: metriquee
+          dns_sd_configs:   # every worker replica too
+            - names: [ingest-api, query-api, worker-service]
+              type: A
+              port: 9090
+```
+
+| Metric | Service | What |
+|---|---|---|
+| `http_server_request_duration_seconds` | all | request count and latency by route and status (ASP.NET Core) |
+| `aspnetcore_rate_limiting_requests_total` | ingest | requests let through or refused (429) by the per-key limit |
+| `metriquee_ingest_batches_total{outcome}` | ingest | `accepted`, or `broker_unavailable` (503) |
+| `metriquee_ingest_events_total{kind}` | ingest | events in accepted batches |
+| `metriquee_worker_batches_total{outcome}` | worker | `stored`, `failed` (requeued), `dead_lettered`, `skipped` (app deleted) |
+| `metriquee_worker_events_total{kind}` | worker | events stored |
+| `metriquee_worker_batch_duration_seconds` | worker | time to store a batch |
+| `metriquee_worker_batch_lag_seconds` | worker | from ingest accepting a batch to it being stored |
+| `metriquee_worker_mongo_write_duration_seconds{collection}` | worker | each Mongo insert |
+| `metriquee_worker_search_write_duration_seconds` | worker | each Elasticsearch bulk request |
+| `metriquee_worker_queue_messages{queue}` | worker | messages waiting in each work and dead-letter queue |
+| `metriquee_worker_sdk_dropped_events_total` | worker | events app SDKs dropped while the platform was unreachable |
+| `metriquee_worker_search_rejected_total` | worker | search documents Elasticsearch refused for good |
+
+The .NET runtime (`dotnet_*`: GC, memory, thread pool) and Kestrel connection metrics come with them.
+
 ## Continuous integration
 
 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every pull request and push to `main`,

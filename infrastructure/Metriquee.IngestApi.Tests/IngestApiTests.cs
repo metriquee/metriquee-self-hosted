@@ -6,6 +6,7 @@ using System.Text.Json;
 using Metriquee.Shared.Apps;
 using Metriquee.Shared.Configuration;
 using Metriquee.Shared.Contracts;
+using Metriquee.Shared.Diagnostics;
 using Metriquee.Shared.Hosting;
 using RabbitMQ.Client;
 
@@ -160,6 +161,29 @@ public sealed class IngestApiTests(IngestFixture fixture)
 
         // Another app's key has its own budget.
         Assert.Equal(HttpStatusCode.Accepted, (await client.SendAsync(Post(otherKey, Json(Batch())))).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Metrics_are_served_only_on_the_internal_port()
+    {
+        Skip.IfNot(fixture.Available, "Docker is not available.");
+        await using var factory = new IngestFactory(fixture, Db());
+        var client = await ReadyClientAsync(factory);
+        var (_, key) = await factory.RegisterAppAsync();
+        Assert.Equal(HttpStatusCode.Accepted, (await client.SendAsync(Post(key, Json(Batch())))).StatusCode);
+
+        // The service port has no /metrics: nginx proxies to it.
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(PlatformMetrics.Path)).StatusCode);
+
+        var scrape = new HttpRequestMessage(HttpMethod.Get, PlatformMetrics.Path);
+        scrape.Headers.Host = $"localhost:{PlatformMetrics.DefaultPort}";
+        var response = await client.SendAsync(scrape);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var text = await response.Content.ReadAsStringAsync();
+        Assert.Contains("metriquee_ingest_batches_total{", text);
+        Assert.Contains("outcome=\"accepted\"", text);
+        Assert.Contains("metriquee_ingest_events_total{", text);
+        Assert.Contains("http_server_request_duration_seconds", text);
     }
 
     [SkippableFact]

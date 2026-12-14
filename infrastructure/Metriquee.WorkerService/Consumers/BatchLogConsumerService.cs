@@ -1,11 +1,12 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Metriquee.Shared.Configuration;
-using Metriquee.Shared.Services;
-using Metriquee.WorkerService.Diagnostics;
 using Metriquee.Shared.Contracts;
+using Metriquee.Shared.Services;
 using Metriquee.WorkerService.Configuration;
+using Metriquee.WorkerService.Diagnostics;
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
@@ -23,6 +24,7 @@ public sealed class BatchLogConsumerService(
     IServiceScopeFactory scopeFactory,
     IOptions<RabbitMqSettings> settings,
     IOptions<WorkerSettings> workerSettings,
+    WorkerStats stats,
     ILogger<BatchLogConsumerService> logger) : BackgroundService, IConsumerState
 {
     private IChannel? _channel;
@@ -104,6 +106,7 @@ public sealed class BatchLogConsumerService(
         {
             // Malformed payloads can never succeed on retry: straight to the dead-letter queue.
             logger.LogError(ex, "Dead-lettering unparseable message {MessageId}", messageKey);
+            stats.Batch("dead_lettered");
             await channel.BasicNackAsync(ea.DeliveryTag, false, false, stoppingToken);
             return;
         }
@@ -111,17 +114,21 @@ public sealed class BatchLogConsumerService(
         if (batch is null)
         {
             logger.LogError("Dead-lettering null-payload message {MessageId}", messageKey);
+            stats.Batch("dead_lettered");
             await channel.BasicNackAsync(ea.DeliveryTag, false, false, stoppingToken);
             return;
         }
 
         try
         {
+            var started = Stopwatch.GetTimestamp();
             using var scope = scopeFactory.CreateScope();
             var processor = scope.ServiceProvider.GetRequiredService<BatchLogReceivedConsumer>();
-            await processor.ProcessAsync(batch, messageKey, stoppingToken);
+            var stored = await processor.ProcessAsync(batch, messageKey, stoppingToken);
 
             await channel.BasicAckAsync(ea.DeliveryTag, false, stoppingToken);
+            if (stored) stats.BatchStored(batch, Stopwatch.GetElapsedTime(started));
+            else stats.Batch("skipped");
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
@@ -130,6 +137,7 @@ public sealed class BatchLogConsumerService(
         catch (Exception ex)
         {
             // The broker counts the attempts and dead-letters the message after the delivery limit.
+            stats.Batch("failed");
             logger.LogWarning(ex,
                 "Error processing message {MessageId} (earlier deliveries: {Deliveries}/{Limit}); returning it to the queue",
                 messageKey, DeliveryCount(ea), RabbitMqSettings.DeliveryLimit);

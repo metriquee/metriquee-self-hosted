@@ -1,4 +1,5 @@
 using Metriquee.IngestApi.Auth;
+using Metriquee.IngestApi.Diagnostics;
 using Metriquee.IngestApi.Models;
 using Metriquee.Shared.Apps;
 using Metriquee.Shared.Contracts;
@@ -31,6 +32,7 @@ public static class LogsEndpoints
                 BatchPayload payload,
                 HttpContext http,
                 IRabbitMqPublisher publisher,
+                IngestStats stats,
                 ILogger<Program> logger) =>
             {
                 // The app is identified only by the key the middleware validated, never by the body.
@@ -48,32 +50,36 @@ public static class LogsEndpoints
                     payload.HealthEvents.Count,
                     payload.LogEvents.Count);
 
+                var batch = new BatchLogReceived
+                {
+                    AppId = key.AppId,
+                    KeyId = key.KeyId,
+                    FlushedAt = payload.FlushedAt,
+                    ReceivedAt = DateTimeOffset.UtcNow,
+                    Environment = payload.Environment,
+                    Release = payload.Release,
+                    Host = payload.Host,
+                    BatchId = payload.BatchId,
+                    DroppedEvents = payload.DroppedEvents is > 0 ? payload.DroppedEvents : null,
+                    HttpEvents = payload.HttpEvents,
+                    ExceptionEvents = payload.ExceptionEvents,
+                    MetricsEvents = payload.MetricsEvents,
+                    HealthEvents = payload.HealthEvents,
+                    LogEvents = payload.LogEvents
+                };
                 try
                 {
-                    await publisher.PublishAsync(new BatchLogReceived
-                    {
-                        AppId = key.AppId,
-                        KeyId = key.KeyId,
-                        FlushedAt = payload.FlushedAt,
-                        ReceivedAt = DateTimeOffset.UtcNow,
-                        Environment = payload.Environment,
-                        Release = payload.Release,
-                        Host = payload.Host,
-                        BatchId = payload.BatchId,
-                        DroppedEvents = payload.DroppedEvents is > 0 ? payload.DroppedEvents : null,
-                        HttpEvents = payload.HttpEvents,
-                        ExceptionEvents = payload.ExceptionEvents,
-                        MetricsEvents = payload.MetricsEvents,
-                        HealthEvents = payload.HealthEvents,
-                        LogEvents = payload.LogEvents
-                    }, http.RequestAborted);
+                    await publisher.PublishAsync(batch, http.RequestAborted);
                 }
                 catch (BrokerUnavailableException ex)
                 {
                     // Nothing was accepted: the SDK keeps the batch and retries after Retry-After.
+                    stats.BrokerUnavailable();
                     logger.LogWarning("Batch from app {AppId} not accepted: {Reason}", appId, ex.Message);
                     return BrokerUnavailable(http);
                 }
+
+                stats.Accepted(batch);
 
                 logger.LogInformation("Published batch from app {AppId} to RabbitMQ", appId);
 

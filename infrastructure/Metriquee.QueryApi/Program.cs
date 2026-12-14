@@ -1,20 +1,22 @@
-using Metriquee.QueryApi;
 using Metriquee.QueryApi.Apps;
 using Metriquee.QueryApi.Auth;
 using Metriquee.QueryApi.Configuration;
 using Metriquee.QueryApi.Endpoints;
 using Metriquee.QueryApi.Reads;
 using Metriquee.QueryApi.Storage;
+using Metriquee.QueryApi;
+using Metriquee.Shared.Diagnostics;
 using Metriquee.Shared.Extensions;
 using Metriquee.Shared.Hosting;
+using Metriquee.Shared.Logging;
 using Metriquee.Shared.Services;
 using MongoDB.Driver;
-using Metriquee.Shared.Logging;
 
 if (HealthcheckCommand.TryRun(args, HealthEndpoints.LivePath) is { } healthcheckExitCode) return healthcheckExitCode;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddPlatformLogging();
+builder.AddPlatformMetrics("metriquee-query-api");
 
 builder.Services.AddOpenApi();
 // Request models carry length limits as attributes; violations become 400 with per-field errors.
@@ -111,6 +113,7 @@ app.UseMiddleware<OriginCheckMiddleware>();
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 
 app.MapMetriqueeHealth();
+app.MapPlatformMetrics();
 app.MapAuthEndpoints();
 app.MapUserEndpoints();
 app.MapQueryEndpoints();

@@ -1,5 +1,7 @@
+using Metriquee.Shared.Diagnostics;
 using Metriquee.Shared.Extensions;
 using Metriquee.Shared.Hosting;
+using Metriquee.Shared.Logging;
 using Metriquee.WorkerService.Alerting;
 using Metriquee.WorkerService.Configuration;
 using Metriquee.WorkerService.Consumers;
@@ -10,7 +12,6 @@ using Metriquee.WorkerService.Search;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using MongoDB.Driver;
-using Metriquee.Shared.Logging;
 
 if (HealthcheckCommand.TryRun(args, HealthEndpoints.LivePath) is { } healthcheckExitCode) return healthcheckExitCode;
 
@@ -18,6 +19,7 @@ if (HealthcheckCommand.TryRun(args, HealthEndpoints.LivePath) is { } healthcheck
 // the hosted services below.
 var builder = WebApplication.CreateBuilder(args);
 builder.AddPlatformLogging();
+builder.AddPlatformMetrics("metriquee-worker", WorkerStats.MeterName);
 
 builder.Services.AddMongo(builder.Configuration);
 builder.Services.AddRabbitMq(builder.Configuration);
@@ -35,6 +37,7 @@ builder.Services.AddSingleton<AlertDetector>();
 
 builder.Services.Configure<WorkerSettings>(builder.Configuration.GetSection(WorkerSettings.SectionName));
 builder.Services.AddSingleton<WorkerStats>();
+builder.Services.AddHostedService<QueueDepthSampler>();
 builder.Services.AddScoped<BatchLogReceivedConsumer>();
 // Ensure the search index template exists before the consumer begins indexing.
 builder.Services.AddHostedService<ElasticIndexInitializer>();
@@ -67,6 +70,7 @@ builder.Services.AddHealthChecks()
 
 var app = builder.Build();
 app.MapMetriqueeHealth();
+app.MapPlatformMetrics();
 app.Run();
 return 0;
 
