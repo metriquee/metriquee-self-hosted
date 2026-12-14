@@ -7,7 +7,7 @@ which the top-level [README](../../README.md) embeds.
 npm run capture
 ```
 
-Output is 17 PNGs at **2880×1800** — 1440×900 CSS pixels at `deviceScaleFactor: 2`.
+Output is 18 PNGs at **2880×1800** — 1440×900 CSS pixels at `deviceScaleFactor: 2`.
 
 ## How it works
 

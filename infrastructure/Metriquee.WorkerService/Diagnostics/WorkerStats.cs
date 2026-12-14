@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using Metriquee.Shared.Contracts;
+using Metriquee.Shared.Diagnostics;
 
 namespace Metriquee.WorkerService.Diagnostics;
 
@@ -11,7 +12,7 @@ namespace Metriquee.WorkerService.Diagnostics;
 ///     ingest the worker is, queue depths, events SDKs dropped and search documents Elasticsearch rejected.
 ///     The rejected count also feeds the worker's health endpoint.
 /// </summary>
-public sealed class WorkerStats : IDisposable
+public sealed class WorkerStats : IServiceActivity, IDisposable
 {
     public const string MeterName = "Metriquee.Worker";
 
@@ -26,6 +27,7 @@ public sealed class WorkerStats : IDisposable
     private readonly Counter<long> _searchRejected;
     private readonly ConcurrentDictionary<string, long> _queueMessages = new();
     private long _searchRejectedTotal;
+    private long _lastStoredTicks;
 
     public WorkerStats()
     {
@@ -52,6 +54,10 @@ public sealed class WorkerStats : IDisposable
     /// <summary>Search documents Elasticsearch rejected for good since the worker started.</summary>
     public long SearchRejectedTotal => Interlocked.Read(ref _searchRejectedTotal);
 
+    /// <summary>When this worker last stored a batch; shown on the System status page.</summary>
+    public DateTimeOffset? LastProcessedAt =>
+        Interlocked.Read(ref _lastStoredTicks) is var ticks and > 0 ? new DateTimeOffset(ticks, TimeSpan.Zero) : null;
+
     public void SearchRejected(long count)
     {
         if (count <= 0) return;
@@ -62,6 +68,7 @@ public sealed class WorkerStats : IDisposable
     public void BatchStored(BatchLogReceived batch, TimeSpan duration)
     {
         Batch("stored");
+        Interlocked.Exchange(ref _lastStoredTicks, DateTimeOffset.UtcNow.UtcTicks);
         _batchDuration.Record(duration.TotalSeconds);
         _lag.Record(Math.Max(0, (DateTimeOffset.UtcNow - batch.ReceivedAt).TotalSeconds));
         Events("http", batch.HttpEvents.Count);

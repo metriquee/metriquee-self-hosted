@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -11,7 +12,8 @@ namespace Metriquee.Shared.Diagnostics;
 ///     Each service's metrics in Prometheus format at <c>/metrics</c> on the internal port 9090
 ///     (<c>Metrics:Port</c>), through OpenTelemetry. The port is published nowhere and nginx never proxies to it:
 ///     a Prometheus on the stack's Docker network scrapes <c>ingest-api:9090</c>, <c>query-api:9090</c> and the
-///     workers. The same path on the service port (8080) is 404.
+///     workers. The same path on the service port (8080) is 404. Next to it, <c>/status</c> returns the
+///     process's <see cref="ServiceStatusReport" /> (version, uptime, CPU, memory) for the System status page.
 ///     <para>
 ///         Exported meters: ASP.NET Core (request count and duration, Kestrel connections, rate limiting), the .NET
 ///         runtime (GC, memory, thread pool), outgoing HTTP, and the service's own meter (batches, events, write
@@ -34,6 +36,7 @@ public static class PlatformMetrics
                     "Microsoft.AspNetCore.RateLimiting", "System.Runtime", "System.Net.Http")
                 .AddMeter(meters)
                 .AddPrometheusExporter());
+        ServiceStatus.Register(builder.Services);
         return builder;
     }
 
@@ -41,6 +44,8 @@ public static class PlatformMetrics
     {
         var port = app.Configuration.GetValue(PortKey, DefaultPort);
         app.MapPrometheusScrapingEndpoint(Path).RequireHost($"*:{port}");
+        app.MapGet(ServiceStatus.Path, (HttpContext http) => Results.Ok(ServiceStatus.Build(http.RequestServices)))
+            .RequireHost($"*:{port}").ExcludeFromDescription();
         return app;
     }
 }

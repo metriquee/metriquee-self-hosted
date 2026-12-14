@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fmtBytes, fmtMs, fmtNum, fmtPct, timespanToMs } from "./format";
+import { fmtBytes, fmtMs, fmtNum, fmtPct, fmtUptime, timespanToMs } from "./format";
 
 describe("fmtMs", () => {
   it.each([
@@ -60,5 +60,20 @@ describe("timespanToMs", () => {
   it("reads .NET TimeSpan strings", () => {
     expect(timespanToMs("00:00:01.5000000")).toBe(1500);
     expect(timespanToMs(null)).toBeNull();
+  });
+});
+
+describe("fmtUptime", () => {
+  it.each([
+    [59, "0m"],
+    [12 * 60, "12m"],
+    [5 * 3600 + 12 * 60, "5h 12m"],
+    [3 * 86400 + 4 * 3600 + 59, "3d 4h"],
+  ])("%d s → %s", (seconds, text) => {
+    expect(fmtUptime(seconds)).toBe(text);
+  });
+
+  it("shows an unknown uptime as a dash", () => {
+    expect(fmtUptime(null)).toBe("—");
   });
 });

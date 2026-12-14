@@ -50,6 +50,7 @@ import type {
   RegisterAppResponse,
   StorageResponse,
   SystemLogEntry,
+  SystemStatus,
   SearchHit,
   TestChannelResult,
   TraceResponse,
@@ -537,6 +538,17 @@ export function useLogs(
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     refetchInterval: live ? 3000 : false,
     enabled: !!appId,
+  });
+}
+
+// The platform's own status (superadmins). Polled every 15 s by the page and the global banner alike:
+// one query key, so they share the request.
+export function useSystemStatus(enabled = true) {
+  return useQuery({
+    queryKey: ["systemStatus"],
+    queryFn: ({ signal }) => api.get<SystemStatus>("/api/system/status", undefined, signal),
+    refetchInterval: 15_000,
+    enabled,
   });
 }
 

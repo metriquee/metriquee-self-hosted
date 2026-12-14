@@ -350,6 +350,7 @@ export const ALERT_CONDITIONS = [
   "new-exception-issue",
   "exception-regression",
   "health-degraded",
+  "platform",
   "error-rate",
   "latency-p95",
   "no-data",
@@ -530,6 +531,112 @@ export interface DeadLetterQueue {
   queue: string; // e.g. "batch-logs.dlq"
   source: string; // the work queue it came from, e.g. "batch-logs"
   messages: number;
+}
+
+// ---- System status (GET /api/system/status, superadmins; refreshed server-side every 10 s) ----
+export type SystemLevel = "ok" | "warning" | "critical" | "unknown";
+
+export interface SystemProblem {
+  key: string; // stable, e.g. "service:ingest-api", "mongo", "host-disk"
+  component: string;
+  status: SystemLevel;
+  message: string;
+}
+
+export interface SystemInstance {
+  instance: string; // container host name (an address when it did not answer)
+  status: SystemLevel;
+  latencyMs?: number | null;
+  version?: string | null;
+  uptimeSeconds?: number | null;
+  cpuPercent?: number | null;
+  memoryBytes?: number | null;
+  lastProcessedAt?: string | null; // workers: last batch stored
+  failingChecks: string[];
+  message?: string | null;
+}
+
+export interface SystemService {
+  name: string; // ingest-api | query-api | worker-service | dashboard
+  status: SystemLevel;
+  instances: SystemInstance[];
+  message?: string | null;
+}
+
+export interface SystemQueue {
+  queue: string;
+  messages: number;
+  consumers: number;
+  deadLetter: boolean;
+}
+
+export interface SystemHostNow {
+  sampledAt: string;
+  cpuPercent: number;
+  cpuCount: number;
+  memoryUsedBytes: number;
+  memoryTotalBytes: number;
+  diskUsedBytes: number;
+  diskTotalBytes: number;
+  diskPercent: number;
+  load1: number;
+  load5: number;
+  load15: number;
+  uptimeSeconds: number;
+}
+
+// 5-minute averages over the last 24 hours; cpu, memory and disk in %.
+export interface SystemHostPoint {
+  t: string;
+  cpu: number;
+  memory: number;
+  disk: number;
+  load1: number;
+}
+
+export interface SystemStatus {
+  checkedAt: string;
+  status: SystemLevel;
+  problems: SystemProblem[];
+  services: SystemService[];
+  mongo: {
+    status: SystemLevel;
+    latencyMs?: number | null;
+    version?: string | null;
+    dataBytes?: number | null;
+    storageBytes?: number | null;
+    collections?: number | null;
+    connections?: number | null;
+    connectionsAvailable?: number | null;
+    message?: string | null;
+  };
+  elasticsearch: {
+    status: SystemLevel;
+    latencyMs?: number | null;
+    clusterStatus?: string | null;
+    nodes?: number | null;
+    diskPercent?: number | null;
+    diskUsedBytes?: number | null;
+    diskTotalBytes?: number | null;
+    indices?: number | null;
+    indexBytes?: number | null;
+    documents?: number | null;
+    message?: string | null;
+  };
+  rabbitMq: { status: SystemLevel; queues: SystemQueue[]; message?: string | null };
+  jobs: {
+    status: SystemLevel;
+    scheduled: {
+      name: string;
+      startedAt?: string | null;
+      finishedAt?: string | null;
+      succeeded?: boolean | null;
+      summary?: string | null;
+    }[];
+    jobs: { type: string; lastFinishedAt?: string | null; lastStatus?: string | null; lastError?: string | null }[];
+    active: number;
+  };
+  host: { status: SystemLevel; now?: SystemHostNow | null; history: SystemHostPoint[]; message?: string | null };
 }
 
 // ---- System logs (GET /api/system/logs, superadmins): the platform services' own log entries ----

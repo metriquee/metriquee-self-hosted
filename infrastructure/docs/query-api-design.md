@@ -348,10 +348,17 @@ Errors: `400` (bad series/step), `401`, `404`, `503`.
 ### System (the platform itself)
 | Method | Path | Auth | Query | Success `200` |
 |---|---|---|---|---|
+| GET | `/api/system/status` | superadmin | | `SystemStatus` (below) |
 | GET | `/api/system/logs` | superadmin | `from,to,service,minLevel,q,limit,cursor` | `{ items:[SystemLogEntry], nextCursor }` |
 | GET | `/api/system/dead-letters` | admin | | `[{ queue, source, messages }]`; `503` without RabbitMQ |
 | POST | `/api/system/dead-letters/{queue}/requeue` | admin | | `{ requeued }` |
 
+- `/api/system/status`: `{ checkedAt, status, problems:[{ key, component, status, message }], services:[{ name,
+  status, instances:[{ instance, status, latencyMs, version, uptimeSeconds, cpuPercent, memoryBytes,
+  lastProcessedAt, failingChecks, message }] }], mongo, elasticsearch, rabbitMq, jobs, host:{ status, now,
+  history } }`. Levels are `ok`, `warning`, `critical`, `unknown`. Checks run in parallel (2 s each), the result
+  is cached 10 s. The same JSON is served without sign-in at `/status/system` on the internal port 9090 for the
+  worker's platform alerts, and every service answers `/status` there with its own version, uptime, CPU and memory.
 - `/api/system/logs` reads `system_logs`: the entries ingest-api, query-api and worker-service write
   about themselves (7-day TTL). Newest first, keyset cursor; `service` is one of the three (else `400`),
   `minLevel` keeps that level and above, `q` is a case-insensitive substring of the message, category or

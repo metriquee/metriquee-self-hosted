@@ -217,3 +217,28 @@ export function logLevelColor(level: string): { color: string; soft: string } {
       return { color: "var(--text-3)", soft: "var(--surface-3)" };
   }
 }
+
+// System status levels: ok, warning (degraded), critical (down), unknown.
+export function systemLevelColor(level: string): string {
+  switch (level) {
+    case "ok":
+      return "var(--ok)";
+    case "warning":
+      return "var(--warn)";
+    case "critical":
+      return "var(--err)";
+    default:
+      return "var(--text-3)";
+  }
+}
+
+// "3d 4h", "5h 12m", "12m"; "—" when unknown.
+export function fmtUptime(seconds: number | null | undefined): string {
+  if (seconds == null) return "—";
+  const d = Math.floor(seconds / 86400);
+  const h = Math.floor((seconds % 86400) / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  if (d > 0) return `${d}d ${h}h`;
+  if (h > 0) return `${h}h ${m}m`;
+  return `${m}m`;
+}

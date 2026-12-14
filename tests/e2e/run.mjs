@@ -147,6 +147,24 @@ async function run() {
     "the alert history shows the delivery",
     JSON.stringify(history.items[0]?.deliveries),
   );
+
+  // The platform watching itself: System status and System logs (the operator is the superadmin).
+  const status = await eventually(async () => {
+    const s = await api.get("/system/status");
+    return s.services.every((svc) => svc.status === "ok") && s.host.now ? s : null;
+  }, 90);
+  check(!!status, "System status shows every service operational and host readings", JSON.stringify(status));
+  if (status) {
+    check(
+      [status.mongo, status.elasticsearch, status.rabbitMq].every((d) => d.status === "ok"),
+      "System status shows MongoDB, Elasticsearch and RabbitMQ ok",
+      JSON.stringify(status.problems),
+    );
+    const worker = status.services.find((svc) => svc.name === "worker-service").instances[0];
+    check(!!worker.version && !!worker.lastProcessedAt, "a worker reports its version and last batch");
+  }
+  const systemLogs = await api.get(`/system/logs?${recentWindow()}&service=worker-service`);
+  check(systemLogs.items.length > 0, "System logs hold the worker's own log entries");
 }
 
 let exitCode = 0;

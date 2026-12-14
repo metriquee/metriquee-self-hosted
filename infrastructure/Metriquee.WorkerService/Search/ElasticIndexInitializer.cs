@@ -42,6 +42,8 @@ public sealed class ElasticIndexInitializer(
     // (its default field-name inference lowercases the first letter; the timestamp is renamed to
     // @timestamp), which is also how the query API's SearchReads references them. Keep these three in
     // agreement, or search filters/sort silently miss. Priority 200 puts it above the built-in templates.
+    // The stack runs one Elasticsearch node, so a replica could never be placed: without 0 replicas the
+    // cluster stays yellow for good (System status would always show Elasticsearch degraded).
     private static string TemplateBody =>
         """
         {
@@ -50,7 +52,8 @@ public sealed class ElasticIndexInitializer(
           "priority": 200,
           "template": {
             "settings": {
-              "index.lifecycle.name": "log-events"
+              "index.lifecycle.name": "log-events",
+              "index.number_of_replicas": 0
             },
             "mappings": {
               "properties": {

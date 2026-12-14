@@ -7,6 +7,7 @@ using Metriquee.QueryApi.Common;
 using Metriquee.QueryApi.Models;
 using Metriquee.QueryApi.Storage;
 using Metriquee.Shared.Apps;
+using Metriquee.Shared.Diagnostics;
 using Metriquee.Shared.Exceptions;
 using Metriquee.Shared.Rollups;
 using Metriquee.Shared.Configuration;
@@ -932,6 +933,56 @@ public class QueryApiTests(MongoFixture mongo)
         Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync($"/api/system/logs?{window}")).StatusCode);
     }
 
+    [SkippableFact]
+    public async Task System_status_reports_services_dependencies_and_the_host_disk()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext(allowRegistration: true);
+        var superadmin = await RegisterOperatorAsync(ctx);
+
+        // A worker's latest host reading: the disk is 95% full.
+        var now = DateTime.UtcNow;
+        await ctx.Collection<HostSampleDocument>(HostSamples.Collection).InsertOneAsync(new HostSampleDocument
+            {
+                Timestamp = now.AddSeconds(-10), CpuPercent = 12.5, CpuCount = 4, MemoryTotalBytes = 8L << 30,
+                MemoryUsedBytes = 2L << 30, DiskTotalBytes = 100L << 30, DiskUsedBytes = 95L << 30, Load1 = 0.5,
+                Load5 = 0.4, Load15 = 0.3, UptimeSeconds = 3600, ExpireAt = now.AddDays(1)
+            });
+
+        var status = await superadmin.GetFromJsonAsync<JsonElement>("/api/system/status");
+        Assert.Equal("critical", status.GetProperty("status").GetString());
+        Assert.Equal("ok", status.GetProperty("mongo").GetProperty("status").GetString());
+
+        var host = status.GetProperty("host");
+        Assert.Equal("critical", host.GetProperty("status").GetString());
+        Assert.Equal(95, host.GetProperty("now").GetProperty("diskPercent").GetDouble());
+        Assert.Single(host.GetProperty("history").EnumerateArray());
+
+        var services = status.GetProperty("services").EnumerateArray()
+            .ToDictionary(s => s.GetProperty("name").GetString()!, s => s.GetProperty("status").GetString());
+        Assert.Equal(["ingest-api", "query-api", "worker-service", "dashboard"], services.Keys);
+        // Only this process runs in the test: the others are unreachable.
+        Assert.Equal("critical", services["ingest-api"]);
+        var problems = status.GetProperty("problems").EnumerateArray()
+            .Select(p => p.GetProperty("key").GetString()).ToList();
+        Assert.Contains("host-disk", problems);
+        Assert.Contains("service:ingest-api", problems);
+        Assert.DoesNotContain("mongo", problems);
+
+        // The worker's alert monitor reads the same on the internal port, without sign-in.
+        var anonymous = ctx.Factory.CreateClient();
+        Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync("/status/system")).StatusCode);
+        var internalRequest = new HttpRequestMessage(HttpMethod.Get, "/status/system");
+        internalRequest.Headers.Host = $"localhost:{PlatformMetrics.DefaultPort}";
+        var internalStatus = await anonymous.SendAsync(internalRequest);
+        Assert.Equal(HttpStatusCode.OK, internalStatus.StatusCode);
+
+        var viewer = ctx.Factory.CreateClient();
+        (await viewer.PostAsJsonAsync("/api/auth/register", new AuthRequest("viewer@test.local", "test-password")))
+            .EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/api/system/status")).StatusCode);
+    }
+
     // ---- helpers ----
 
     private TestContext NewContext(bool allowRegistration = false)
@@ -1000,6 +1051,8 @@ public class QueryApiTests(MongoFixture mongo)
         {
             return Db.GetCollection<HttpEventReadModel>(MongoCollections.HttpEvents);
         }
+
+        public IMongoCollection<T> Collection<T>(string name) => Db.GetCollection<T>(name);
 
         public IMongoCollection<BsonDocument> Raw(string collection)
         {

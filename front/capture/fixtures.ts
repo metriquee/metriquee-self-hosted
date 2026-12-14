@@ -32,6 +32,7 @@ import type {
   SeriesPoint,
   StorageResponse,
   SystemLogEntry,
+  SystemStatus,
   TraceResponse,
 } from "../src/lib/types";
 
@@ -1100,6 +1101,138 @@ export const systemLogs: SystemLogEntry[] = Array.from({ length: 30 }, (_, i) =>
   };
 });
 
+// ---------------------------------------------------------------- system status
+
+const hostHistory = Array.from({ length: 288 }, (_, i) => {
+  const wave = Math.sin(i / 18);
+  return {
+    t: iso((288 - i) * 300_000),
+    cpu: Math.round((22 + 12 * wave + ((i * 7) % 5)) * 10) / 10,
+    memory: Math.round((58 + 4 * Math.sin(i / 40)) * 10) / 10,
+    disk: Math.round((71 + i * 0.03) * 10) / 10,
+    load1: Math.round((0.9 + 0.5 * wave) * 100) / 100,
+  };
+});
+
+const instance = (name: string, extra: Partial<SystemStatus["services"][number]["instances"][number]> = {}) => ({
+  instance: name,
+  status: "ok" as const,
+  latencyMs: 2.4,
+  version: "1.4.0",
+  uptimeSeconds: 3 * 86400 + 5 * 3600,
+  cpuPercent: 3.2,
+  memoryBytes: 182 * 1024 * 1024,
+  lastProcessedAt: null,
+  failingChecks: [],
+  message: null,
+  ...extra,
+});
+
+export const systemStatus: SystemStatus = {
+  checkedAt: iso(4_000),
+  status: "warning",
+  problems: [
+    {
+      key: "rabbitmq",
+      component: "RabbitMQ",
+      status: "warning",
+      message: "3 message(s) in dead-letter queues.",
+    },
+  ],
+  services: [
+    { name: "ingest-api", status: "ok", instances: [instance("a81c44e2f0d9", { cpuPercent: 6.1 })] },
+    { name: "query-api", status: "ok", instances: [instance("c2b07e91d3aa", { latencyMs: 0.8 })] },
+    {
+      name: "worker-service",
+      status: "ok",
+      instances: [
+        instance("3f9a2c0d81e0", { cpuPercent: 18.4, memoryBytes: 412 * 1024 * 1024, lastProcessedAt: iso(2_000) }),
+        instance("3f9a2c1d81e0", { cpuPercent: 16.9, memoryBytes: 398 * 1024 * 1024, lastProcessedAt: iso(3_000) }),
+      ],
+    },
+    {
+      name: "dashboard",
+      status: "ok",
+      instances: [
+        instance("metriquee-dashboard", {
+          version: null,
+          uptimeSeconds: null,
+          cpuPercent: null,
+          memoryBytes: null,
+          latencyMs: 1.1,
+        }),
+      ],
+    },
+  ],
+  mongo: {
+    status: "ok",
+    latencyMs: 0.9,
+    version: "8.3.4",
+    dataBytes: 3.4 * 1024 ** 3,
+    storageBytes: 1.2 * 1024 ** 3,
+    collections: 21,
+    connections: 34,
+    connectionsAvailable: 838826,
+  },
+  elasticsearch: {
+    status: "ok",
+    latencyMs: 3.1,
+    clusterStatus: "green",
+    nodes: 1,
+    diskPercent: 71,
+    diskUsedBytes: 142 * 1024 ** 3,
+    diskTotalBytes: 200 * 1024 ** 3,
+    indices: 4,
+    indexBytes: 2.8 * 1024 ** 3,
+    documents: 18_400_000,
+  },
+  rabbitMq: {
+    status: "warning",
+    message: "3 message(s) in dead-letter queues.",
+    queues: [
+      { queue: "batch-logs", messages: 12, consumers: 2, deadLetter: false },
+      { queue: "batch-logs.dlq", messages: 3, consumers: 0, deadLetter: true },
+      { queue: "alert-deliveries", messages: 0, consumers: 2, deadLetter: false },
+      { queue: "alerts.dlq", messages: 0, consumers: 0, deadLetter: true },
+    ],
+  },
+  jobs: {
+    status: "ok",
+    scheduled: [
+      {
+        name: "search-retention",
+        startedAt: iso(4 * 3_600_000),
+        finishedAt: iso(4 * 3_600_000 - 41_000),
+        succeeded: true,
+        summary: "Deleted 120,400 search documents",
+      },
+    ],
+    jobs: [
+      { type: "retention-apply", lastFinishedAt: iso(20 * 3_600_000), lastStatus: "done", lastError: null },
+      { type: "app-delete", lastFinishedAt: null, lastStatus: null, lastError: null },
+    ],
+    active: 0,
+  },
+  host: {
+    status: "ok",
+    now: {
+      sampledAt: iso(12_000),
+      cpuPercent: 24.6,
+      cpuCount: 8,
+      memoryUsedBytes: 9.4 * 1024 ** 3,
+      memoryTotalBytes: 16 * 1024 ** 3,
+      diskUsedBytes: 142 * 1024 ** 3,
+      diskTotalBytes: 200 * 1024 ** 3,
+      diskPercent: 71,
+      load1: 1.12,
+      load5: 0.98,
+      load15: 0.91,
+      uptimeSeconds: 41 * 86400 + 3 * 3600,
+    },
+    history: hostHistory,
+  },
+};
+
 // ---------------------------------------------------------------- router
 
 const paged = <T>(items: T[]): Paged<T> => ({ items, nextCursor: null });
@@ -1117,10 +1250,11 @@ export function resolveFixture(method: string, path: string): unknown {
   if (path === "/api/users") return { users: [], invites: [] };
   if (path === "/api/system/dead-letters")
     return [
-      { queue: "batch-logs.dlq", source: "batch-logs", messages: 0 },
+      { queue: "batch-logs.dlq", source: "batch-logs", messages: 3 },
       { queue: "alerts.dlq", source: "alert-deliveries", messages: 0 },
     ];
   if (path === "/api/system/logs") return paged(systemLogs);
+  if (path === "/api/system/status") return systemStatus;
   if (path === "/api/apps") return apps;
   if (path === "/api/alerts/channels") return channels;
   if (path === "/api/alerts/rules") return rules;

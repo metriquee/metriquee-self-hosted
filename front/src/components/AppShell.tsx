@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Outlet, useParams } from "react-router-dom";
 import { useApps } from "../lib/hooks";
 import { Sidebar } from "./Sidebar";
+import { SystemBanner } from "./SystemBanner";
 import { TopBar } from "./TopBar";
 import { ProblemBanner, Spinner } from "./ui";
 
@@ -33,6 +34,7 @@ export function AppShell() {
     >
       <Sidebar appId={resolvedAppId} />
       <main style={{ display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0 }}>
+        <SystemBanner />
         <TopBar apps={apps ?? []} appId={resolvedAppId} />
         <div style={{ flex: 1, overflow: "auto", minHeight: 0, position: "relative" }}>
           {isLoading ? (

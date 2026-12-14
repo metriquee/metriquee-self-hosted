@@ -6,6 +6,7 @@ using Metriquee.QueryApi.Models;
 using Metriquee.QueryApi.Reads;
 using Metriquee.Shared.Apps;
 using Metriquee.Shared.Contracts;
+using Metriquee.Shared.Hosting;
 using Metriquee.Shared.Jobs;
 using Metriquee.Shared.Retention;
 using Microsoft.AspNetCore.Mvc;

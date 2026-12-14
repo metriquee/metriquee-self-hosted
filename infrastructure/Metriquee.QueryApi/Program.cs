@@ -10,6 +10,7 @@ using Metriquee.Shared.Extensions;
 using Metriquee.Shared.Hosting;
 using Metriquee.Shared.Logging;
 using Metriquee.Shared.Services;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using MongoDB.Driver;
 
 if (HealthcheckCommand.TryRun(args, HealthEndpoints.LivePath) is { } healthcheckExitCode) return healthcheckExitCode;
@@ -41,8 +42,6 @@ builder.Services.AddSingleton<AppRegistryEvents>();
 builder.Services.Configure<OperatorAuthSettings>(builder.Configuration.GetSection(OperatorAuthSettings.SectionName));
 builder.Services.Configure<QueryLimitsSettings>(builder.Configuration.GetSection(QueryLimitsSettings.SectionName));
 builder.Services.Configure<IngestSettings>(builder.Configuration.GetSection(IngestSettings.SectionName));
-// Which build this container is running — surfaced at GET /api/version so a bug report can say so.
-builder.Services.AddSingleton<BuildInfo>();
 // The ingest URL in a connection string follows the request when Ingest__BaseUrl is unset,
 // so the resolver needs the current HttpContext.
 builder.Services.AddHttpContextAccessor();
@@ -69,6 +68,11 @@ builder.Services.AddScoped<HealthReads>();
 builder.Services.AddScoped<SearchReads>();
 builder.Services.AddScoped<LogReads>();
 builder.Services.AddScoped<SystemLogReads>();
+// System status: checks every service, dependency and the host; one shared result every 10 s.
+builder.Services.Configure<SystemStatusSettings>(builder.Configuration.GetSection(SystemStatusSettings.SectionName));
+builder.Services.AddHttpClient(SystemStatusReads.HttpClientName);
+builder.Services.TryAddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<SystemStatusReads>();
 builder.Services.AddScoped<StorageReads>();
 
 // Alerting: channel/rule stores, notification providers + dispatcher (powers the "send test" action).
@@ -115,6 +119,7 @@ if (app.Environment.IsDevelopment()) app.MapOpenApi();
 
 app.MapMetriqueeHealth();
 app.MapPlatformMetrics();
+SystemEndpoints.MapInternal(app);
 app.MapAuthEndpoints();
 app.MapUserEndpoints();
 app.MapQueryEndpoints();

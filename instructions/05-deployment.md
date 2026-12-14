@@ -368,6 +368,48 @@ shows, set it for this sink only in the service's `environment:`, e.g.
 Mongo is down, up to 10,000 entries wait in memory and the oldest are dropped first (the console still
 has them).
 
+## System status
+
+Superadmins see the whole stack on **System status** (`/system`), refreshed every 15 s, and a red bar
+on every dashboard page while something is down:
+
+- **Services**: ingest-api, query-api, every worker replica and the dashboard: operational, degraded
+  (`/health/ready` fails a check) or down (no answer), with version, uptime, process CPU and memory,
+  response time and, for workers, when each last stored a batch. *Logs* opens System logs for that service.
+- **MongoDB** (ping, version, data size, connections), **Elasticsearch** (cluster colour, data disk,
+  index count and size) and **RabbitMQ** (messages and consumers per queue, dead letters with the
+  *Send back for processing* buttons).
+- **Background tasks**: when each scheduled task and job type last ran, and whether it succeeded.
+- **Host server**: CPU, memory, root disk, load and uptime, with 24-hour charts. Disk at 80% turns
+  yellow, at 90% red.
+
+The Query API runs all checks in parallel (2 s limit each) and keeps the result 10 s, so the page adds
+no load however many people have it open.
+
+**Host metrics** come from the host's `/proc` and root file system, mounted read-only into the worker
+(`docker-compose.yml`, `worker-service.volumes`: `/proc:/host/proc:ro` and `/:/host/root:ro`). No Docker
+socket is mounted. The worker records a reading every 30 s in Mongo `host_samples` (kept 24 hours).
+Remove the two mounts to turn this off; the page then says it has no host data. On Docker Desktop
+(Windows, macOS) the "host" is Docker's Linux VM, not your computer.
+
+**Alerts about Metriquee itself**: on **Alerts**, add a rule with the condition *Metriquee down or host
+disk full* and pick its Telegram or webhook channels. It fires when a service, MongoDB, Elasticsearch or
+RabbitMQ has been down for more than 2 minutes, or the host disk passes 90%, and sends a recovery message
+when it is back. The worker checks every 30 s through the Query API's status on the internal port 9090;
+if the Query API itself stops answering, that is the alert. With every worker down no alert can be sent,
+so watch the containers from outside too (an uptime check on the dashboard URL).
+
+Defaults match `docker-compose.yml`; change them only if you renamed services:
+
+| Setting (service) | Default | What |
+|---|---|---|
+| `SystemStatus__IngestHost` (query-api) | `ingest-api` | Ingest API host |
+| `SystemStatus__WorkerHost` (query-api) | `worker-service` | Resolves to every worker replica |
+| `SystemStatus__DashboardUrl` (query-api) | `http://metriquee-dashboard:8080/` | Dashboard nginx |
+| `PlatformMonitor__StatusUrl` (worker) | `http://query-api:9090/status/system` | Where the worker reads System status |
+| `PlatformMonitor__GraceSeconds` (worker) | `120` | How long a component is down before it alerts |
+| `Host__ProcPath`, `Host__RootPath` (worker) | `/host/proc`, `/host/root` | Where the host mounts are |
+
 ## Metrics for Prometheus
 
 `ingest-api`, `query-api` and each `worker-service` serve OpenTelemetry metrics in Prometheus format at

@@ -11,6 +11,7 @@ const CONDITION_LABELS: Record<string, string> = {
   "new-exception-issue": "New exception",
   "exception-regression": "Regression",
   "health-degraded": "Health",
+  platform: "Metriquee",
   "error-rate": "Error rate",
   "latency-p95": "Latency p95",
   "no-data": "No data",

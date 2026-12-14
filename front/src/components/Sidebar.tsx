@@ -87,6 +87,13 @@ export function Sidebar({ appId }: { appId: string | undefined }) {
     ...(me?.role === "superadmin"
       ? [
           {
+            key: "systemStatus",
+            label: "System status",
+            icon: "health",
+            to: "/system",
+            match: (p: string) => p === "/system",
+          } satisfies NavItem,
+          {
             key: "systemLogs",
             label: "System logs",
             icon: "logs",

@@ -35,10 +35,15 @@ const inputStyle: React.CSSProperties = {
   marginBottom: 14,
 };
 
-const CONDITION_META: Record<string, { label: string; threshold?: boolean; window?: boolean; unit?: string }> = {
+// platform: about Metriquee itself (System status), not an app, so no app or environment.
+const CONDITION_META: Record<
+  string,
+  { label: string; threshold?: boolean; window?: boolean; unit?: string; platform?: boolean }
+> = {
   "new-exception-issue": { label: "New exception issue" },
   "exception-regression": { label: "Exception regression" },
   "health-degraded": { label: "Health degraded" },
+  platform: { label: "Metriquee down or host disk full", platform: true },
   "error-rate": { label: "5xx error rate", threshold: true, window: true, unit: "%" },
   "latency-p95": { label: "p95 latency", threshold: true, window: true, unit: "ms" },
   "no-data": { label: "No data (heartbeat)", window: true, unit: "s" },
@@ -332,7 +337,9 @@ function RuleRow({
             {rule.severity}
           </Badge>
           <span style={{ fontSize: "var(--fs-sm)", fontWeight: "var(--fw-bold)" }}>{rule.name}</span>
-          <Badge mono>{rule.appId === "*" ? "all apps" : rule.appId}</Badge>
+          <Badge mono>
+            {rule.conditionType === "platform" ? "metriquee" : rule.appId === "*" ? "all apps" : rule.appId}
+          </Badge>
           {rule.environmentFilter && (
             <Badge mono color="var(--accent-2)" soft="var(--accent-soft)">
               {rule.environmentFilter}
@@ -702,12 +709,12 @@ function RuleModal({ edit, channels, onClose }: { edit?: AlertRule; channels: Al
           <div style={{ flex: 1 }}>
             <label style={labelStyle}>App</label>
             <select
-              value={appId}
-              disabled={isEdit}
+              value={meta?.platform ? "*" : appId}
+              disabled={isEdit || meta?.platform}
               onChange={(e) => setAppId(e.target.value)}
-              style={{ ...inputStyle, opacity: isEdit ? 0.6 : 1 }}
+              style={{ ...inputStyle, opacity: isEdit || meta?.platform ? 0.6 : 1 }}
             >
-              <option value="*">All apps</option>
+              <option value="*">{meta?.platform ? "Metriquee itself" : "All apps"}</option>
               {(apps.data ?? []).map((a) => (
                 <option key={a.appId} value={a.appId}>
                   {a.name}
@@ -733,6 +740,13 @@ function RuleModal({ edit, channels, onClose }: { edit?: AlertRule; channels: Al
             </option>
           ))}
         </select>
+
+        {meta?.platform && (
+          <p style={{ margin: "-6px 0 14px", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
+            Fires when a Metriquee service, MongoDB, Elasticsearch or RabbitMQ has been down for over 2 minutes, or the
+            host disk is over 90% full, and again when it recovers. See System status.
+          </p>
+        )}
 
         {(meta?.threshold || meta?.window) && (
           <div style={{ display: "flex", gap: 12 }}>
@@ -768,7 +782,8 @@ function RuleModal({ edit, channels, onClose }: { edit?: AlertRule; channels: Al
           <div style={{ flex: 1 }}>
             <label style={labelStyle}>Environment filter (optional)</label>
             <input
-              value={environmentFilter}
+              value={meta?.platform ? "" : environmentFilter}
+              disabled={meta?.platform}
               maxLength={LIMITS.name}
               onChange={(e) => setEnvironmentFilter(e.target.value)}
               className="mono"

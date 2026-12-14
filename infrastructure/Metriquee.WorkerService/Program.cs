@@ -37,7 +37,10 @@ builder.Services.AddSingleton<AlertDetector>();
 
 builder.Services.Configure<WorkerSettings>(builder.Configuration.GetSection(WorkerSettings.SectionName));
 builder.Services.AddSingleton<WorkerStats>();
+builder.Services.AddSingleton<IServiceActivity>(sp => sp.GetRequiredService<WorkerStats>());
 builder.Services.AddHostedService<QueueDepthSampler>();
+builder.Services.Configure<HostSettings>(builder.Configuration.GetSection(HostSettings.SectionName));
+builder.Services.AddHostedService<HostSampler>();
 builder.Services.AddScoped<BatchLogReceivedConsumer>();
 // Ensure the search index template exists before the consumer begins indexing.
 builder.Services.AddHostedService<ElasticIndexInitializer>();
@@ -55,6 +58,10 @@ builder.Services.AddHostedService<SearchRetentionService>();
 
 // Threshold rule evaluation + alert delivery.
 builder.Services.AddHostedService<AlertEvaluatorService>();
+// Alerts on Metriquee itself (platform rules) from the Query API's System status.
+builder.Services.Configure<PlatformMonitorSettings>(builder.Configuration.GetSection(PlatformMonitorSettings.SectionName));
+builder.Services.AddHttpClient(PlatformAlertMonitor.HttpClientName, http => http.Timeout = TimeSpan.FromSeconds(10));
+builder.Services.AddHostedService<PlatformAlertMonitor>();
 builder.Services.AddSingleton<AlertDeliveryConsumer>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<AlertDeliveryConsumer>());
 

@@ -39,16 +39,22 @@ public static class RabbitMqTopology
         WorkQueues.FirstOrDefault(q => q.DeadLetterQueue == deadLetterQueue);
 
     /// <summary>Messages waiting in <paramref name="queue" />; 0 when it is not declared yet.</summary>
-    public static async Task<long> MessageCountAsync(IConnection connection, string queue, CancellationToken ct)
+    public static async Task<long> MessageCountAsync(IConnection connection, string queue, CancellationToken ct) =>
+        (await QueueStatsAsync(connection, queue, ct)).Messages;
+
+    /// <summary>Messages waiting in <paramref name="queue" /> and its consumers; zeros when it is not declared yet.</summary>
+    public static async Task<(long Messages, long Consumers)> QueueStatsAsync(IConnection connection, string queue,
+        CancellationToken ct)
     {
         await using var channel = await connection.CreateChannelAsync(cancellationToken: ct);
         try
         {
-            return (await channel.QueueDeclarePassiveAsync(queue, ct)).MessageCount;
+            var ok = await channel.QueueDeclarePassiveAsync(queue, ct);
+            return (ok.MessageCount, ok.ConsumerCount);
         }
         catch (OperationInterruptedException ex) when (ex.ShutdownReason?.ReplyCode == 404)
         {
-            return 0;
+            return (0, 0);
         }
     }
 

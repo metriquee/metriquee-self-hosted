@@ -251,6 +251,11 @@ services:
       # Alerting knobs (optional): disable the scheduled threshold evaluator or change its cadence.
       # Alerting__EvaluatorEnabled: "true"
       # Alerting__EvaluationIntervalSeconds: "60"
+    # The host's /proc and root file system, read-only, for the host CPU, memory, disk, load and uptime on
+    # the System status page (no Docker socket). Remove both lines to turn host metrics off.
+    volumes:
+      - /proc:/host/proc:ro
+      - /:/host/root:ro
     # Liveness only (/health/live); /health/ready also checks RabbitMQ, MongoDB, Elasticsearch and the
     # queue consumers.
     healthcheck:

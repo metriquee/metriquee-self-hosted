@@ -8,6 +8,7 @@ using Metriquee.Shared.Apps;
 using Metriquee.Shared.Retention;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MongoDB.Bson;
@@ -147,7 +148,8 @@ public sealed class WorkerCollection : ICollectionFixture<WorkerFixture>
 }
 
 /// <summary>The worker on a fresh database, with the alert evaluator off.</summary>
-public sealed class WorkerFactory(WorkerFixture fixture) : WebApplicationFactory<Program>
+public sealed class WorkerFactory(WorkerFixture fixture, Action<IServiceCollection>? replaceServices = null)
+    : WebApplicationFactory<Program>
 {
     public string Database { get; } = "worker_" + Guid.NewGuid().ToString("N")[..12];
 
@@ -170,6 +172,7 @@ public sealed class WorkerFactory(WorkerFixture fixture) : WebApplicationFactory
             ["Alerting:EvaluatorEnabled"] = "false",
             ["Worker:Concurrency"] = "4"
         }));
+        if (replaceServices is not null) builder.ConfigureTestServices(replaceServices);
     }
 
     public IMongoDatabase Db => Services.GetRequiredService<IMongoDatabase>();
