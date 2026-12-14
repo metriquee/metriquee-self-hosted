@@ -30,7 +30,14 @@ const REFRESH_MS = 10_000;
 
 function readTheme(): Theme {
   // Meta's system is built on a white canvas, so light is the default.
-  return (localStorage.getItem("metriquee.theme") as Theme) || "light";
+  const theme = (localStorage.getItem("metriquee.theme") as Theme) || "light";
+  applyTheme(theme);
+  return theme;
+}
+
+// Switch the CSS variables at once, before the next render: the chart palette is read from them while rendering.
+function applyTheme(theme: Theme) {
+  document.documentElement.setAttribute("data-theme", theme);
 }
 function readRange(): RangeKey {
   return (localStorage.getItem("metriquee.range") as RangeKey) || DEFAULT_RANGE;
@@ -46,9 +53,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     () => localStorage.getItem("metriquee.autoRefresh") !== "false",
   );
 
-  // Apply theme to the document root so CSS variables switch.
   useEffect(() => {
-    document.documentElement.setAttribute("data-theme", theme);
     localStorage.setItem("metriquee.theme", theme);
   }, [theme]);
 
@@ -61,7 +66,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AppContextValue>(
     () => ({
       theme,
-      toggleTheme: () => setTheme((t) => (t === "dark" ? "light" : "dark")),
+      toggleTheme: () => {
+        const next = theme === "dark" ? "light" : "dark";
+        applyTheme(next);
+        setTheme(next);
+      },
       range,
       setRange: (r) => {
         setRangeState(r);

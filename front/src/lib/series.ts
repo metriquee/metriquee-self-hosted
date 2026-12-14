@@ -1,57 +1,71 @@
-// Helpers to turn the Query API's metric series into Chart-ready {x,y} data.
+// Helpers to turn the Query API's series into chart data (see components/charts).
 
-import type { ChartData, ChartSeries } from "../components/Chart";
 import type { HttpSeriesPoint, SeriesPoint } from "./types";
 
-function label(iso: string): string {
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return "";
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${p(d.getHours())}:${p(d.getMinutes())}`;
+export interface ChartLine {
+  name: string;
+  color: string;
+  // null is "no data" for that point: the line breaks there instead of dropping to 0.
+  values: (number | null)[];
 }
 
-// A null value is "no data" for that bucket: the chart leaves a gap there instead of drawing 0.
-export function pointsToXY(points: SeriesPoint[] | undefined, transform: (v: number) => number = (v) => v): ChartData {
+export interface TimeSeries {
+  t: number[]; // seconds since the epoch, one per point
+  lines: ChartLine[];
+}
+
+// ISO-8601 instants as epoch seconds, the time axis of every chart.
+export function epochSeconds(isos: string[]): number[] {
+  return isos.map((iso) => Date.parse(iso) / 1000);
+}
+
+export function line(
+  points: SeriesPoint[] | undefined,
+  name: string,
+  color: string,
+  transform: (v: number) => number = (v) => v,
+): TimeSeries {
   const pts = points ?? [];
   return {
-    x: pts.map((p) => label(p.t)),
-    y: pts.map((p) => (p.v == null ? null : transform(p.v))),
+    t: epochSeconds(pts.map((p) => p.t)),
+    lines: [{ name, color, values: pts.map((p) => (p.v == null ? null : transform(p.v))) }],
   };
 }
 
-// Requests per bucket (0 where there were none) and latency percentiles (gaps where there were none).
-export function httpCounts(points: HttpSeriesPoint[] | undefined): ChartData {
-  const pts = points ?? [];
-  return { x: pts.map((p) => label(p.t)), y: pts.map((p) => p.count) };
+// Several metric series on one time axis (the first one's).
+export function lines(
+  defs: { points: SeriesPoint[] | undefined; name: string; color: string; transform?: (v: number) => number }[],
+): TimeSeries {
+  const base = defs[0]?.points ?? [];
+  return {
+    t: epochSeconds(base.map((p) => p.t)),
+    lines: defs.map((d) => ({
+      name: d.name,
+      color: d.color,
+      values: (d.points ?? []).map((p) => (p.v == null ? null : (d.transform ?? ((v) => v))(p.v))),
+    })),
+  };
 }
 
+// Requests per bucket (0 where there were none).
+export function httpCounts(points: HttpSeriesPoint[] | undefined, color: string, name = "Requests"): TimeSeries {
+  const pts = points ?? [];
+  return { t: epochSeconds(pts.map((p) => p.t)), lines: [{ name, color, values: pts.map((p) => p.count) }] };
+}
+
+// Latency percentiles (gaps where there were no requests).
 export function httpLatency(
   points: HttpSeriesPoint[] | undefined,
   colors: { p50: string; p95: string; p99: string },
-): ChartData {
+): TimeSeries {
   const pts = points ?? [];
   return {
-    x: pts.map((p) => label(p.t)),
-    series: [
-      { name: "p50", color: colors.p50, y: pts.map((p) => p.p50) },
-      { name: "p95", color: colors.p95, y: pts.map((p) => p.p95) },
-      { name: "p99", color: colors.p99, y: pts.map((p) => p.p99) },
+    t: epochSeconds(pts.map((p) => p.t)),
+    lines: [
+      { name: "p50", color: colors.p50, values: pts.map((p) => p.p50) },
+      { name: "p95", color: colors.p95, values: pts.map((p) => p.p95) },
+      { name: "p99", color: colors.p99, values: pts.map((p) => p.p99) },
     ],
-  };
-}
-
-export function multiSeries(
-  points: SeriesPoint[] | undefined,
-  lines: { points: SeriesPoint[] | undefined; name: string; color: string; transform?: (v: number) => number }[],
-): ChartData {
-  const base = points ?? lines[0]?.points ?? [];
-  return {
-    x: base.map((p) => label(p.t)),
-    series: lines.map<ChartSeries>((l) => ({
-      name: l.name,
-      color: l.color,
-      y: (l.points ?? []).map((p) => (p.v == null ? null : (l.transform ?? ((v) => v))(p.v))),
-    })),
   };
 }
 
@@ -59,8 +73,4 @@ export function lastValue(points: SeriesPoint[] | undefined): number | null {
   const pts = points ?? [];
   for (let i = pts.length - 1; i >= 0; i--) if (pts[i].v != null) return pts[i].v;
   return null;
-}
-
-export function sparkY(points: SeriesPoint[] | undefined): (number | null)[] {
-  return (points ?? []).map((p) => p.v);
 }

@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useAcceptInvite, useInviteInfo } from "../lib/hooks";
 import { Icon } from "../components/Icon";
 import { ProblemBanner, Skeleton } from "../components/ui";
+import { focusOnMount } from "../lib/focus";
+import css from "./LinkPage.module.css";
 
 // Opened from a one-time link (/invite/<token>): shows who the link is for, then asks for a password.
 // Accepting creates the account with the invited role and signs it in.
@@ -26,25 +28,15 @@ export function LinkPage({ token }: { token: string }) {
   };
 
   return (
-    <div
-      style={{
-        height: "100vh",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        background: "var(--bg)",
-      }}
-    >
-      <form onSubmit={submit} className="card" style={{ width: 400, maxWidth: "92vw", padding: 28 }}>
-        <div style={{ fontWeight: "var(--fw-bold)", fontSize: "var(--fs-body)", marginBottom: 6 }}>
-          {info.data?.kind === "password-reset" ? "Set a new password" : "Join Metriquee"}
-        </div>
+    <div className={css.row}>
+      <form onSubmit={submit} className={`card ${css.box}`}>
+        <div className={css.text}>{info.data?.kind === "password-reset" ? "Set a new password" : "Join Metriquee"}</div>
 
         {info.isLoading ? (
           <Skeleton height={60} />
         ) : info.error ? (
           <>
-            <div style={{ fontSize: "var(--fs-sm)", color: "var(--text-2)", lineHeight: 1.5, marginBottom: 16 }}>
+            <div className={css.text2}>
               This link is invalid, was already used, or has expired. Ask a superadmin for a new one.
             </div>
             <button type="button" className="btn" onClick={leave}>
@@ -53,7 +45,7 @@ export function LinkPage({ token }: { token: string }) {
           </>
         ) : (
           <>
-            <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-2)", lineHeight: 1.5, marginBottom: 18 }}>
+            <div className={css.text3}>
               {info.data!.kind === "password-reset" ? "For " : "You are invited as "}
               {info.data!.kind !== "password-reset" && <b>{info.data!.role}</b>}
               {info.data!.kind !== "password-reset" && " with "}
@@ -61,45 +53,39 @@ export function LinkPage({ token }: { token: string }) {
               {new Date(info.data!.expiresAt).toLocaleString()}.
             </div>
 
-            <label style={labelStyle}>Password</label>
+            <label htmlFor="link-password" className={css.label}>
+              Password
+            </label>
             <input
-              autoFocus
+              id="link-password"
+              ref={focusOnMount}
               type="password"
               autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="At least 8 characters"
-              style={{ width: "100%", padding: "11px 12px", fontSize: "var(--fs-sm)", marginBottom: 14 }}
+              className={css.input}
             />
-            <label style={labelStyle}>Confirm password</label>
+            <label htmlFor="link-confirm-password" className={css.label}>
+              Confirm password
+            </label>
             <input
+              id="link-confirm-password"
               type="password"
               autoComplete="new-password"
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
               placeholder="Re-enter password"
-              style={{ width: "100%", padding: "11px 12px", fontSize: "var(--fs-sm)", marginBottom: 16 }}
+              className={css.input2}
             />
 
             {(localError || accept.error) && (
-              <div style={{ marginBottom: 14 }}>
+              <div className={css.box2}>
                 <ProblemBanner error={localError ? new Error(localError) : accept.error} />
               </div>
             )}
 
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={!password || accept.isPending}
-              style={{
-                width: "100%",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 8,
-                padding: "10px 0",
-              }}
-            >
+            <button type="submit" className={`btn btn-primary ${css.button}`} disabled={!password || accept.isPending}>
               <Icon name="arrowRight" size={15} stroke="#fff" strokeWidth={2.2} />
               {accept.isPending ? "Saving…" : info.data!.kind === "password-reset" ? "Set password" : "Create account"}
             </button>
@@ -115,13 +101,3 @@ export function linkTokenFromLocation(): string | null {
   const match = /^\/(invite|reset)\/([A-Za-z0-9]+)\/?$/.exec(window.location.pathname);
   return match ? match[2] : null;
 }
-
-const labelStyle: React.CSSProperties = {
-  display: "block",
-  fontSize: "var(--fs-caption)",
-  fontWeight: "var(--fw-bold)",
-  letterSpacing: ".04em",
-  textTransform: "uppercase",
-  color: "var(--text-3)",
-  marginBottom: 7,
-};

@@ -1,0 +1,138 @@
+/* AuthGate: styles moved out of inline style attributes (4.3). */
+
+.label {
+  display: block;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  margin-bottom: 7px;
+}
+
+.row {
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+}
+
+.box {
+  width: 400px;
+  max-width: 92vw;
+  padding: 28px;
+}
+
+.row2 {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 20px;
+}
+
+.row3 {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--r-lg);
+  background: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.box2 {
+  line-height: 1.1;
+}
+
+.metriquee {
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-body);
+}
+
+.selfHosted {
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.row4 {
+  display: flex;
+  gap: 2px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-full);
+  padding: 3px;
+  margin-bottom: 18px;
+}
+
+.button {
+  flex: 1;
+  padding: 9px 0;
+  border: none;
+  border-radius: var(--r-full);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+}
+
+.box3 {
+  margin-bottom: 14px;
+}
+
+.link {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 0;
+  margin-bottom: 14px;
+  text-decoration: none;
+  box-sizing: border-box;
+}
+
+.text {
+  text-align: center;
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+  margin-bottom: 14px;
+}
+
+.input {
+  width: 100%;
+  padding: 11px 12px;
+  font-size: var(--fs-sm);
+  margin-bottom: 14px;
+}
+
+.input2 {
+  width: 100%;
+  padding: 11px 12px;
+  font-size: var(--fs-sm);
+}
+
+.input3 {
+  width: 100%;
+  padding: 11px 12px;
+  font-size: var(--fs-sm);
+  margin-bottom: 16px;
+}
+
+.button2 {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 0;
+}
+
+.text2 {
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+  margin-top: 14px;
+  line-height: 1.5;
+}

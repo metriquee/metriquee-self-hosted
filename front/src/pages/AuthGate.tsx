@@ -4,6 +4,8 @@ import { QUERY_API_BASE } from "../lib/auth";
 import { Icon } from "../components/Icon";
 import { ProblemBanner } from "../components/ui";
 import { LIMITS } from "../lib/limits";
+import { focusOnMount } from "../lib/focus";
+import css from "./AuthGate.module.css";
 
 type Mode = "login" | "register";
 
@@ -65,28 +67,10 @@ export function AuthGate() {
   };
 
   return (
-    <div
-      style={{
-        height: "100vh",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        background: "var(--bg)",
-      }}
-    >
-      <form onSubmit={submit} className="card" style={{ width: 400, maxWidth: "92vw", padding: 28 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 11, marginBottom: 20 }}>
-          <div
-            style={{
-              width: 34,
-              height: 34,
-              borderRadius: "var(--r-lg)",
-              background: "var(--accent)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
+    <div className={css.row}>
+      <form onSubmit={submit} className={`card ${css.box}`}>
+        <div className={css.row2}>
+          <div className={css.row3}>
             <svg
               width="18"
               height="18"
@@ -101,34 +85,15 @@ export function AuthGate() {
               <circle cx="20" cy="13" r="1.4" fill="#fff" stroke="none" />
             </svg>
           </div>
-          <div style={{ lineHeight: 1.1 }}>
-            <div style={{ fontWeight: "var(--fw-bold)", fontSize: "var(--fs-body)" }}>Metriquee</div>
-            <div
-              style={{
-                fontSize: "var(--fs-caption)",
-                color: "var(--text-3)",
-                letterSpacing: ".06em",
-                textTransform: "uppercase",
-              }}
-            >
-              Self-hosted
-            </div>
+          <div className={css.box2}>
+            <div className={css.metriquee}>Metriquee</div>
+            <div className={css.selfHosted}>Self-hosted</div>
           </div>
         </div>
 
         {/* mode tabs — pill-tab group; hidden once registration is closed */}
         {registrationOpen && (
-          <div
-            style={{
-              display: "flex",
-              gap: 2,
-              background: "var(--surface-2)",
-              border: "1px solid var(--border)",
-              borderRadius: "var(--r-full)",
-              padding: 3,
-              marginBottom: 18,
-            }}
-          >
+          <div className={css.row4}>
             {(["login", "register"] as Mode[]).map((m) => {
               const on = mode === m;
               return (
@@ -136,15 +101,8 @@ export function AuthGate() {
                   type="button"
                   key={m}
                   onClick={() => switchMode(m)}
+                  className={css.button}
                   style={{
-                    flex: 1,
-                    padding: "9px 0",
-                    border: "none",
-                    borderRadius: "var(--r-full)",
-                    cursor: "pointer",
-                    font: "inherit",
-                    fontSize: "var(--fs-caption)",
-                    fontWeight: "var(--fw-bold)",
                     background: on ? "var(--mq-ink-deep)" : "transparent",
                     color: on ? "var(--mq-canvas)" : "var(--text-3)",
                   }}
@@ -157,101 +115,80 @@ export function AuthGate() {
         )}
 
         {ssoError && (
-          <div style={{ marginBottom: 14 }}>
+          <div className={css.box3}>
             <ProblemBanner error={new Error(ssoError)} />
           </div>
         )}
 
         {!isRegister && sso.data?.enabled && (
           <>
-            <a
-              href={`${QUERY_API_BASE}/api/auth/sso/start`}
-              className="btn"
-              style={{
-                width: "100%",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 8,
-                padding: "10px 0",
-                marginBottom: 14,
-                textDecoration: "none",
-                boxSizing: "border-box",
-              }}
-            >
+            <a href={`${QUERY_API_BASE}/api/auth/sso/start`} className={`btn ${css.link}`}>
               Sign in with {sso.data.displayName}
             </a>
-            <div
-              style={{
-                textAlign: "center",
-                fontSize: "var(--fs-caption)",
-                color: "var(--text-3)",
-                marginBottom: 14,
-              }}
-            >
-              or with email and password
-            </div>
+            <div className={css.text}>or with email and password</div>
           </>
         )}
 
-        <label style={labelStyle}>Email</label>
+        <label htmlFor="auth-email" className={css.label}>
+          Email
+        </label>
         <input
-          autoFocus
+          id="auth-email"
+          ref={focusOnMount}
           type="email"
           value={email}
           maxLength={LIMITS.email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="you@example.com"
-          style={{ width: "100%", padding: "11px 12px", fontSize: "var(--fs-sm)", marginBottom: 14 }}
+          className={css.input}
         />
 
-        <label style={labelStyle}>Password</label>
+        <label htmlFor="auth-password" className={css.label}>
+          Password
+        </label>
         <input
+          id="auth-password"
           type="password"
           value={password}
           maxLength={LIMITS.password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder={isRegister ? "At least 8 characters" : "Your password"}
-          style={{ width: "100%", padding: "11px 12px", fontSize: "var(--fs-sm)", marginBottom: isRegister ? 14 : 16 }}
+          className={css.input2}
+          style={{ marginBottom: isRegister ? 14 : 16 }}
         />
 
         {isRegister && (
           <>
-            <label style={labelStyle}>Confirm password</label>
+            <label htmlFor="auth-confirm-password" className={css.label}>
+              Confirm password
+            </label>
             <input
+              id="auth-confirm-password"
               type="password"
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
               placeholder="Re-enter password"
-              style={{ width: "100%", padding: "11px 12px", fontSize: "var(--fs-sm)", marginBottom: 16 }}
+              className={css.input3}
             />
           </>
         )}
 
         {(localError || active.error) && (
-          <div style={{ marginBottom: 14 }}>
+          <div className={css.box3}>
             {localError ? <ProblemBanner error={new Error(localError)} /> : <ProblemBanner error={active.error} />}
           </div>
         )}
 
         <button
           type="submit"
-          className="btn btn-primary"
+          className={`btn btn-primary ${css.button2}`}
           disabled={!email.trim() || !password || active.isPending}
-          style={{
-            width: "100%",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 8,
-            padding: "10px 0",
-          }}
         >
           <Icon name="arrowRight" size={15} stroke="#fff" strokeWidth={2.2} />
           {active.isPending ? (isRegister ? "Creating…" : "Signing in…") : isRegister ? "Create account" : "Sign in"}
         </button>
 
-        <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", marginTop: 14, lineHeight: 1.5 }}>
+        <div className={css.text2}>
           {isRegister
             ? setupRequired
               ? "First-time setup: this account becomes the superadmin. Registration closes after it."
@@ -262,13 +199,3 @@ export function AuthGate() {
     </div>
   );
 }
-
-const labelStyle: React.CSSProperties = {
-  display: "block",
-  fontSize: "var(--fs-caption)",
-  fontWeight: "var(--fw-bold)",
-  letterSpacing: ".04em",
-  textTransform: "uppercase",
-  color: "var(--text-3)",
-  marginBottom: 7,
-};

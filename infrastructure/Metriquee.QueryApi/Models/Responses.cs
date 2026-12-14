@@ -217,7 +217,9 @@ public sealed record DroppedEvents(long Count, DateTimeOffset LastAt);
 
 public sealed record HttpOverview(
     long Count,
-    double Rps,
+    // Requests per second over the range's last minute, and over its busiest minute.
+    double RpsLastMinute,
+    double RpsPeak,
     double ErrorRate5xx,
     double ErrorRate4xx,
     Percentiles LatencyMs,
@@ -278,9 +280,13 @@ public sealed record EndpointAggregate(
     string Method,
     long Count,
     StatusClasses StatusClasses,
-    double ErrorRatePct,
+    // Shares of the endpoint's requests that answered 4xx and 5xx, in percent.
+    double ClientErrorPct,
+    double ServerErrorPct,
     Percentiles LatencyMs,
-    double ThroughputRps,
+    // Requests per second averaged over the minutes that had requests; null when they are no longer known
+    // (minute rollups are kept 30 days).
+    double? ActiveRps,
     // Mean response body size in bytes over requests that reported one; null when none did.
     double? AvgResponseBytes = null);
 

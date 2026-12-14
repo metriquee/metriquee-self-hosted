@@ -1,13 +1,14 @@
 import type { ReactNode } from "react";
 import { Link, Navigate } from "react-router-dom";
-import { useApp, usePalette } from "../lib/appContext";
+import { usePalette } from "../lib/appContext";
 import { useRole, useSystemStatus } from "../lib/hooks";
 import { fmtBytes, fmtMs, fmtNum, fmtUptime, relTime, systemLevelColor as levelColor } from "../lib/format";
 import type { SystemHostPoint, SystemInstance, SystemLevel, SystemStatus } from "../lib/types";
-import type { ChartData } from "../components/Chart";
-import { Chart } from "../components/Chart";
+import { TimeChart } from "../components/charts/TimeChart";
+import { epochSeconds, type TimeSeries } from "../lib/series";
 import { DeadLettersCard } from "../components/DeadLettersCard";
 import { Badge, Card, CardHeader, ProblemBanner, Skeleton, StatusDot } from "../components/ui";
+import css from "./SystemStatusPage.module.css";
 
 const LEVEL_TEXT: Record<string, string> = {
   ok: "Operational",
@@ -27,11 +28,11 @@ export function SystemStatusPage() {
   if (role && !isSuperAdmin) return <Navigate to="/" replace />;
 
   return (
-    <div style={{ padding: "18px 22px 40px" }}>
-      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 14 }}>
+    <div className={css.box}>
+      <div className={css.row}>
         <div>
-          <h1 style={{ margin: 0, fontSize: "var(--fs-subtitle)", fontWeight: "var(--fw-bold)" }}>System status</h1>
-          <p style={{ margin: "4px 0 0", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
+          <h1 className={css.systemStatus}>System status</h1>
+          <p className={css.text}>
             Metriquee's services, dependencies and host · checked {data ? relTime(data.checkedAt) : "…"} · refreshes
             every 15 s
           </p>
@@ -54,12 +55,12 @@ function StatusBody({ s }: { s: SystemStatus }) {
   return (
     <>
       {s.problems.length > 0 && (
-        <Card style={{ padding: "12px 18px", marginBottom: 14, borderColor: levelColor(s.status) }}>
+        <Card className={css.statusBodyBox} style={{ borderColor: levelColor(s.status) }}>
           {s.problems.map((p) => (
-            <div key={p.key} style={{ display: "flex", gap: 10, alignItems: "center", padding: "4px 0" }}>
+            <div key={p.key} className={css.statusBodyRow}>
               <StatusDot color={levelColor(p.status)} />
-              <span style={{ fontWeight: "var(--fw-bold)", fontSize: "var(--fs-sm)" }}>{p.component}</span>
-              <span style={{ fontSize: "var(--fs-sm)", color: "var(--text-2)" }}>{p.message}</span>
+              <span className={css.statusBodyComponent}>{p.component}</span>
+              <span className={css.statusBodyMessage}>{p.message}</span>
             </div>
           ))}
         </Card>
@@ -67,7 +68,7 @@ function StatusBody({ s }: { s: SystemStatus }) {
 
       <Services s={s} />
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 12, marginBottom: 14 }}>
+      <div className={css.statusBodyGrid}>
         <Dependency
           title="MongoDB"
           level={s.mongo.status}
@@ -127,17 +128,12 @@ function StatusBody({ s }: { s: SystemStatus }) {
 function LevelBadge({ level, large }: { level: SystemLevel | string; large?: boolean }) {
   return (
     <span
+      className={css.levelBadgeRow}
       style={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 7,
         padding: large ? "6px 12px" : "2px 8px",
         borderRadius: "var(--r-full)",
         border: `1px solid ${levelColor(level)}`,
         color: levelColor(level),
-        fontSize: "var(--fs-caption)",
-        fontWeight: "var(--fw-bold)",
-        whiteSpace: "nowrap",
       }}
     >
       <StatusDot color={levelColor(level)} pulse={large && level === "critical"} />
@@ -146,28 +142,12 @@ function LevelBadge({ level, large }: { level: SystemLevel | string; large?: boo
   );
 }
 
-const SERVICE_GRID = "190px 110px 110px 90px 80px 90px 90px 1fr 70px";
-
 function Services({ s }: { s: SystemStatus }) {
   const head = ["Service", "Status", "Version", "Uptime", "CPU", "Memory", "Latency", "Details", ""];
   return (
-    <Card style={{ overflow: "hidden", marginBottom: 14 }}>
+    <Card className={css.table}>
       <CardHeader title="Services" />
-      <div
-        className="mono"
-        style={{
-          display: "grid",
-          gridTemplateColumns: SERVICE_GRID,
-          padding: "8px 20px",
-          background: "var(--surface-2)",
-          borderBottom: "1px solid var(--border)",
-          fontSize: "var(--fs-caption)",
-          fontWeight: "var(--fw-bold)",
-          letterSpacing: ".04em",
-          textTransform: "uppercase",
-          color: "var(--text-3)",
-        }}
-      >
+      <div className={`mono ${css.servicesGrid} ${css.cols}`}>
         {head.map((h, i) => (
           <span key={i}>{h}</span>
         ))}
@@ -205,23 +185,10 @@ function InstanceRow({
     message ??
     "";
   return (
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: SERVICE_GRID,
-        alignItems: "center",
-        padding: "9px 20px",
-        borderBottom: "1px solid var(--border)",
-        fontSize: "var(--fs-caption)",
-      }}
-    >
-      <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
-        <span style={{ fontWeight: "var(--fw-bold)", fontSize: "var(--fs-sm)" }}>{service}</span>
-        {i && (
-          <span className="mono" style={{ color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis" }}>
-            {i.instance}
-          </span>
-        )}
+    <div className={`${css.instanceRowGrid} ${css.cols}`}>
+      <span className={css.instanceRowStack}>
+        <span className={css.statusBodyComponent}>{service}</span>
+        {i && <span className={`mono ${css.instanceRowInstance}`}>{i.instance}</span>}
       </span>
       <span>
         <LevelBadge level={level} />
@@ -231,10 +198,8 @@ function InstanceRow({
       <span className="mono">{i?.cpuPercent == null ? "—" : `${i.cpuPercent.toFixed(1)}%`}</span>
       <span className="mono">{fmtBytes(i?.memoryBytes)}</span>
       <span className="mono">{fmtMs(i?.latencyMs)}</span>
-      <span style={{ color: "var(--text-2)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-        {details}
-      </span>
-      <span style={{ textAlign: "right" }}>
+      <span className={css.instanceRowDetails}>{details}</span>
+      <span className={css.instanceRowBox}>
         {HAS_LOGS.has(service) && (
           <Link to={`/system/logs?service=${service}`} style={{ color: "var(--accent)" }}>
             Logs
@@ -257,13 +222,15 @@ function Dependency({
   rows: [string, ReactNode][];
 }) {
   return (
-    <Card style={{ overflow: "hidden" }}>
+    <Card className={css.dependencyBox}>
       <CardHeader title={title} right={<LevelBadge level={level} />} />
-      <div style={{ padding: "10px 20px 14px" }}>
+      <div className={css.dependencyBox2}>
         {message && (
-          <p style={{ margin: "0 0 8px", fontSize: "var(--fs-caption)", color: levelColor(level) }}>{message}</p>
+          <p className={css.dependencyMessage} style={{ color: levelColor(level) }}>
+            {message}
+          </p>
         )}
-        <dl style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "5px 14px", margin: 0 }}>
+        <dl className={css.dependencyGrid}>
           {rows.map(([k, v]) => (
             <Row key={k} k={k} v={v} />
           ))}
@@ -276,10 +243,8 @@ function Dependency({
 function Row({ k, v }: { k: string; v: ReactNode }) {
   return (
     <>
-      <dt style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>{k}</dt>
-      <dd className="mono" style={{ margin: 0, fontSize: "var(--fs-caption)", textAlign: "right" }}>
-        {v}
-      </dd>
+      <dt className={css.rowK}>{k}</dt>
+      <dd className={`mono ${css.rowV}`}>{v}</dd>
     </>
   );
 }
@@ -290,15 +255,16 @@ function diskColor(percent: number): string {
   return "var(--ok)";
 }
 
-function series(history: SystemHostPoint[], pick: (p: SystemHostPoint) => number): ChartData {
-  return {
-    x: history.map((p) => new Date(p.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })),
-    y: history.map(pick),
-  };
+function series(
+  history: SystemHostPoint[],
+  name: string,
+  color: string,
+  pick: (p: SystemHostPoint) => number,
+): TimeSeries {
+  return { t: epochSeconds(history.map((p) => p.t)), lines: [{ name, color, values: history.map(pick) }] };
 }
 
 function Host({ s }: { s: SystemStatus }) {
-  const { theme } = useApp();
   const pal = usePalette();
   const h = s.host;
   const now = h.now;
@@ -326,50 +292,37 @@ function Host({ s }: { s: SystemStatus }) {
     : [];
 
   return (
-    <Card style={{ overflow: "hidden", marginBottom: 14 }}>
+    <Card className={css.servicesBox}>
       <CardHeader title="Host server" right={<LevelBadge level={h.status} />} />
-      <div style={{ padding: "12px 20px 16px" }}>
+      <div className={css.hostBox}>
         {h.message && (
-          <p style={{ margin: "0 0 10px", fontSize: "var(--fs-caption)", color: levelColor(h.status) }}>{h.message}</p>
+          <p className={css.hostMessage} style={{ color: levelColor(h.status) }}>
+            {h.message}
+          </p>
         )}
         {now && (
           <>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 12, marginBottom: 14 }}>
+            <div className={css.hostGrid}>
               {kpis.map((k) => (
                 <div key={k.label}>
-                  <div
-                    style={{
-                      fontSize: "var(--fs-caption)",
-                      fontWeight: "var(--fw-bold)",
-                      letterSpacing: ".04em",
-                      textTransform: "uppercase",
-                      color: "var(--text-3)",
-                    }}
-                  >
-                    {k.label}
-                  </div>
-                  <div
-                    className="mono"
-                    style={{ fontSize: "var(--fs-h3)", fontWeight: "var(--fw-bold)", color: k.color, marginTop: 4 }}
-                  >
+                  <div className={css.hostLabel}>{k.label}</div>
+                  <div className={`mono ${css.hostValue}`} style={{ color: k.color }}>
                     {k.value}
                   </div>
-                  <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>{k.hint}</div>
+                  <div className={css.hostHint}>{k.hint}</div>
                 </div>
               ))}
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12 }}>
+            <div className={css.hostGrid2}>
               {[
-                { title: "CPU %", data: series(h.history, (p) => p.cpu), unit: "%", color: pal.accent },
-                { title: "Memory %", data: series(h.history, (p) => p.memory), unit: "%", color: pal.info },
-                { title: "Disk %", data: series(h.history, (p) => p.disk), unit: "%", color: pal.warn },
-                { title: "Load (1 min)", data: series(h.history, (p) => p.load1), unit: "", color: pal.ok },
+                { title: "CPU %", data: series(h.history, "CPU", pal.accent, (p) => p.cpu), unit: "%" },
+                { title: "Memory %", data: series(h.history, "Memory", pal.info, (p) => p.memory), unit: "%" },
+                { title: "Disk %", data: series(h.history, "Disk", pal.warn, (p) => p.disk), unit: "%" },
+                { title: "Load (1 min)", data: series(h.history, "Load", pal.ok, (p) => p.load1), unit: "" },
               ].map((c) => (
                 <div key={c.title}>
-                  <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-2)", marginBottom: 4 }}>
-                    {c.title} · 24 h
-                  </div>
-                  <Chart kind="area" height={110} line={c.color} theme={theme} unit={c.unit} data={c.data} />
+                  <div className={css.hostText}>{c.title} · 24 h</div>
+                  <TimeChart area height={110} title={`${c.title}, last 24 hours`} unit={c.unit} data={c.data} />
                 </div>
               ))}
             </div>
@@ -385,13 +338,13 @@ function Jobs({ s }: { s: SystemStatus }) {
     ...s.jobs.scheduled.map((t): [string, ReactNode, ReactNode] => [
       t.name,
       t.finishedAt ? relTime(t.finishedAt) : t.startedAt ? `running since ${relTime(t.startedAt)}` : "never",
-      t.succeeded == null ? "—" : t.succeeded ? <Badge>ok</Badge> : <span style={{ color: "var(--err)" }}>failed</span>,
+      t.succeeded == null ? "—" : t.succeeded ? <Badge>ok</Badge> : <span className={css.jobsFailed}>failed</span>,
     ]),
     ...s.jobs.jobs.map((j): [string, ReactNode, ReactNode] => [
       j.type,
       j.lastFinishedAt ? relTime(j.lastFinishedAt) : "never",
       j.lastStatus === "failed" ? (
-        <span style={{ color: "var(--err)" }} title={j.lastError ?? undefined}>
+        <span className={css.jobsFailed} title={j.lastError ?? undefined}>
           failed
         </span>
       ) : (
@@ -400,34 +353,23 @@ function Jobs({ s }: { s: SystemStatus }) {
     ]),
   ];
   return (
-    <Card style={{ overflow: "hidden" }}>
+    <Card className={css.dependencyBox}>
       <CardHeader
         title="Background tasks"
         right={
-          <span style={{ fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
+          <span className={css.hostHint}>
             {s.jobs.active} job{s.jobs.active === 1 ? "" : "s"} queued or running
           </span>
         }
       />
       {rows.length === 0 ? (
-        <p style={{ margin: 0, padding: "14px 20px", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
-          No background task has run yet.
-        </p>
+        <p className={css.jobsText}>No background task has run yet.</p>
       ) : (
         rows.map(([name, when, result]) => (
-          <div
-            key={name}
-            style={{
-              display: "grid",
-              gridTemplateColumns: "1fr 200px 90px",
-              padding: "9px 20px",
-              borderBottom: "1px solid var(--border)",
-              fontSize: "var(--fs-caption)",
-            }}
-          >
+          <div key={name} className={css.jobsGrid}>
             <span className="mono">{name}</span>
-            <span style={{ color: "var(--text-2)" }}>last run {when}</span>
-            <span style={{ textAlign: "right" }}>{result}</span>
+            <span className={css.jobsText2}>last run {when}</span>
+            <span className={css.instanceRowBox}>{result}</span>
           </div>
         ))
       )}

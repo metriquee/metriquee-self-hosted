@@ -1,0 +1,262 @@
+/* TopBar: styles moved out of inline style attributes (4.3). */
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  flex: none;
+  position: relative;
+  z-index: 20;
+}
+
+.box {
+  position: relative;
+}
+
+.button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 14px;
+}
+
+.box2 {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.box3 {
+  position: absolute;
+  top: 42px;
+  left: 0;
+  width: 300px;
+  background: var(--surface);
+  border: 1px solid var(--border-2);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow);
+  padding: 6px;
+  z-index: 40;
+  animation: mq-fade 0.12s;
+}
+
+.label {
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  padding: 8px 10px 6px;
+}
+
+.button2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border: none;
+  border-radius: var(--r-lg);
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.box4 {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.box5 {
+  flex: 1;
+  min-width: 0;
+}
+
+.name {
+  display: block;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-bold);
+}
+
+.text {
+  display: block;
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+}
+
+.text2 {
+  padding: 10px;
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+
+.divider {
+  width: 1px;
+  height: 22px;
+  background: var(--border);
+}
+
+.ranges {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-full);
+  padding: 3px;
+}
+
+.label2 {
+  padding: 5px 12px;
+  border: none;
+  border-radius: var(--r-full);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--fs-caption);
+}
+
+.button3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+  white-space: nowrap;
+}
+
+.box7 {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.button4 {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  color: var(--text-2);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.search {
+  position: relative;
+  width: 270px;
+}
+
+.input {
+  width: 100%;
+  height: 40px;
+  padding: 0 14px 0 36px;
+  font-size: var(--fs-caption);
+  background: var(--surface-2);
+  border: 1px solid transparent;
+  border-radius: var(--r-full);
+}
+
+.filterPickerButton {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 190px;
+  padding: 7px 14px;
+}
+
+.filterPickerLabel {
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.filterPickerText {
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filterPickerBox {
+  position: absolute;
+  top: 42px;
+  left: 0;
+  min-width: 200px;
+  max-height: 340px;
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--border-2);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow);
+  padding: 6px;
+  z-index: 40;
+  animation: mq-fade 0.12s;
+}
+
+.pickerItemButton {
+  display: block;
+  width: 100%;
+  padding: 8px 12px;
+  border: none;
+  border-radius: var(--r-lg);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--fs-caption);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.menuButton {
+  display: none;
+}
+
+/* Tablet: the menu button appears and the bar wraps onto a second line when it must. */
+@media (max-width: 1023px) {
+  .row {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 14px;
+  }
+  .menuButton {
+    display: flex;
+  }
+  .search {
+    width: 220px;
+  }
+}
+
+/* Phone: the trace search takes its own line, the range steps scroll sideways. */
+@media (max-width: 640px) {
+  .divider {
+    display: none;
+  }
+  .search {
+    order: 10;
+    width: 100%;
+  }
+  .ranges {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .box3 {
+    width: min(300px, calc(100vw - 28px));
+  }
+}

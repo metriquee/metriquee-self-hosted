@@ -226,7 +226,7 @@ Information, Warning for `Microsoft.*` and `System.*`. A change publishes `setti
 ```jsonc
 {
   "appId": "…", "from": "…", "to": "…",
-  "http": { "count": 1234, "rps": 0.34,
+  "http": { "count": 1234, "rpsLastMinute": 0.5, "rpsPeak": 2.1,
             "errorRate5xx": 0.012, "errorRate4xx": 0.05,
             "latencyMs": { "p50": 12, "p95": 88, "p99": 210 },
             "statusClasses": { "2xx": 1100, "3xx": 20, "4xx": 90, "5xx": 24 } },
@@ -245,7 +245,7 @@ Errors: `400` bad range, `401`, `404` unknown app, `503` storage.
 | GET | `/api/apps/{appId}/http` | `from,to,path,route,method,status,minDuration,user,tag,limit,cursor` (`user` = id or email set with `IMetriquee.SetUser`, `tag` = `key:value`) | `{ items:[HttpListItem], nextCursor }` |
 | GET | `/api/apps/{appId}/http/series` | `from,to,step,route,method` | `{ step, points:[{ t, count, errors4xx, errors5xx, p50, p95, p99 }] }` |
 | GET | `/api/apps/{appId}/http/{eventId}` | — | `HttpDetail` (incl. headers + request/response bodies read from `http_bodies`) |
-| GET | `/api/apps/{appId}/endpoints` | `from,to` | `[{ route, method, count, statusClasses, errorRatePct, latencyMs{p50,p95,p99}, throughputRps, avgResponseBytes }]` |
+| GET | `/api/apps/{appId}/endpoints` | `from,to` | `[{ route, method, count, statusClasses, clientErrorPct, serverErrorPct, latencyMs{p50,p95,p99}, activeRps, avgResponseBytes }]` (`activeRps`: requests per second averaged over the minutes that had requests) |
 
 - `HttpListItem`: `{ id, timestamp, path, route, method, statusCode, durationMs, traceId }`.
 - `route` is what Endpoints groups by: the route template the SDK sent with the raw path
@@ -317,10 +317,11 @@ dashboard draws them as a waterfall. Spans are stored in `spans` under the app's
 ### Full-text search (Elasticsearch)
 | Method | Path | Query | Success `200` |
 |---|---|---|---|
-| GET | `/api/apps/{appId}/search` | `q,type,path,method,status,traceId,from,to,env,release,limit,cursor` | `{ items:[SearchHit], nextCursor }` |
+| GET | `/api/apps/{appId}/search` | `q,type,minLevel,path,method,status,traceId,from,to,env,release,limit,cursor` | `{ items:[SearchHit], nextCursor }` |
 
 - Reads the worker-built `log-events` index, **hard-scoped** to the resolved app's `ApiKey` (term
   filter applied server-side — an operator can never read another app's data).
+- `type` is a comma list of `http`, `exception`, `log`, `health` (all when absent); `minLevel` keeps log hits of that level and above and does not affect other kinds. The dashboard's default is `http,exception,log` with `minLevel=Warning`. Metrics are not indexed, and health only when a category's status (or one of its checks' status) changes.
 - `q` is full-text over `SearchText` (`match`, with `<em>` highlights); the rest are exact filters.
   Exact-match terms and the sort tiebreaker target the `.keyword` sub-field, which exists under both
   dynamic mapping and the worker's `log-events` index template — so search works with or without the
@@ -329,7 +330,7 @@ dashboard draws them as a waterfall. Spans are stored in `spans` under the app's
   as an opaque base64url cursor to match the rest of the API.
 - `SearchHit`: `{ id, timestamp, eventType, traceId, path, method, statusCode, durationMs,
   exceptionType?, exceptionMessage?, environment?, release?, host?, highlights[] }`.
-- Errors: `400` (bad `status`), `401`, `404` (unknown app), `503` (ES transport/cluster failure). A
+- Errors: `400` (bad `status`, `type` or `minLevel`), `401`, `404` (unknown app), `503` (ES transport/cluster failure). A
   not-yet-created index is treated as **no results**, not an error.
 
 ### Metrics series
@@ -338,7 +339,7 @@ dashboard draws them as a waterfall. Spans are stored in `spans` under the app's
 | GET | `/api/apps/{appId}/metrics` | `from,to,series,step` | `{ step, series: { cpu:[{t,v}], memory:[…], gc:[…], threadpool:[…], rps:[…] } }` |
 
 `series` = comma list from `cpu,memory,gc,threadpool,rps` (default all). `step` = bucket size
-(`1m`,`5m`,`1h`; default auto from range). `$dateTrunc` buckets; avg (cpu/mem/rps) / last (gc counters).
+(`1m`,`5m`,`1h`; default auto from range). `$dateTrunc` buckets; avg (cpu/mem/rps). `gc` gives `gcGen0`, `gcGen1`, `gcGen2` as collections **per minute**: the growth of each process's (environment + host) collection count since its previous bucket (within the bucket for its first one or after a restart), summed over processes.
 Errors: `400` (bad series/step), `401`, `404`, `503`.
 
 ### Health timeline
@@ -387,6 +388,7 @@ both the last hour and the last 5 minutes burn that fast.
 ### Admin (documented; minimal/stubbed)
 | Method | Path | Auth | Notes |
 |---|---|---|---|
+| GET | `/api/connection` | operator | `{ ingestUrl, connectionStringFormat, configKey }`: where apps send (`Ingest__BaseUrl`, else the address the browser used + `/ingest`), the connection string with `<api-key>` where the key goes, and the SDK setting it belongs in. |
 | GET | `/api/storage` | operator | `{ defaults, apps:[{ appId, name, env, retention, mongoDocs, mongoBytes, searchDocs, searchBytes, job }], totals, searchAvailable }`: Mongo counts are exact per app, sizes are count × the collection's average document size; search counts come from a terms aggregation on `appId`. Elasticsearch down → `searchAvailable: false`. |
 | GET | `/api/admin/apps` | operator | Lists registered apps + `appId` (no raw keys). App *creation* is `POST /api/apps`; key revocation/rotation stays in the control plane (out of scope). |
 
@@ -396,6 +398,7 @@ both the last hour and the last 5 minutes burn that fast.
 | GET | `/api/system/status` | superadmin | | `SystemStatus` (below) |
 | GET | `/api/system/logs` | superadmin | `from,to,service,minLevel,q,limit,cursor` | `{ items:[SystemLogEntry], nextCursor }` |
 | GET | `/api/system/audit` | superadmin | `from,to,actor,action,target,limit,cursor` | `{ items:[AuditEntry], nextCursor }` |
+| POST | `/api/client-errors` | operator | body `{ message, name?, stack?, componentStack?, path?, release? }` | `202`; `429` over 20 a minute |
 | GET | `/api/system/audit/actions` | superadmin | | `[string]` |
 | GET | `/api/system/dead-letters` | admin | | `[{ queue, source, messages }]`; `503` without RabbitMQ |
 | POST | `/api/system/dead-letters/{queue}/requeue` | admin | | `{ requeued }` |
@@ -407,10 +410,15 @@ both the last hour and the last 5 minutes burn that fast.
   is cached 10 s. The same JSON is served without sign-in at `/status/system` on the internal port 9090 for the
   worker's platform alerts, and every service answers `/status` there with its own version, uptime, CPU and memory.
 - `/api/system/logs` reads `system_logs`: the entries ingest-api, query-api and worker-service write
-  about themselves (7-day TTL). Newest first, keyset cursor; `service` is one of the three (else `400`),
+  about themselves, and the errors the dashboard reports (service `dashboard`), all with a 7-day TTL. Newest
+  first, keyset cursor; `service` is one of those four (else `400`),
   `minLevel` keeps that level and above, `q` is a case-insensitive substring of the message, category or
   exception. `SystemLogEntry`: `{ id, timestamp, service, instance, level, category, message,
   exceptionType?, exception?, eventId?, traceId? }`.
+- `POST /api/client-errors`: a page or chart that failed to draw in an operator's browser (the dashboard's error
+  boundaries send it). Stored as an `Error` entry of service `dashboard`: instance is the operator's email,
+  category the page path, `exception` the error, its stack and the React component stack (clipped to 16 000
+  characters each). Any signed-in operator may send; at most 20 a minute per operator (per replica).
 - `/api/system/audit` reads `audit_log`: who did what, kept one year (TTL). Recorded: sign-ins (with failures and
   their reason), sign-outs, registration, invite accept, password reset and change, session revokes, user invites,
   role changes, (de/re)activation and deletion, app create/delete, key create/revoke, retention changes (per app and

@@ -1,49 +1,73 @@
-// Pure geometry and labels for the SVG charts (see components/Chart.tsx), kept apart so they can be tested.
+// Pure helpers for the uPlot charts (see components/charts), kept apart so they can be tested.
 
-// Axis and tooltip numbers: 1.2M, 35k, 120, 12, 1.5, 0.25.
+// Axis and tooltip numbers: 1.2M, 35k, 120, 12, 1.5, 0.25, -3.5.
 export function niceNum(v: number): string {
+  if (v < 0) return "-" + niceNum(-v);
   if (v >= 1000000) return (v / 1000000).toFixed(v % 1000000 === 0 ? 0 : 1) + "M";
   if (v >= 1000) return (v / 1000).toFixed(v % 1000 === 0 ? 0 : 1) + "k";
   if (v >= 100) return Math.round(v).toString();
   if (v >= 10) return v.toFixed(0);
   if (v >= 1) return v.toFixed(1);
+  if (v === 0) return "0";
   return v.toFixed(2);
 }
 
-export function pathOf(pts: number[][], smooth: boolean): string {
-  if (!pts.length) return "";
-  if (!smooth || pts.length < 3) return "M" + pts.map((p) => p[0] + "," + p[1]).join(" L");
-  let d = "M" + pts[0][0] + "," + pts[0][1];
-  for (let i = 0; i < pts.length - 1; i++) {
-    const p0 = pts[i === 0 ? 0 : i - 1],
-      p1 = pts[i],
-      p2 = pts[i + 1],
-      p3 = pts[i + 2] || p2;
-    const t = 0.18;
-    const c1x = p1[0] + (p2[0] - p0[0]) * t,
-      c1y = p1[1] + (p2[1] - p0[1]) * t;
-    const c2x = p2[0] - (p3[0] - p1[0]) * t,
-      c2y = p2[1] - (p3[1] - p1[1]) * t;
-    d += ` C${c1x},${c1y} ${c2x},${c2y} ${p2[0]},${p2[1]}`;
+// The value axis: from 0 (unless the data goes below it or min0 is off), with headroom above the top value.
+// Never empty or NaN: no data gives 0–1, a single value or a flat line a range around it.
+export function yRange(min: number | null, max: number | null, min0 = true): [number, number] {
+  if (min == null || max == null || !isFinite(min) || !isFinite(max)) return [0, 1];
+  let lo = min0 ? Math.min(0, min) : min;
+  let hi = max;
+  if (hi === lo) {
+    const pad = Math.abs(hi) * 0.1 || 1;
+    if (!(min0 && lo === 0)) lo -= pad;
+    hi += pad;
+  } else hi += (hi - lo) * 0.08;
+  return [lo, hi];
+}
+
+// The time axis: the data's span, or a minute around a single point so it is not drawn on an empty axis.
+export function xRange(min: number | null, max: number | null): [number, number] {
+  if (min == null || max == null || !isFinite(min) || !isFinite(max)) {
+    const now = Math.floor(Date.now() / 1000);
+    return [now - 60, now];
   }
-  return d;
+  return min === max ? [min - 30, max + 30] : [min, max];
 }
 
-// Consecutive runs of points with a value: each is drawn as its own line, leaving gaps between them.
-export function segments(y: (number | null)[], at: (i: number, v: number) => number[]): number[][][] {
-  const runs: number[][][] = [];
-  let run: number[][] = [];
-  y.forEach((v, i) => {
-    if (v == null) {
-      if (run.length) runs.push(run);
-      run = [];
-    } else run.push(at(i, v));
+// Points with a value but no neighbour that has one: a line cannot show them, so they are drawn as dots.
+export function isolatedPoints(values: ArrayLike<number | null | undefined>): number[] {
+  const has = (i: number) => i >= 0 && i < values.length && values[i] != null;
+  const out: number[] = [];
+  for (let i = 0; i < values.length; i++) if (has(i) && !has(i - 1) && !has(i + 1)) out.push(i);
+  return out;
+}
+
+// A colour with transparency, for area fills: #rgb, #rrggbb and rgb() are understood; anything else is returned as is.
+export function withAlpha(color: string, alpha: number): string {
+  const c = color.trim();
+  let r: number, g: number, b: number;
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c);
+  const rgb = /^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/i.exec(c);
+  if (hex) {
+    const h = hex[1].length === 3 ? [...hex[1]].map((x) => x + x).join("") : hex[1];
+    [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+  } else if (rgb) [r, g, b] = [rgb[1], rgb[2], rgb[3]].map(Number);
+  else return c;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+// The text alternative of a chart: each line's latest value and peak, for screen readers.
+export function describeSeries(
+  title: string,
+  lines: { name: string; values: (number | null | undefined)[] }[],
+  unit = "",
+): string {
+  const parts = lines.map((l) => {
+    const vs = l.values.filter((v): v is number => v != null);
+    if (!vs.length) return `${l.name}: no data`;
+    const latest = vs[vs.length - 1];
+    return `${l.name}: latest ${niceNum(latest)}${unit}, peak ${niceNum(Math.max(...vs))}${unit}`;
   });
-  if (run.length) runs.push(run);
-  return runs;
-}
-
-// A run of one point has no length: a short tick keeps it visible.
-export function segmentPath(run: number[][], smooth: boolean): string {
-  return run.length === 1 ? `M${run[0][0] - 1.5},${run[0][1]} L${run[0][0] + 1.5},${run[0][1]}` : pathOf(run, smooth);
+  return `${title}. ${parts.join("; ")}.`;
 }

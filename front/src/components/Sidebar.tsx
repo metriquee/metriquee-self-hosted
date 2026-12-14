@@ -1,6 +1,8 @@
-import { useLocation, useNavigate } from "react-router-dom";
+import { forwardRef } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { useLogout, useMe, useVersion } from "../lib/hooks";
 import { Icon, type IconName } from "./Icon";
+import css from "./Sidebar.module.css";
 
 interface NavItem {
   key: string;
@@ -10,8 +12,11 @@ interface NavItem {
   match: (path: string) => boolean;
 }
 
-export function Sidebar({ appId }: { appId: string | undefined }) {
-  const navigate = useNavigate();
+// `open` matters only below 1024 px, where the sidebar is a menu (see AppShell).
+export const Sidebar = forwardRef<HTMLElement, { appId: string | undefined; open: boolean }>(function Sidebar(
+  { appId, open },
+  ref,
+) {
   const { pathname } = useLocation();
   const logout = useLogout();
   const me = useMe().data;
@@ -119,10 +124,14 @@ export function Sidebar({ appId }: { appId: string | undefined }) {
     items.map((item) => {
       const active = item.match(pathname);
       return (
-        <button
+        // Links, not buttons: they open in a new tab, and the current page is announced.
+        <Link
           key={item.key}
-          onClick={() => navigate(item.to)}
+          to={item.to}
+          aria-current={active ? "page" : undefined}
           style={{
+            textDecoration: "none",
+            boxSizing: "border-box",
             display: "flex",
             alignItems: "center",
             gap: 11,
@@ -142,35 +151,16 @@ export function Sidebar({ appId }: { appId: string | undefined }) {
           }}
         >
           <Icon name={item.icon} size={17} strokeWidth={1.7} />
-          <span style={{ flex: 1 }}>{item.label}</span>
-        </button>
+          <span className={css.label}>{item.label}</span>
+        </Link>
       );
     });
 
   return (
-    <aside
-      style={{
-        background: "var(--surface)",
-        borderRight: "1px solid var(--border)",
-        display: "flex",
-        flexDirection: "column",
-        minHeight: 0,
-      }}
-    >
-      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "18px 16px 14px" }}>
+    <aside ref={ref} id="sidebar" className={open ? `${css.stack} ${css.open}` : css.stack}>
+      <div className={css.row}>
         {/* Flat cobalt mark — the system has no gradients. */}
-        <div
-          style={{
-            width: 30,
-            height: 30,
-            borderRadius: "var(--r-lg)",
-            background: "var(--accent)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            flex: "none",
-          }}
-        >
+        <div className={css.row2}>
           <svg
             width="17"
             height="17"
@@ -185,88 +175,38 @@ export function Sidebar({ appId }: { appId: string | undefined }) {
             <circle cx="20" cy="13" r="1.4" fill="#fff" stroke="none" />
           </svg>
         </div>
-        <div style={{ lineHeight: 1.15 }}>
-          <div
-            style={{
-              fontWeight: "var(--fw-bold)",
-              fontSize: "var(--fs-subtitle)",
-              fontFeatureSettings: "var(--ff-heading)",
-            }}
-          >
-            Metriquee
-          </div>
-          <div
-            style={{
-              fontSize: "var(--fs-caption)",
-              color: "var(--text-3)",
-              letterSpacing: ".06em",
-              textTransform: "uppercase",
-            }}
-          >
-            Self-hosted
-          </div>
+        <div className={css.box}>
+          <div className={css.metriquee}>Metriquee</div>
+          <div className={css.selfHosted}>Self-hosted</div>
         </div>
       </div>
 
-      <div style={{ padding: "4px 10px 0" }}>
-        <div
-          style={{
-            fontSize: "var(--fs-caption)",
-            fontWeight: "var(--fw-bold)",
-            letterSpacing: ".08em",
-            textTransform: "uppercase",
-            color: "var(--mq-stone)",
-            padding: "12px 14px 8px",
-          }}
-        >
+      <nav aria-label="Main" className={css.box2}>
+        <h2 id="nav-observe" className={css.observe}>
           Observe
+        </h2>
+        <div role="group" aria-labelledby="nav-observe">
+          {renderGroup(observe)}
         </div>
-        {renderGroup(observe)}
-        <div
-          style={{
-            fontSize: "var(--fs-caption)",
-            fontWeight: "var(--fw-bold)",
-            letterSpacing: ".08em",
-            textTransform: "uppercase",
-            color: "var(--mq-stone)",
-            padding: "18px 14px 8px",
-          }}
-        >
+        <h2 id="nav-manage" className={css.manage}>
           Manage
+        </h2>
+        <div role="group" aria-labelledby="nav-manage">
+          {renderGroup(manage)}
         </div>
-        {renderGroup(manage)}
-      </div>
+      </nav>
 
-      <div style={{ marginTop: "auto", padding: 12, borderTop: "1px solid var(--border)" }}>
+      <div className={css.box3}>
         {email && (
           <div
-            className="mono"
-            style={{
-              fontSize: "var(--fs-caption)",
-              color: "var(--text-3)",
-              padding: "0 6px 10px",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}
+            className={`mono ${css.text}`}
+
             title={email}
           >
             {email} · {me?.role}
           </div>
         )}
-        <button
-          onClick={() => logout.mutate()}
-          disabled={logout.isPending}
-          className="btn"
-          style={{
-            width: "100%",
-            display: "flex",
-            alignItems: "center",
-            gap: 9,
-            justifyContent: "center",
-            color: "var(--text-2)",
-          }}
-        >
+        <button onClick={() => logout.mutate()} disabled={logout.isPending} className={`btn ${css.button}`}>
           <Icon name="logout" size={15} strokeWidth={1.8} />
           {logout.isPending ? "Signing out…" : "Sign out"}
         </button>
@@ -276,13 +216,8 @@ export function Sidebar({ appId }: { appId: string | undefined }) {
             line is not worth a spinner or an error state in the chrome. */}
         {version.data && (
           <div
-            className="mono"
-            style={{
-              fontSize: "var(--fs-caption)",
-              color: "var(--text-3)",
-              padding: "10px 6px 0",
-              textAlign: "center",
-            }}
+            className={`mono ${css.text2}`}
+
             title={version.data.revision === "unknown" ? undefined : `commit ${version.data.revision}`}
           >
             v{version.data.version}
@@ -291,4 +226,4 @@ export function Sidebar({ appId }: { appId: string | undefined }) {
       </div>
     </aside>
   );
-}
+});

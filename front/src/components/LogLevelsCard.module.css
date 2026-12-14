@@ -1,0 +1,77 @@
+/* LogLevelsCard: styles moved out of inline style attributes (4.3). */
+
+.box {
+  padding: 6px 18px 16px;
+  margin-bottom: 14px;
+}
+
+.row {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.logLevels {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-bold);
+}
+
+.text {
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+}
+
+.text2 {
+  margin: 12px 0;
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+  line-height: 1.5;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 160px 32px;
+  gap: 8px;
+  align-items: center;
+}
+
+.everyOtherCategory {
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+}
+
+.row2 {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+  align-items: center;
+}
+
+.addRule {
+  font-size: var(--fs-caption);
+}
+
+.box2 {
+  flex: 1;
+}
+
+.box3 {
+  margin-top: 10px;
+}
+
+.ruleRowInput {
+  padding: 7px 10px;
+  font-size: var(--fs-caption);
+}
+
+.ruleRowButton {
+  padding: 4px 8px;
+  font-size: var(--fs-caption);
+}
+
+.levelSelectInput {
+  padding: 7px 8px;
+  font-size: var(--fs-caption);
+}

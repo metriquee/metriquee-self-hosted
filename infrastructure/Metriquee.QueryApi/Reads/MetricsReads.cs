@@ -23,9 +23,6 @@ public sealed class MetricsReads(MongoCollections collections)
                 { "cpu", new BsonDocument("$avg", "$CpuProcessPercent") },
                 { "mem", new BsonDocument("$avg", "$WorkingSetBytes") },
                 { "rps", new BsonDocument("$avg", "$RequestsPerSecond") },
-                { "gen0", new BsonDocument("$max", "$Gen0Collections") },
-                { "gen1", new BsonDocument("$max", "$Gen1Collections") },
-                { "gen2", new BsonDocument("$max", "$Gen2Collections") },
                 { "tpWorker", new BsonDocument("$avg", "$ThreadPoolAvailableWorkerThreads") },
                 { "tpIo", new BsonDocument("$avg", "$ThreadPoolAvailableIoThreads") }
             }),
@@ -49,9 +46,10 @@ public sealed class MetricsReads(MongoCollections collections)
                 case "memory": series["memory"] = Points(buckets, "mem"); break;
                 case "rps": series["rps"] = Points(buckets, "rps"); break;
                 case "gc":
-                    series["gcGen0"] = Points(buckets, "gen0");
-                    series["gcGen1"] = Points(buckets, "gen1");
-                    series["gcGen2"] = Points(buckets, "gen2");
+                    var gc = await GcPerMinuteAsync(appId, range, step, env, release, ct);
+                    series["gcGen0"] = gc[0];
+                    series["gcGen1"] = gc[1];
+                    series["gcGen2"] = gc[2];
                     break;
                 case "threadpool":
                     series["threadpoolAvailableWorker"] = Points(buckets, "tpWorker");
@@ -60,6 +58,67 @@ public sealed class MetricsReads(MongoCollections collections)
             }
 
         return new MetricsResponse(step.Label, series);
+    }
+
+    /// <summary>
+    ///     Garbage collections per minute for generations 0, 1 and 2. The SDK reports each process's collection
+    ///     counts since it started, so a bucket's collections are the growth of that count since the process's
+    ///     previous bucket (within the bucket for its first one, or when the count went down: the process
+    ///     restarted), summed over the processes (environment and host), divided by the bucket's minutes. A bucket
+    ///     without samples has null values (a gap).
+    /// </summary>
+    private async Task<List<SeriesPoint>[]> GcPerMinuteAsync(string appId, TimeRange range, StepSpec step,
+        string? env, string? release, CancellationToken ct)
+    {
+        var group = new BsonDocument
+        {
+            { "_id", new BsonDocument { { "t", step.Trunc() }, { "e", "$Environment" }, { "h", "$Host" } } }
+        };
+        for (var gen = 0; gen < 3; gen++)
+        {
+            group.Add($"max{gen}", new BsonDocument("$max", $"$Gen{gen}Collections"));
+            group.Add($"min{gen}", new BsonDocument("$min", $"$Gen{gen}Collections"));
+        }
+
+        var pipeline = new[]
+        {
+            new BsonDocument("$match", Agg.Match(appId, range, Agg.Dimensions(env, release))),
+            new BsonDocument("$group", group),
+            new BsonDocument("$sort", new BsonDocument("_id.t", 1))
+        };
+        var rows = await collections.Database.GetCollection<BsonDocument>(MongoCollections.MetricsEvents)
+            .Aggregate<BsonDocument>(pipeline, cancellationToken: ct).ToListAsync(ct);
+
+        var sums = new Dictionary<DateTime, double[]>();
+        var previous = new Dictionary<string, double[]>(); // each process's last bucket maximum
+        foreach (var row in rows)
+        {
+            var id = row["_id"].AsBsonDocument;
+            var process = $"{id.GetValue("e", BsonNull.Value)}\n{id.GetValue("h", BsonNull.Value)}";
+            var t = id["t"].ToUniversalTime();
+            if (!sums.TryGetValue(t, out var sum)) sums[t] = sum = new double[3];
+            var max = new double[3];
+            for (var gen = 0; gen < 3; gen++)
+            {
+                max[gen] = row[$"max{gen}"].ToDouble();
+                sum[gen] += previous.TryGetValue(process, out var before) && max[gen] >= before[gen]
+                    ? max[gen] - before[gen]
+                    : max[gen] - row[$"min{gen}"].ToDouble();
+            }
+
+            previous[process] = max;
+        }
+
+        var minutes = step.Size.TotalMinutes;
+        var result = new[] { new List<SeriesPoint>(), new List<SeriesPoint>(), new List<SeriesPoint>() };
+        foreach (var t in step.Buckets(range))
+        {
+            var at = new DateTimeOffset(t, TimeSpan.Zero);
+            for (var gen = 0; gen < 3; gen++)
+                result[gen].Add(new SeriesPoint(at, sums.TryGetValue(t, out var s) ? s[gen] / minutes : null));
+        }
+
+        return result;
     }
 
     public async Task<ResourceSummary?> ResourcesAsync(string appId, TimeRange range, CancellationToken ct,

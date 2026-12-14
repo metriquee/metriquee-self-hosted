@@ -1,0 +1,54 @@
+/* RetentionCard: styles moved out of inline style attributes (4.3). */
+
+.box {
+  padding: 6px 18px 16px;
+  margin-bottom: 14px;
+}
+
+.dataRetention {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-bold);
+}
+
+.text {
+  margin: 12px 0;
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+  line-height: 1.5;
+}
+
+.row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.discard {
+  font-size: var(--fs-caption);
+}
+
+.box2 {
+  margin-top: 10px;
+}
+
+.jobLineText {
+  margin-top: 12px;
+  font-size: var(--fs-caption);
+}
+
+.jobLineBox {
+  margin-top: 6px;
+  height: 4px;
+  background: var(--surface-3);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.jobLineBox2 {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.3s;
+}

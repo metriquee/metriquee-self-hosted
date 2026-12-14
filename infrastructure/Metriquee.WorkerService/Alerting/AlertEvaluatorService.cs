@@ -185,7 +185,7 @@ public sealed class AlertEvaluatorService(
 
     private static string ConditionLabel(string condition) => condition switch
     {
-        AlertConditions.ErrorRate => "Error rate",
+        AlertConditions.ErrorRate => "5xx error rate",
         AlertConditions.LatencyP95 => "Latency p95",
         AlertConditions.Cpu => "CPU",
         AlertConditions.Memory => "Memory",

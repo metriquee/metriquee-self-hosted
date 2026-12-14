@@ -1,0 +1,22 @@
+/* AppSettingsPage: styles moved out of inline style attributes (4.3). */
+
+.box {
+  padding: 18px var(--page-pad-x) 40px;
+  max-width: 840px;
+}
+
+.box2 {
+  margin-bottom: 18px;
+}
+
+.appSettings {
+  margin: 0;
+  font-size: var(--fs-subtitle);
+  font-weight: var(--fw-bold);
+}
+
+.text {
+  margin: 4px 0 0;
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+}

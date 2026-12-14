@@ -1,0 +1,222 @@
+/* LogsPage: styles moved out of inline style attributes (4.3). */
+
+.box {
+  padding: 18px var(--page-pad-x) 40px;
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.logs {
+  margin: 0;
+  font-size: var(--fs-subtitle);
+  font-weight: var(--fw-bold);
+}
+
+.text {
+  margin: 4px 0 0;
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--fs-caption);
+  padding: 6px 11px;
+}
+
+.row2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  border-radius: var(--r-lg);
+  font-size: var(--fs-caption);
+}
+
+.traceId {
+  font-weight: var(--fw-bold);
+}
+
+.box2 {
+  flex: 1;
+}
+
+.showAll {
+  font-size: var(--fs-caption);
+}
+
+.row3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.box3 {
+  position: relative;
+  width: 240px;
+}
+
+.input {
+  width: 100%;
+  padding: 7px 10px 7px 31px;
+  font-size: var(--fs-caption);
+}
+
+.input2 {
+  width: 220px;
+  padding: 7px 10px;
+  font-size: var(--fs-caption);
+}
+
+.input3 {
+  width: 200px;
+  padding: 7px 10px;
+  font-size: var(--fs-caption);
+}
+
+.box4 {
+  margin-left: auto;
+}
+
+.table {
+  /* clips the rounded corners; rows wider than the card scroll sideways */
+  overflow: auto hidden;
+}
+
+.grid {
+  display: grid;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.box6 {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.box7 {
+  padding: 16px;
+}
+
+.box8 {
+  padding: 12px;
+  text-align: center;
+}
+
+.logRowBox {
+  border-bottom: 1px solid var(--border);
+}
+
+.logRowButton {
+  display: grid;
+  align-items: center;
+  width: 100%;
+  padding: 7px 14px;
+  border: none;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+
+.logRowTimestamp {
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+}
+
+.logRowLevel {
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+}
+
+.logRowCategory {
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-right: 10px;
+}
+
+.logRowText {
+  font-size: var(--fs-caption);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-right: 10px;
+}
+
+.logRowText2 {
+  color: var(--err-text);
+}
+
+.logRowText3 {
+  padding: 10px 14px 14px;
+  background: var(--surface-2);
+  font-size: var(--fs-caption);
+}
+
+.logRowMessage {
+  margin: 0 0 10px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.logRowGrid {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 4px 12px;
+  margin: 0;
+}
+
+.logRowRow {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.logRowException {
+  margin: 10px 0 0;
+  padding: 10px;
+  max-height: 360px;
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  color: var(--err-text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.metaK {
+  color: var(--text-3);
+}
+
+.metaV {
+  margin: 0;
+  word-break: break-word;
+}
+
+/* The table's columns: the header and every row share them. Narrower than 820px, the card scrolls sideways. */
+.cols {
+  grid-template-columns: 150px 92px 220px 1fr 22px;
+  min-width: 820px;
+}

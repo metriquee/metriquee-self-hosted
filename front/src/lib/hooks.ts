@@ -59,6 +59,7 @@ import type {
   UpdateIssueRequest,
   UpdateRuleRequest,
   VersionResponse,
+  ConnectionInfo,
   ChannelSecrets,
   CreatedLink,
   InviteInfo,
@@ -445,7 +446,8 @@ export function useAddComment(appId: string) {
 
 export interface SearchFilters {
   q?: string;
-  type?: string; // http | exception | metrics | health
+  types?: string[]; // http, exception, log, health; all when absent
+  minLevel?: string; // log hits of this level and above
   path?: string;
   method?: string;
   status?: string;
@@ -471,7 +473,8 @@ export function useSearch(
         env,
         release,
         q: filters.q,
-        type: filters.type,
+        type: filters.types?.join(","),
+        minLevel: filters.minLevel,
         path: filters.path,
         method: filters.method,
         status: filters.status,
@@ -790,6 +793,15 @@ export function useVersion() {
     staleTime: Infinity,
     gcTime: Infinity,
     retry: false,
+  });
+}
+
+// Settings → Connection. The address follows the one the browser used, so it is fetched per visit.
+export function useConnection() {
+  return useQuery({
+    queryKey: ["connection"],
+    queryFn: ({ signal }) => api.get<ConnectionInfo>("/api/connection", undefined, signal),
+    staleTime: Infinity,
   });
 }
 

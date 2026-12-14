@@ -1,0 +1,96 @@
+/* Chart chrome that uPlot does not draw itself: the hover tooltip, the empty state and the status bars. */
+
+.tip {
+  position: absolute;
+  z-index: 10;
+  pointer-events: none;
+  display: none;
+  min-width: 120px;
+  padding: 7px 9px;
+  border-radius: var(--r-md);
+  background: var(--mq-ink-deep);
+  color: var(--mq-canvas);
+  box-shadow: var(--elev-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-caption);
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.tipTime {
+  opacity: 0.7;
+  margin-bottom: 2px;
+}
+
+.tipRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tipSwatch {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-circle);
+  flex: none;
+}
+
+.tipValue {
+  margin-left: auto;
+  padding-left: 12px;
+  font-weight: var(--fw-bold);
+}
+
+.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--border);
+  border-radius: var(--r-lg);
+  color: var(--text-3);
+  font-size: var(--fs-caption);
+}
+
+.bars {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bar {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.barTrack {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  border-bottom: 1px solid var(--border);
+}
+
+.barFill {
+  width: 100%;
+  min-height: 2px;
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
+}
+
+.barValue {
+  font-family: var(--font-mono);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+}
+
+.barLabel {
+  font-family: var(--font-mono);
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+}

@@ -1,0 +1,52 @@
+/* RetentionFields: styles moved out of inline style attributes (4.3). */
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 92px 110px;
+  gap: 8px 10px;
+  align-items: center;
+}
+
+.box {
+  display: contents;
+}
+
+.label {
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+}
+
+.hint {
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.input {
+  width: 64px;
+  padding: 6px 8px;
+  font-size: var(--fs-caption);
+}
+
+.label2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+}
+
+.text {
+  margin-top: 12px;
+  padding: 9px 12px;
+  background: var(--warn-soft);
+  border: 1px solid var(--warn);
+  border-radius: var(--r-lg);
+  font-size: var(--fs-caption);
+  line-height: 1.5;
+}

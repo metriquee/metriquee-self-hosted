@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { useParams } from "react-router-dom";
-import { useApp, usePalette } from "../lib/appContext";
+import { usePalette } from "../lib/appContext";
 import { useDeleteSlo, useRole, useSaveSlo, useSlo, useSlos } from "../lib/hooks";
-import { fmtNum } from "../lib/format";
+import { fmtNum, plural } from "../lib/format";
 import type { Slo, SloInput } from "../lib/types";
-import { Chart } from "../components/Chart";
+import { TimeChart } from "../components/charts/TimeChart";
+import { epochSeconds } from "../lib/series";
 import { Card, EmptyState, ProblemBanner, Skeleton } from "../components/ui";
+import css from "./SlosPage.module.css";
 
 const EMPTY: SloInput = {
   name: "",
@@ -31,7 +33,7 @@ function budgetColor(v: number | null) {
 
 export function describeSlo(s: Pick<Slo, "kind" | "objectivePercent" | "latencyMs" | "windowDays">): string {
   const what = s.kind === "latency" ? `faster than ${s.latencyMs} ms` : "without a 5xx";
-  return `${s.objectivePercent}% of requests ${what}, over ${s.windowDays} days`;
+  return `${s.objectivePercent}% of requests ${what}, over ${plural(s.windowDays, "day")}`;
 }
 
 // An app's service level objectives over its own requests, with the error budget left.
@@ -43,19 +45,19 @@ export function SlosPage() {
   const [open, setOpen] = useState<string | null>(null);
 
   return (
-    <div style={{ padding: "18px 22px 40px", maxWidth: 1100 }}>
-      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 14 }}>
+    <div className={css.box}>
+      <div className={css.row}>
         <div>
-          <h1 style={{ margin: 0, fontSize: "var(--fs-subtitle)", fontWeight: "var(--fw-bold)" }}>SLOs</h1>
-          <p style={{ margin: "4px 0 0", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
+          <h1 className={css.slos}>SLOs</h1>
+          <p className={css.text}>
             Objectives over this app's own requests (sampled ones count by their weight). Alert on a fast burn with the
             "SLO fast burn" rule.
           </p>
         </div>
         {canEdit && editing === null && (
           <button
-            className="btn btn-primary"
-            style={{ fontSize: "var(--fs-caption)" }}
+            className={`btn btn-primary ${css.addSlo}`}
+
             onClick={() => setEditing("new")}
           >
             Add SLO
@@ -76,32 +78,18 @@ export function SlosPage() {
           <EmptyState title="No SLOs yet" hint="For example: 99.9% of requests without a 5xx over 30 days." />
         </Card>
       ) : (
-        <Card style={{ overflow: "hidden" }}>
+        <Card className={css.box2}>
           {slos.data!.map((s) => (
-            <div key={s.id} style={{ borderBottom: "1px solid var(--border)" }}>
+            <div key={s.id} className={css.box3}>
               <button
                 onClick={() => setOpen((o) => (o === s.id ? null : s.id))}
                 aria-expanded={open === s.id}
-                className="row-hover"
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "1fr 110px 130px 110px 110px",
-                  gap: 10,
-                  alignItems: "center",
-                  width: "100%",
-                  padding: "10px 14px",
-                  border: "none",
-                  background: open === s.id ? "var(--surface-2)" : "none",
-                  color: "var(--text)",
-                  cursor: "pointer",
-                  textAlign: "left",
-                  font: "inherit",
-                  fontSize: "var(--fs-caption)",
-                }}
+                className={`row-hover ${css.button}`}
+                style={{ background: open === s.id ? "var(--surface-2)" : "none" }}
               >
-                <span style={{ minWidth: 0 }}>
-                  <div style={{ fontWeight: "var(--fw-bold)" }}>{s.name}</div>
-                  <div style={{ color: "var(--text-3)" }}>
+                <span className={css.box4}>
+                  <div className={css.name}>{s.name}</div>
+                  <div className={css.text2}>
                     {describeSlo(s)}
                     {s.route ? ` · ${s.method ?? ""} ${s.route}` : ""}
                     {s.environment ? ` · ${s.environment}` : ""}
@@ -116,7 +104,7 @@ export function SlosPage() {
                 <Stat
                   label="Burn (1h)"
                   value={s.burnRate1h == null ? "—" : `${s.burnRate1h.toFixed(1)}×`}
-                  color={s.burnRate1h != null && s.burnRate1h >= 1 ? "var(--warn)" : undefined}
+                  color={s.burnRate1h != null && s.burnRate1h >= 1 ? "var(--warn-text)" : undefined}
                 />
                 <Stat label="Requests" value={fmtNum(s.requests)} />
               </button>
@@ -134,59 +122,65 @@ export function SlosPage() {
 function Stat({ label, value, color }: { label: string; value: string; color?: string }) {
   return (
     <span>
-      <div style={{ color: "var(--text-3)" }}>{label}</div>
-      <span style={{ color: color ?? "var(--text)", fontWeight: "var(--fw-bold)" }}>{value}</span>
+      <div className={css.text2}>{label}</div>
+      <span className={css.name} style={{ color: color ?? "var(--text)" }}>
+        {value}
+      </span>
     </span>
   );
 }
 
 function SloDetail({ appId, id, onEdit }: { appId: string; id: string; onEdit?: () => void }) {
-  const { theme } = useApp();
   const pal = usePalette();
   const slo = useSlo(appId, id);
   const remove = useDeleteSlo(appId);
   const points = slo.data?.series ?? [];
 
   return (
-    <div style={{ padding: "12px 14px 16px", background: "var(--surface-2)", fontSize: "var(--fs-caption)" }}>
+    <div className={css.sloDetailText}>
       {slo.isLoading ? (
         <Skeleton height={160} />
       ) : slo.error ? (
         <ProblemBanner error={slo.error} />
       ) : points.length === 0 ? (
-        <div style={{ color: "var(--text-3)" }}>No requests in the window yet.</div>
+        <div className={css.text2}>No requests in the window yet.</div>
       ) : (
         <>
-          <div style={{ color: "var(--text-3)", marginBottom: 4 }}>
+          <div className={css.sloDetailText2}>
             Error budget left over the window (100% = untouched, below 0 = objective missed)
           </div>
-          <Chart
-            kind="area"
+          <TimeChart
+            area
+            min0={false}
             height={160}
-            line={pal.accent}
-            theme={theme}
+            title="Error budget left"
             unit="%"
-            data={{ x: points.map((p) => p.t), y: points.map((p) => p.budgetRemainingPercent) }}
+            data={{
+              t: epochSeconds(points.map((p) => p.t)),
+              lines: [{ name: "Budget left", color: pal.accent, values: points.map((p) => p.budgetRemainingPercent) }],
+            }}
           />
-          <div style={{ color: "var(--text-3)", margin: "10px 0 4px" }}>Good requests per hour</div>
-          <Chart
-            kind="line"
+          <div className={css.sloDetailText3}>Good requests per hour</div>
+          <TimeChart
+            min0={false}
             height={110}
-            line={pal.accent}
-            theme={theme}
+            title="Good requests per hour"
             unit="%"
-            data={{ x: points.map((p) => p.t), y: points.map((p) => p.compliancePercent) }}
+            data={{
+              t: epochSeconds(points.map((p) => p.t)),
+              lines: [{ name: "Good", color: pal.accent, values: points.map((p) => p.compliancePercent) }],
+            }}
           />
         </>
       )}
       {onEdit && (
-        <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-          <button className="btn" style={{ fontSize: "var(--fs-caption)" }} onClick={onEdit}>
+        <div className={css.sloDetailRow}>
+          <button className={`btn ${css.addSlo}`} onClick={onEdit}>
             Edit
           </button>
           <button
-            className="btn"
-            style={{ fontSize: "var(--fs-caption)", color: "var(--err)" }}
+            className={`btn ${css.sloDetailDelete}`}
+
             disabled={remove.isPending}
             onClick={() => {
               if (window.confirm("Delete this SLO?")) remove.mutate(id);
@@ -225,9 +219,9 @@ function SloForm({ appId, slo, onDone }: { appId: string; slo: Slo | null; onDon
   };
 
   return (
-    <Card style={{ padding: 16, marginBottom: 14 }}>
-      <form onSubmit={submit} style={{ fontSize: "var(--fs-caption)" }}>
-        <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr 1fr 1fr", gap: 10, marginBottom: 10 }}>
+    <Card className={css.sloFormBox}>
+      <form onSubmit={submit} className={css.addSlo}>
+        <div className={css.sloFormGrid}>
           <Field label="Name">
             <input value={form.name} maxLength={64} onChange={(e) => set("name", e.target.value)} style={input} />
           </Field>
@@ -268,7 +262,7 @@ function SloForm({ appId, slo, onDone }: { appId: string; slo: Slo | null; onDon
             </select>
           </Field>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr", gap: 10, marginBottom: 12 }}>
+        <div className={css.sloFormGrid2}>
           <Field label="Only this route (optional)">
             <input
               value={form.route ?? ""}
@@ -295,20 +289,15 @@ function SloForm({ appId, slo, onDone }: { appId: string; slo: Slo | null; onDon
           </Field>
         </div>
         {save.error && (
-          <div style={{ marginBottom: 10 }}>
+          <div className={css.sloFormBox2}>
             <ProblemBanner error={save.error} />
           </div>
         )}
-        <div style={{ display: "flex", gap: 8 }}>
-          <button
-            type="submit"
-            className="btn btn-primary"
-            disabled={save.isPending}
-            style={{ fontSize: "var(--fs-caption)" }}
-          >
+        <div className={css.sloFormRow}>
+          <button type="submit" className={`btn btn-primary ${css.addSlo}`} disabled={save.isPending}>
             {save.isPending ? "Saving…" : slo ? "Save" : "Add SLO"}
           </button>
-          <button type="button" className="btn" onClick={onDone} style={{ fontSize: "var(--fs-caption)" }}>
+          <button type="button" className={`btn ${css.addSlo}`} onClick={onDone}>
             Cancel
           </button>
         </div>
@@ -319,8 +308,8 @@ function SloForm({ appId, slo, onDone }: { appId: string; slo: Slo | null; onDon
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <label style={{ display: "block" }}>
-      <span style={{ display: "block", color: "var(--text-3)", marginBottom: 4 }}>{label}</span>
+    <label className={css.fieldLabel}>
+      <span className={css.fieldLabel2}>{label}</span>
       {children}
     </label>
   );

@@ -3,21 +3,11 @@
 import type { CSSProperties, ReactNode } from "react";
 import { ApiError } from "../lib/api";
 import { Icon } from "./Icon";
+import { cx } from "../lib/cx";
+import css from "./ui.module.css";
 
 export function Spinner({ size = 18 }: { size?: number }) {
-  return (
-    <span
-      style={{
-        display: "inline-block",
-        width: size,
-        height: size,
-        border: "2px solid var(--border-2)",
-        borderTopColor: "var(--accent)",
-        borderRadius: "50%",
-        animation: "mq-spin .7s linear infinite",
-      }}
-    />
-  );
+  return <span className={css.spinnerBox} style={{ width: size, height: size }} />;
 }
 
 export function Skeleton({
@@ -32,9 +22,17 @@ export function Skeleton({
   return <div className="mq-skel" style={{ height, width, ...style }} />;
 }
 
-export function Card({ children, style }: { children: ReactNode; style?: CSSProperties }) {
+export function Card({
+  children,
+  className,
+  style,
+}: {
+  children: ReactNode;
+  className?: string;
+  style?: CSSProperties;
+}) {
   return (
-    <div className="card" style={style}>
+    <div className={className ? `card ${className}` : "card"} style={style}>
       {children}
     </div>
   );
@@ -42,20 +40,9 @@ export function Card({ children, style }: { children: ReactNode; style?: CSSProp
 
 export function CardHeader({ title, right }: { title: ReactNode; right?: ReactNode }) {
   return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 12,
-        padding: "14px 20px",
-        borderBottom: "1px solid var(--border)",
-      }}
-    >
+    <div className={css.cardHeaderRow}>
       {/* body-sm-bold — the shared weight for card headers and pill labels */}
-      <span style={{ fontSize: "var(--fs-sm)", fontWeight: "var(--fw-bold)", letterSpacing: "var(--ls-sm)" }}>
-        {title}
-      </span>
+      <h2 className={css.cardHeaderTitle}>{title}</h2>
       {right}
     </div>
   );
@@ -63,32 +50,11 @@ export function CardHeader({ title, right }: { title: ReactNode; right?: ReactNo
 
 export function PageHeader({ title, subtitle, right }: { title: ReactNode; subtitle?: ReactNode; right?: ReactNode }) {
   return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "flex-end",
-        justifyContent: "space-between",
-        marginBottom: "var(--sp-xl)",
-        gap: 12,
-      }}
-    >
+    <div className={css.pageHeaderRow}>
       <div>
         {/* heading-md at the 500 display weight */}
-        <h1 style={{ margin: 0, fontSize: "var(--fs-h2)", fontWeight: "var(--fw-medium)", lineHeight: "var(--lh-h2)" }}>
-          {title}
-        </h1>
-        {subtitle && (
-          <p
-            style={{
-              margin: "6px 0 0",
-              fontSize: "var(--fs-sm)",
-              letterSpacing: "var(--ls-sm)",
-              color: "var(--text-2)",
-            }}
-          >
-            {subtitle}
-          </p>
-        )}
+        <h1 className={css.pageHeaderTitle}>{title}</h1>
+        {subtitle && <p className={css.pageHeaderSubtitle}>{subtitle}</p>}
       </div>
       {right}
     </div>
@@ -98,14 +64,8 @@ export function PageHeader({ title, subtitle, right }: { title: ReactNode; subti
 export function StatusDot({ color, pulse, size = 8 }: { color: string; pulse?: boolean; size?: number }) {
   return (
     <span
-      style={{
-        width: size,
-        height: size,
-        borderRadius: "50%",
-        background: color,
-        flex: "none",
-        animation: pulse ? "mq-pulse 2s infinite" : undefined,
-      }}
+      className={css.statusDotBox}
+      style={{ width: size, height: size, background: color, animation: pulse ? "mq-pulse 2s infinite" : undefined }}
     />
   );
 }
@@ -124,21 +84,7 @@ export function Badge({
   mono?: boolean;
 }) {
   return (
-    <span
-      className={mono ? "mono" : undefined}
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        fontSize: "var(--fs-caption)",
-        lineHeight: "var(--lh-caption)",
-        fontWeight: "var(--fw-bold)",
-        padding: "4px 10px",
-        borderRadius: "var(--r-full)",
-        background: soft,
-        color,
-        whiteSpace: "nowrap",
-      }}
-    >
+    <span className={cx(mono ? "mono" : undefined, css.badgeRow)} style={{ background: soft, color }}>
       {children}
     </span>
   );
@@ -146,19 +92,13 @@ export function Badge({
 
 export function EmptyState({ title, hint, action }: { title: string; hint?: string; action?: ReactNode }) {
   return (
-    <div style={{ padding: "48px 20px", textAlign: "center" }}>
-      <div style={{ display: "inline-flex", marginBottom: 12, color: "var(--mq-stone)" }}>
+    <div className={css.emptyStateBox}>
+      <div className={css.emptyStateRow}>
         <Icon name="requests" size={32} strokeWidth={1.4} />
       </div>
-      <div style={{ fontSize: "var(--fs-subtitle)", fontWeight: "var(--fw-bold)", color: "var(--text-2)" }}>
-        {title}
-      </div>
-      {hint && (
-        <div style={{ fontSize: "var(--fs-sm)", letterSpacing: "var(--ls-sm)", color: "var(--text-3)", marginTop: 6 }}>
-          {hint}
-        </div>
-      )}
-      {action && <div style={{ marginTop: "var(--sp-base)" }}>{action}</div>}
+      <div className={css.emptyStateTitle}>{title}</div>
+      {hint && <div className={css.emptyStateHint}>{hint}</div>}
+      {action && <div className={css.emptyStateAction}>{action}</div>}
     </div>
   );
 }
@@ -168,36 +108,19 @@ export function ProblemBanner({ error, onRetry }: { error: unknown; onRetry?: ()
   const title = error instanceof ApiError ? error.title : "Something went wrong";
   const detail = error instanceof Error ? ((error as ApiError).detail ?? error.message) : String(error);
   return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "flex-start",
-        gap: 12,
-        padding: "16px 20px",
-        border: "1px solid var(--err)",
-        background: "var(--err-soft)",
-        borderRadius: "var(--r-xl)",
-        color: "var(--text)",
-      }}
-    >
-      <span style={{ color: "var(--err)", flex: "none", marginTop: 1 }}>
+    <div className={css.problemBannerRow}>
+      <span className={css.problemBannerText}>
         <Icon name="exceptions" size={18} stroke="var(--err)" strokeWidth={2} />
       </span>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: "var(--fs-subtitle)", fontWeight: "var(--fw-bold)" }}>
+      <div className={css.problemBannerBox}>
+        <div className={css.problemBannerText2}>
           {status ? `${status} · ` : ""}
           {title}
         </div>
-        {detail && (
-          <div
-            style={{ fontSize: "var(--fs-sm)", letterSpacing: "var(--ls-sm)", color: "var(--text-2)", marginTop: 4 }}
-          >
-            {detail}
-          </div>
-        )}
+        {detail && <div className={css.problemBannerDetail}>{detail}</div>}
       </div>
       {onRetry && (
-        <button className="btn btn-ghost" onClick={onRetry} style={{ flex: "none" }}>
+        <button className={`btn btn-ghost ${css.problemBannerRetry}`} onClick={onRetry}>
           Retry
         </button>
       )}
@@ -217,31 +140,15 @@ export function Segmented({
   colorFor?: (v: string) => string;
 }) {
   return (
-    <div
-      style={{
-        display: "flex",
-        gap: 2,
-        background: "var(--surface-2)",
-        border: "1px solid var(--border)",
-        borderRadius: "var(--r-lg)",
-        padding: 2,
-      }}
-    >
+    <div className={css.segmentedRow}>
       {options.map((o) => {
         const active = value === o;
         return (
           <button
             key={o}
             onClick={() => onChange(o)}
-            className="mono"
+            className={`mono ${css.segmentedO}`}
             style={{
-              padding: "5px 9px",
-              border: "none",
-              borderRadius: "var(--r-md)",
-              cursor: "pointer",
-              font: "inherit",
-              fontSize: "var(--fs-caption)",
-              fontWeight: "var(--fw-bold)",
               background: active ? "var(--surface)" : "transparent",
               color: active ? (colorFor ? colorFor(o) : "var(--text)") : "var(--text-3)",
             }}

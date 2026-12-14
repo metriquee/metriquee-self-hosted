@@ -1,0 +1,144 @@
+/* TraceWaterfall: styles moved out of inline style attributes (4.3). */
+
+.box {
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+
+.text {
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+}
+
+.text2 {
+  color: var(--err-text);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 38%) 1fr 70px;
+  font-size: var(--fs-caption);
+}
+
+.span {
+  padding: 6px 16px;
+  color: var(--text-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.text3 {
+  position: relative;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-3);
+}
+
+.box2 {
+  position: absolute;
+  top: 6px;
+  white-space: nowrap;
+}
+
+.box3 {
+  border-bottom: 1px solid var(--border);
+}
+
+.button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  min-width: 0;
+}
+
+.box4 {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex: none;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.service {
+  color: var(--text-3);
+  white-space: nowrap;
+  flex: none;
+}
+
+.box5 {
+  position: relative;
+  border-bottom: 1px solid var(--border);
+}
+
+.box6 {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  min-width: 2px;
+  height: 10px;
+  border-radius: 2px;
+  opacity: 0.85;
+}
+
+.durationMs {
+  padding: 6px 12px 6px 0;
+  text-align: right;
+  border-bottom: 1px solid var(--border);
+}
+
+.spanDetailBox {
+  grid-column: 1 / -1;
+  padding: 10px 16px 14px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.spanDetailAttributes {
+  font-weight: var(--fw-bold);
+  margin: 10px 0 4px;
+}
+
+.spanDetailBox2 {
+  margin-bottom: 6px;
+}
+
+.spanDetailTimestamp {
+  color: var(--text-3);
+}
+
+.keyValuesGrid {
+  display: grid;
+  grid-template-columns: minmax(120px, 220px) 1fr;
+  gap: 2px 12px;
+}
+
+.keyValuesK {
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+
+.keyValuesV {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 160px;
+  overflow: auto;
+}
+
+/* Phone: the span names give the bars more room. */
+@media (max-width: 640px) {
+  .grid {
+    grid-template-columns: minmax(110px, 34%) 1fr 56px;
+  }
+  .keyValuesGrid {
+    grid-template-columns: 1fr;
+  }
+}

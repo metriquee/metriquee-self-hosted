@@ -34,6 +34,7 @@ public static class QueryEndpoints
         AlertEndpoints.Map(api);
         DeadLetterEndpoints.Map(api);
         SystemEndpoints.Map(api);
+        ClientErrorEndpoints.Map(api);
         MapAdmin(api);
 
         return app;
@@ -494,13 +495,32 @@ public static class QueryEndpoints
     {
         // Full-text + filterable search over the Elasticsearch log-events index. Always scoped to the
         // resolved app's key server-side. `q` is full-text (with highlights); the rest are exact filters.
+        // `type` is a comma list of kinds (all when absent); `minLevel` keeps log hits of that level and above.
         api.MapGet("/apps/{appId}/search", async Task<IResult> (
-            string appId, string? q, string? type, string? path, string? method, string? status,
+            string appId, string? q, string? type, string? minLevel, string? path, string? method, string? status,
             string? traceId, string? from, string? to, string? env, string? release, string? cursor, int? limit,
             AppRegistry registry, SearchReads search, IOptions<QueryLimitsSettings> limits, CancellationToken ct) =>
         {
             if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
             if (!TryRange(from, to, limits.Value, out var range, out var rangeError)) return rangeError;
+
+            IReadOnlyList<string>? types = null;
+            if (!string.IsNullOrWhiteSpace(type))
+            {
+                types = type.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Select(t => t.ToLowerInvariant()).Distinct().ToList();
+                if (types.FirstOrDefault(t => !SearchReads.EventTypes.Contains(t)) is { } unknown)
+                    return ApiResults.BadRequest(
+                        $"Unknown type '{unknown}'; allowed: {string.Join(",", SearchReads.EventTypes)}.");
+            }
+
+            IReadOnlyList<string>? levels = null;
+            if (!string.IsNullOrWhiteSpace(minLevel))
+            {
+                if (LogLevels.Normalize(minLevel) is not { } min)
+                    return ApiResults.BadRequest($"Unknown level '{minLevel}'.");
+                levels = LogLevels.AtLeast(min);
+            }
 
             StatusFilter? statusFilter = null;
             if (!string.IsNullOrEmpty(status))
@@ -510,7 +530,7 @@ public static class QueryEndpoints
                 statusFilter = parsed;
             }
 
-            var page = await search.SearchAsync(resolved.AppId, range, q, type, path, method, statusFilter,
+            var page = await search.SearchAsync(resolved.AppId, range, q, types, levels, path, method, statusFilter,
                 traceId, env, release, cursor, ResolveLimit(limit, limits.Value), ct);
             return Results.Ok(page);
         });
@@ -617,6 +637,18 @@ public static class QueryEndpoints
             version = build.Version,
             revision = build.Revision
         }));
+
+        // Settings → Connection: where apps send telemetry and the shape of the connection string they need.
+        api.MapGet("/connection", (IngestBaseUrlResolver ingest) =>
+        {
+            var url = ingest.Resolve();
+            return Results.Ok(new
+            {
+                ingestUrl = url,
+                connectionStringFormat = ConnectionStrings.Template(url),
+                configKey = "Metriquee:Sender:ConnectionString"
+            });
+        });
 
         // Settings → Storage: the default retention, each app's retention and how much it stores.
         api.MapGet("/storage", async (StorageReads storage, CancellationToken ct) =>

@@ -1,0 +1,17 @@
+/* App: styles moved out of inline style attributes (4.3). */
+
+.fullPageRow {
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  padding: 24px;
+}
+
+.fullPageRow2 {
+  max-width: 480px;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}

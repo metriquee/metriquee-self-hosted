@@ -1,0 +1,240 @@
+/* SystemStatusPage: styles moved out of inline style attributes (4.3). */
+
+.box {
+  padding: 18px var(--page-pad-x) 40px;
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.systemStatus {
+  margin: 0;
+  font-size: var(--fs-subtitle);
+  font-weight: var(--fw-bold);
+}
+
+.text {
+  margin: 4px 0 0;
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+}
+
+.statusBodyBox {
+  padding: 12px 18px;
+  margin-bottom: 14px;
+}
+
+.statusBodyRow {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 4px 0;
+}
+
+.statusBodyComponent {
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-sm);
+}
+
+.statusBodyMessage {
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+.statusBodyGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.levelBadgeRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+  white-space: nowrap;
+}
+
+.servicesBox {
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+
+.table {
+  /* clips the rounded corners; rows wider than the card scroll sideways */
+  overflow: auto hidden;
+  margin-bottom: 14px;
+}
+
+.servicesGrid {
+  display: grid;
+  padding: 8px 20px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.instanceRowGrid {
+  display: grid;
+  align-items: center;
+  padding: 9px 20px;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-caption);
+}
+
+.instanceRowStack {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.instanceRowInstance {
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.instanceRowDetails {
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.instanceRowBox {
+  text-align: right;
+}
+
+.dependencyBox {
+  overflow: hidden;
+}
+
+.dependencyBox2 {
+  padding: 10px 20px 14px;
+}
+
+.dependencyMessage {
+  margin: 0 0 8px;
+  font-size: var(--fs-caption);
+}
+
+.dependencyGrid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 5px 14px;
+  margin: 0;
+}
+
+.rowK {
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+}
+
+.rowV {
+  margin: 0;
+  font-size: var(--fs-caption);
+  text-align: right;
+}
+
+.hostBox {
+  padding: 12px 20px 16px;
+}
+
+.hostMessage {
+  margin: 0 0 10px;
+  font-size: var(--fs-caption);
+}
+
+.hostGrid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.hostLabel {
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.hostValue {
+  font-size: var(--fs-h3);
+  font-weight: var(--fw-bold);
+  margin-top: 4px;
+}
+
+.hostHint {
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+}
+
+.hostGrid2 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+
+.hostText {
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+  margin-bottom: 4px;
+}
+
+.jobsFailed {
+  color: var(--err-text);
+}
+
+.jobsText {
+  margin: 0;
+  padding: 14px 20px;
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+}
+
+.jobsGrid {
+  display: grid;
+  grid-template-columns: 1fr 200px 90px;
+  padding: 9px 20px;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-caption);
+}
+
+.jobsText2 {
+  color: var(--text-2);
+}
+
+/* The table's columns: the header and every row share them. Narrower than 1000px, the card scrolls sideways. */
+.cols {
+  grid-template-columns: 190px 110px 110px 90px 80px 90px 90px 1fr 70px;
+  min-width: 1000px;
+}
+
+/* Tablet: KPI tiles two by two, charts one under another. Phone: one column. */
+@media (max-width: 1023px) {
+  .hostGrid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .statusBodyGrid,
+  .hostGrid,
+  .hostGrid2 {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .jobsGrid {
+    grid-template-columns: 1fr auto;
+  }
+}

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useApps, useRole } from "../lib/hooks";
-import { healthMeta, relTime } from "../lib/format";
+import { useApps, useDimensions, useRole } from "../lib/hooks";
+import { fmtDateTime, healthMeta, plural, relTime } from "../lib/format";
 import { RegisterAppModal } from "../components/RegisterAppModal";
 import { EditAppModal } from "../components/EditAppModal";
 import { DeleteAppDialog } from "../components/DeleteAppDialog";
@@ -9,6 +9,7 @@ import { AppKeysModal } from "../components/AppKeysModal";
 import { Icon } from "../components/Icon";
 import { Card, EmptyState, ProblemBanner, Skeleton } from "../components/ui";
 import type { AppSummary } from "../lib/types";
+import css from "./AppsPage.module.css";
 
 export function AppsPage() {
   const navigate = useNavigate();
@@ -20,27 +21,21 @@ export function AppsPage() {
   const [keysApp, setKeysApp] = useState<AppSummary | null>(null);
 
   return (
-    <div style={{ padding: "18px 22px 40px" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+    <div className={css.box}>
+      <div className={css.row}>
         <div>
-          <h1 style={{ margin: 0, fontSize: "var(--fs-subtitle)", fontWeight: "var(--fw-bold)" }}>Applications</h1>
-          <p style={{ margin: "4px 0 0", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
-            {data?.length ?? 0} apps known to this ingest API
-          </p>
+          <h1 className={css.applications}>Applications</h1>
+          <p className={css.text}>{plural(data?.length ?? 0, "app")} registered</p>
         </div>
         {canEdit && (
-          <button
-            onClick={() => setRegisterOpen(true)}
-            className="btn btn-primary"
-            style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "8px 14px" }}
-          >
+          <button onClick={() => setRegisterOpen(true)} className={`btn btn-primary ${css.button}`}>
             <Icon name="plus" size={15} stroke="#fff" strokeWidth={2.2} /> Register app
           </button>
         )}
       </div>
 
       {isLoading ? (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 12 }}>
+        <div className={css.grid}>
           {Array.from({ length: 4 }).map((_, i) => (
             <Skeleton key={i} height={150} />
           ))}
@@ -54,11 +49,7 @@ export function AppsPage() {
             hint="Register an app to get its connection string, then put it in the app's Metriquee config."
             action={
               canEdit ? (
-                <button
-                  onClick={() => setRegisterOpen(true)}
-                  className="btn btn-primary"
-                  style={{ padding: "8px 14px" }}
-                >
+                <button onClick={() => setRegisterOpen(true)} className={`btn btn-primary ${css.registerApp}`}>
                   Register app
                 </button>
               ) : undefined
@@ -66,113 +57,46 @@ export function AppsPage() {
           />
         </Card>
       ) : (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 12 }}>
+        <div className={css.grid}>
           {data.map((a) => {
             if (a.status === "deleting") return <DeletingApp key={a.appId} app={a} />;
             const hm = healthMeta(a.currentHealth);
             return (
               // minWidth:0 lets the 1fr track shrink below its content width.
-              <div key={a.appId} className="card" style={{ padding: "16px 18px", minWidth: 0 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 11, marginBottom: 14 }}>
-                  <span
-                    style={{
-                      width: 10,
-                      height: 10,
-                      borderRadius: "50%",
-                      background: hm.color,
-                      boxShadow: `0 0 0 4px ${hm.soft}`,
-                      flex: "none",
-                    }}
-                  />
-                  <span style={{ fontSize: "var(--fs-body)", fontWeight: "var(--fw-bold)" }}>{a.name}</span>
-                  <span
-                    className="mono"
-                    style={{
-                      fontSize: "var(--fs-caption)",
-                      color: "var(--text-3)",
-                      padding: "2px 6px",
-                      borderRadius: "var(--r-sm)",
-                      background: "var(--surface-2)",
-                    }}
-                  >
-                    {a.env}
-                  </span>
-                  <span style={{ flex: 1 }} />
-                  <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", color: hm.color }}>
+              <div key={a.appId} className={`card ${css.box2}`}>
+                <div className={css.row2}>
+                  <span className={css.box3} style={{ background: hm.color, boxShadow: `0 0 0 4px ${hm.soft}` }} />
+                  <span className={css.name}>{a.name}</span>
+                  <AppEnvironments app={a} />
+                  <span className={css.box4} />
+                  <span className={css.label} style={{ color: hm.color }}>
                     {hm.label}
                   </span>
                 </div>
 
-                <div className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>
-                  appId {a.appId}
-                </div>
+                <div className={`mono ${css.text2}`}>appId {a.appId}</div>
 
-                <div
-                  className="mono"
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    marginTop: 11,
-                    fontSize: "var(--fs-caption)",
-                    color: "var(--text-3)",
-                  }}
-                >
-                  <span>last seen {relTime(a.lastSeenAt)}</span>
-                  <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+                <div className={`mono ${css.row3}`}>
+                  <span title={a.lastSeenAt ? fmtDateTime(a.lastSeenAt) : undefined}>
+                    {a.lastSeenAt ? `last event ${relTime(a.lastSeenAt)}` : "no events yet"}
+                  </span>
+                  <div className={css.row4}>
                     <>
-                      <button
-                        onClick={() => setKeysApp(a)}
-                        className="btn-ghost"
-                        title="Ingest keys"
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 5,
-                          fontSize: "var(--fs-caption)",
-                          color: "var(--text-2)",
-                        }}
-                      >
+                      <button onClick={() => setKeysApp(a)} className={`btn-ghost ${css.button2}`} title="Ingest keys">
                         <Icon name="apps" size={13} strokeWidth={2} /> Keys
                       </button>
                       {canEdit && (
                         <>
-                          <button
-                            onClick={() => setEditApp(a)}
-                            className="btn-ghost"
-                            title="Rename"
-                            style={{
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: 5,
-                              fontSize: "var(--fs-caption)",
-                              color: "var(--text-2)",
-                            }}
-                          >
+                          <button onClick={() => setEditApp(a)} className={`btn-ghost ${css.button2}`} title="Rename">
                             <Icon name="edit" size={13} strokeWidth={2} /> Edit
                           </button>
-                          <button
-                            onClick={() => setDeleteApp(a)}
-                            className="btn-ghost"
-                            title="Delete"
-                            style={{
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: 5,
-                              fontSize: "var(--fs-caption)",
-                              color: "var(--err)",
-                            }}
-                          >
+                          <button onClick={() => setDeleteApp(a)} className={`btn-ghost ${css.button3}`} title="Delete">
                             <Icon name="trash" size={13} strokeWidth={2} /> Delete
                           </button>
                         </>
                       )}
                     </>
-                    <button
-                      onClick={() => navigate(`/apps/${a.appId}/overview`)}
-                      className="btn-ghost"
-                      style={{ fontSize: "var(--fs-caption)", color: "var(--accent-2)" }}
-                    >
+                    <button onClick={() => navigate(`/apps/${a.appId}/overview`)} className={`btn-ghost ${css.open}`}>
                       Open →
                     </button>
                   </div>
@@ -192,40 +116,36 @@ export function AppsPage() {
 }
 
 // An app being deleted: its keys no longer work and the cleanup job's progress is shown until it is gone.
+// The environments the app has sent events from (its registered one until it has sent any).
+function AppEnvironments({ app }: { app: AppSummary }) {
+  const { data } = useDimensions(app.appId);
+  const envs = data?.environments.length ? data.environments : [app.env];
+  return (
+    <span className={css.appEnvironmentsRow}>
+      {envs.map((e) => (
+        <span key={e} className={`mono ${css.appEnvironmentsE}`}>
+          {e}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function DeletingApp({ app }: { app: AppSummary }) {
   const job = app.deleteJob;
   const pct = job && job.stepsTotal > 0 ? Math.round((job.stepsDone / job.stepsTotal) * 100) : 0;
   const failed = job?.status === "failed";
   return (
-    <div className="card" style={{ padding: "16px 18px", minWidth: 0, opacity: 0.85 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 11, marginBottom: 12 }}>
-        <span style={{ fontSize: "var(--fs-body)", fontWeight: "var(--fw-bold)", textDecoration: "line-through" }}>
-          {app.name}
-        </span>
-        <span
-          className="mono"
-          style={{
-            fontSize: "var(--fs-caption)",
-            color: "var(--text-3)",
-            padding: "2px 6px",
-            borderRadius: "var(--r-sm)",
-            background: "var(--surface-2)",
-          }}
-        >
-          {app.env}
-        </span>
-        <span style={{ flex: 1 }} />
-        <span
-          style={{
-            fontSize: "var(--fs-caption)",
-            fontWeight: "var(--fw-bold)",
-            color: failed ? "var(--err)" : "var(--warn)",
-          }}
-        >
+    <div className={`card ${css.deletingAppBox}`}>
+      <div className={css.deletingAppRow}>
+        <span className={css.deletingAppName}>{app.name}</span>
+        <span className={`mono ${css.appEnvironmentsE}`}>{app.env}</span>
+        <span className={css.box4} />
+        <span className={css.label} style={{ color: failed ? "var(--err-text)" : "var(--warn-text)" }}>
           {failed ? "Deletion failed" : "Deleting"}
         </span>
       </div>
-      <div role="status" style={{ fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
+      <div role="status" className={css.deletingAppText}>
         {failed
           ? `The cleanup stopped: ${job?.error ?? "unknown error"}. Delete the app again to retry.`
           : !job || job.status === "queued"
@@ -233,8 +153,8 @@ function DeletingApp({ app }: { app: AppSummary }) {
             : `Keys revoked. Deleting data… ${pct}%${job.currentStep ? ` (${job.currentStep})` : ""}`}
       </div>
       {!failed && (
-        <div style={{ marginTop: 8, height: 4, background: "var(--surface-3)", borderRadius: 2, overflow: "hidden" }}>
-          <div style={{ width: `${pct}%`, height: "100%", background: "var(--warn)", transition: "width .3s" }} />
+        <div className={css.deletingAppBox2}>
+          <div className={css.deletingAppBox3} style={{ width: `${pct}%` }} />
         </div>
       )}
     </div>

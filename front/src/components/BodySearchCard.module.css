@@ -1,0 +1,35 @@
+/* BodySearchCard: styles moved out of inline style attributes (4.3). */
+
+.box {
+  padding: 6px 18px 16px;
+  margin-bottom: 14px;
+}
+
+.box2 {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.search {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-bold);
+}
+
+.label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  font-size: var(--fs-sm);
+}
+
+.text {
+  margin: 8px 0 0 26px;
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+  line-height: 1.5;
+}
+
+.box3 {
+  margin-top: 10px;
+}

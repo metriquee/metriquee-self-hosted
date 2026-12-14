@@ -42,12 +42,12 @@ app reports as resource tags — see `GET .../dimensions`).
 | GET | `/api/apps/{appId}/overview` | Volume, RPS, 4xx/5xx rate, latency p50/p95/p99, health, CPU/mem. |
 | GET | `/api/apps/{appId}/http` | Filterable request list (`path,route,method,status,minDuration,user,tag,cursor,limit`); sampled requests carry a `weight` and every count sums it. |
 | GET | `/api/apps/{appId}/http/{eventId}` | Full request detail incl. headers + bodies. |
-| GET | `/api/apps/{appId}/endpoints` | Per `path`+`method`: count, error %, latency percentiles, throughput. |
+| GET | `/api/apps/{appId}/endpoints` | Per route template + `method`: count, 4xx % and 5xx %, latency percentiles, average RPS over the minutes with traffic. |
 | GET | `/api/apps/{appId}/exceptions` | Groups by `type`+`message` with workflow state (`type,path,status,assignee,cursor`). `status` = `open\|resolved\|ignored\|regressed\|unresolved`. |
 | GET | `/api/apps/{appId}/exceptions/{groupId}` | Group header + workflow + recent occurrences + inner chain + comments. |
 | PATCH | `/api/apps/{appId}/exceptions/{groupId}` | Update issue workflow: `{ status?, assignee?, resolvedInRelease?, ignoredUntil?, linkedIssueUrl? }` (`status` ∈ open/resolved/ignored; `assignee` `""`=clear). |
 | POST | `/api/apps/{appId}/exceptions/{groupId}/comments` | Append an operator comment: `{ text }`. |
-| GET | `/api/apps/{appId}/search` | Full-text + filterable search over the Elasticsearch `log-events` index: `q` (full-text, with highlights), `type` (`http\|exception\|metrics\|health`), `path`, `method`, `status`, `traceId`, `from`/`to`, `env`/`release`, `cursor`, `limit`. Hits: `{ id, timestamp, eventType, traceId, path, method, statusCode, durationMs, exceptionType?, exceptionMessage?, environment?, release?, host?, highlights[] }`. |
+| GET | `/api/apps/{appId}/search` | Full-text + filterable search over the Elasticsearch `log-events` index: `q` (full-text, with highlights), `type` (comma list of `http\|exception\|log\|health`), `minLevel` (log hits only), `path`, `method`, `status`, `traceId`, `from`/`to`, `env`/`release`, `cursor`, `limit`. Hits: `{ id, timestamp, eventType, traceId, path, method, statusCode, durationMs, exceptionType?, exceptionMessage?, environment?, release?, host?, highlights[] }`. |
 | GET | `/api/apps/{appId}/traces/{traceId}` | HTTP event + exceptions sharing a `traceId`. |
 | GET | `/api/apps/{appId}/metrics` | Time-bucketed series (`series=cpu,memory,gc,threadpool,rps&step=5m`). |
 | GET | `/api/apps/{appId}/health` | Current status + entries + timeline. |
@@ -58,6 +58,7 @@ app reports as resource tags — see `GET .../dimensions`).
 | GET / POST | `/api/apps/{appId}/alerts/rules` | List rules for an app (incl. global) / create one scoped to it. |
 | PUT / DELETE | `/api/alerts/rules/{id}` | Update / delete a rule. `conditionType` ∈ new-exception-issue, exception-regression, health-degraded, error-rate, latency-p95, no-data, cpu, memory. |
 | GET | `/api/apps/{appId}/alerts/history` | Fired / recovered alerts for an app, most-recent-first (`from`/`to`, `cursor`, `limit`). Each: `{ id, ruleName, conditionType, severity, summary, observed?, environment?, isRecovery, firedAt, deliveries[] }`; a delivery is `{ channelId, channelName, type, success, error? }`. |
+| GET | `/api/connection` | Settings → Connection: the ingest address and the shape of an app's connection string (`<api-key>` where the key goes). |
 | GET | `/api/storage` | Settings → Storage: default retention, every app's retention, estimated Mongo and search size. |
 | GET | `/api/admin/apps` | Read-only admin. |
 | GET | `/api/version` | Build this container is running (`version`, `revision`). Baked in at image build time; `0.0.0-dev` for source builds. Authenticated on purpose — an exact version is a targeting aid on a public instance. |

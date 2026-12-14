@@ -15,25 +15,10 @@ import {
 } from "../lib/hooks";
 import { ALERT_CONDITIONS, type AlertChannel, type AlertRule } from "../lib/types";
 import { Badge, Card, EmptyState, PageHeader, ProblemBanner, Skeleton } from "../components/ui";
+import { Dialog } from "../components/Dialog";
 import { Icon } from "../components/Icon";
 import { LIMITS } from "../lib/limits";
-
-const labelStyle: React.CSSProperties = {
-  display: "block",
-  fontSize: "var(--fs-caption)",
-  fontWeight: "var(--fw-bold)",
-  letterSpacing: ".04em",
-  textTransform: "uppercase",
-  color: "var(--text-3)",
-  marginBottom: 7,
-};
-// text-input — 44px box, matching the pill buttons' effective height.
-const inputStyle: React.CSSProperties = {
-  width: "100%",
-  padding: "11px 12px",
-  fontSize: "var(--fs-sm)",
-  marginBottom: 14,
-};
+import css from "./AlertsPage.module.css";
 
 // platform: about Metriquee itself (System status), not an app, so no app or environment.
 const CONDITION_META: Record<
@@ -59,13 +44,13 @@ function conditionLabel(t: string) {
 }
 
 function severityColor(s: string): { color: string; soft: string } {
-  if (s === "critical") return { color: "var(--err)", soft: "var(--err-soft)" };
-  if (s === "warning") return { color: "var(--warn)", soft: "var(--warn-soft)" };
-  return { color: "var(--info)", soft: "var(--info-soft)" };
+  if (s === "critical") return { color: "var(--err-text)", soft: "var(--err-soft)" };
+  if (s === "warning") return { color: "var(--warn-text)", soft: "var(--warn-soft)" };
+  return { color: "var(--info-text)", soft: "var(--info-soft)" };
 }
 
 function typeColor(t: string): { color: string; soft: string } {
-  if (t === "telegram") return { color: "var(--info)", soft: "var(--info-soft)" };
+  if (t === "telegram") return { color: "var(--info-text)", soft: "var(--info-soft)" };
   return { color: "var(--accent-2)", soft: "var(--accent-soft)" };
 }
 
@@ -78,14 +63,14 @@ export function AlertsPage() {
   const channelById = useMemo(() => new Map((channels.data ?? []).map((c) => [c.id, c])), [channels.data]);
 
   return (
-    <div style={{ padding: "18px 22px 40px", maxWidth: 920 }}>
+    <div className={css.box}>
       <PageHeader
         title="Alerts"
         subtitle="Notification channels and the rules that fire to them. Delivery runs in the worker."
       />
 
       {/* Channels */}
-      <Card style={{ overflow: "hidden", marginBottom: 20 }}>
+      <Card className={css.box2}>
         <SectionHeader
           title="Channels"
           hint="Telegram & webhook destinations"
@@ -95,7 +80,7 @@ export function AlertsPage() {
         {channels.isLoading ? (
           <Loading />
         ) : channels.error ? (
-          <div style={{ padding: 16 }}>
+          <div className={css.box3}>
             <ProblemBanner error={channels.error} onRetry={() => channels.refetch()} />
           </div>
         ) : (channels.data?.length ?? 0) === 0 ? (
@@ -108,7 +93,7 @@ export function AlertsPage() {
       </Card>
 
       {/* Rules */}
-      <Card style={{ overflow: "hidden" }}>
+      <Card className={css.box4}>
         <SectionHeader
           title="Rules"
           hint="What to watch for, and where to send it"
@@ -118,7 +103,7 @@ export function AlertsPage() {
         {rules.isLoading ? (
           <Loading />
         ) : rules.error ? (
-          <div style={{ padding: 16 }}>
+          <div className={css.box3}>
             <ProblemBanner error={rules.error} onRetry={() => rules.refetch()} />
           </div>
         ) : (rules.data?.length ?? 0) === 0 ? (
@@ -147,7 +132,7 @@ function Loading() {
   return (
     <>
       {Array.from({ length: 2 }).map((_, i) => (
-        <div key={i} style={{ padding: "14px 16px", borderBottom: "1px solid var(--border)" }}>
+        <div key={i} className={css.loadingBox}>
           <Skeleton height={24} />
         </div>
       ))}
@@ -168,32 +153,13 @@ function SectionHeader({
 }) {
   const { canEdit } = useRole();
   return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        padding: "13px 16px",
-        borderBottom: "1px solid var(--border)",
-        background: "var(--surface-2)",
-      }}
-    >
+    <div className={css.sectionHeaderRow}>
       <div>
-        <div style={{ fontSize: "var(--fs-sm)", fontWeight: "var(--fw-bold)" }}>{title}</div>
-        <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", marginTop: 2 }}>{hint}</div>
+        <div className={css.sectionHeaderTitle}>{title}</div>
+        <div className={css.sectionHeaderHint}>{hint}</div>
       </div>
       {canEdit && (
-        <button
-          onClick={onAdd}
-          className="btn btn-primary"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 6,
-            fontSize: "var(--fs-caption)",
-            padding: "7px 12px",
-          }}
-        >
+        <button onClick={onAdd} className={`btn btn-primary ${css.sectionHeaderButton}`}>
           <Icon name="plus" size={14} strokeWidth={2} />
           {addLabel}
         </button>
@@ -216,78 +182,45 @@ function ChannelRow({ channel, onEdit }: { channel: AlertChannel; onEdit: () => 
   };
 
   return (
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: "1fr auto",
-        gap: 12,
-        alignItems: "center",
-        padding: "12px 16px",
-        borderBottom: "1px solid var(--border)",
-        opacity: channel.enabled ? 1 : 0.6,
-      }}
-    >
-      <div style={{ minWidth: 0 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+    <div className={css.channelRowGrid} style={{ opacity: channel.enabled ? 1 : 0.6 }}>
+      <div className={css.channelRowBox}>
+        <div className={css.channelRowRow}>
           <Badge color={tc.color} soft={tc.soft} mono>
             {channel.type}
           </Badge>
-          <span
-            style={{
-              fontSize: "var(--fs-sm)",
-              fontWeight: "var(--fw-bold)",
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-            }}
-          >
-            {channel.name}
-          </span>
+          <span className={css.channelRowName}>{channel.name}</span>
         </div>
-        <div
-          className="mono"
-          style={{
-            fontSize: "var(--fs-caption)",
-            color: "var(--text-3)",
-            marginTop: 4,
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-          }}
-        >
+        <div className={`mono ${css.channelRowText}`}>
           {target || "—"}
           {channel.config.botToken && ` · token ${channel.config.botToken}`}
           {channel.config.secret && ` · signed ${channel.config.secret}`}
         </div>
         {test.data && (
           <div
-            style={{
-              fontSize: "var(--fs-caption)",
-              marginTop: 5,
-              color: test.data.success ? "var(--ok)" : "var(--err)",
-            }}
+            className={css.channelRowText2}
+            style={{ color: test.data.success ? "var(--ok-text)" : "var(--err-text)" }}
           >
             {test.data.success ? "✓ Test sent" : `✗ ${test.data.error ?? "Test failed"}`}
           </div>
         )}
       </div>
       {canEdit && (
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <div className={css.channelRowRow2}>
           <button
             onClick={() => test.mutate(channel.id)}
             disabled={test.isPending}
-            className="btn"
-            style={{ fontSize: "var(--fs-caption)", padding: "6px 10px" }}
+            className={`btn ${css.channelRowButton}`}
           >
             {test.isPending ? "Sending…" : "Test"}
           </button>
           <Toggle
+            label={`Channel ${channel.name}`}
             on={channel.enabled}
             pending={update.isPending}
             onChange={(v) => update.mutate({ id: channel.id, body: { enabled: v } })}
           />
-          <IconBtn name="edit" onClick={onEdit} title="Edit" />
-          <IconBtn name="trash" onClick={onDelete} title="Delete" danger />
+          <IconBtn name="edit" onClick={onEdit} title={`Edit channel ${channel.name}`} />
+          <IconBtn name="trash" onClick={onDelete} title={`Delete channel ${channel.name}`} danger />
         </div>
       )}
     </div>
@@ -323,23 +256,13 @@ function RuleRow({
   };
 
   return (
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: "1fr auto",
-        gap: 12,
-        alignItems: "center",
-        padding: "12px 16px",
-        borderBottom: "1px solid var(--border)",
-        opacity: rule.enabled ? 1 : 0.6,
-      }}
-    >
-      <div style={{ minWidth: 0 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+    <div className={css.channelRowGrid} style={{ opacity: rule.enabled ? 1 : 0.6 }}>
+      <div className={css.channelRowBox}>
+        <div className={css.ruleRowRow}>
           <Badge color={sc.color} soft={sc.soft} mono>
             {rule.severity}
           </Badge>
-          <span style={{ fontSize: "var(--fs-sm)", fontWeight: "var(--fw-bold)" }}>{rule.name}</span>
+          <span className={css.sectionHeaderTitle}>{rule.name}</span>
           <Badge mono>
             {rule.conditionType === "platform" ? "metriquee" : rule.appId === "*" ? "all apps" : rule.appId}
           </Badge>
@@ -349,30 +272,21 @@ function RuleRow({
             </Badge>
           )}
         </div>
-        <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-2)", marginTop: 4 }}>{summary}</div>
-        <div
-          className="mono"
-          style={{
-            fontSize: "var(--fs-caption)",
-            color: "var(--text-3)",
-            marginTop: 3,
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-          }}
-        >
+        <div className={css.ruleRowSummary}>{summary}</div>
+        <div className={`mono ${css.ruleRowText}`}>
           → {channelNames || "no channels"} · cooldown {Math.round(rule.cooldownSeconds / 60) || 1}m
         </div>
       </div>
       {canEdit && (
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <div className={css.channelRowRow2}>
           <Toggle
+            label={`Rule ${rule.name}`}
             on={rule.enabled}
             pending={update.isPending}
             onChange={(v) => update.mutate({ id: rule.id, body: { enabled: v } })}
           />
-          <IconBtn name="edit" onClick={onEdit} title="Edit" />
-          <IconBtn name="trash" onClick={onDelete} title="Delete" danger />
+          <IconBtn name="edit" onClick={onEdit} title={`Edit rule ${rule.name}`} />
+          <IconBtn name="trash" onClick={onDelete} title={`Delete rule ${rule.name}`} danger />
         </div>
       )}
     </div>
@@ -394,51 +308,39 @@ function IconBtn({
     <button
       onClick={onClick}
       title={title}
-      className="btn"
-      style={{
-        width: 30,
-        height: 30,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 0,
-        color: danger ? "var(--err)" : "var(--text-2)",
-      }}
+      aria-label={title}
+      className={`btn ${css.iconBtnButton}`}
+      style={{ color: danger ? "var(--err-text)" : "var(--text-2)" }}
     >
       <Icon name={name} size={14} strokeWidth={1.9} />
     </button>
   );
 }
 
-function Toggle({ on, onChange, pending }: { on: boolean; onChange: (v: boolean) => void; pending?: boolean }) {
+function Toggle({
+  on,
+  onChange,
+  pending,
+  label,
+}: {
+  on: boolean;
+  onChange: (v: boolean) => void;
+  pending?: boolean;
+  // What is switched on or off, e.g. "Channel Ops Telegram".
+  label: string;
+}) {
   return (
     <button
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
       onClick={() => onChange(!on)}
       disabled={pending}
       title={on ? "Enabled — click to disable" : "Disabled — click to enable"}
-      style={{
-        width: 38,
-        height: 22,
-        borderRadius: "var(--r-full)",
-        border: "none",
-        cursor: "pointer",
-        padding: 2,
-        background: on ? "var(--ok)" : "var(--surface-3)",
-        position: "relative",
-        transition: "background .15s",
-      }}
+      className={css.toggleButton}
+      style={{ background: on ? "var(--ok)" : "var(--surface-3)" }}
     >
-      <span
-        style={{
-          display: "block",
-          width: 18,
-          height: 18,
-          borderRadius: "50%",
-          background: "#fff",
-          transform: on ? "translateX(16px)" : "translateX(0)",
-          transition: "transform .15s",
-        }}
-      />
+      <span className={css.toggleBox} style={{ transform: on ? "translateX(16px)" : "translateX(0)" }} />
     </button>
   );
 }
@@ -487,10 +389,9 @@ function ChannelModal({ edit, onClose }: { edit?: AlertChannel; onClose: () => v
   const showButton = isEdit && !shown && (edit!.config.botToken || edit!.config.secret || edit!.config.headers) && (
     <button
       type="button"
-      className="btn-ghost"
+      className={`btn-ghost ${css.channelModalButton}`}
       onClick={showSecrets}
       disabled={reveal.isPending}
-      style={{ fontSize: "var(--fs-caption)", color: "var(--accent-2)", marginBottom: 10 }}
     >
       {reveal.isPending ? "Loading…" : "Show secrets"}
     </button>
@@ -512,9 +413,11 @@ function ChannelModal({ edit, onClose }: { edit?: AlertChannel; onClose: () => v
 
   return (
     <Modal title={isEdit ? "Edit channel" : "Add channel"} onClose={onClose}>
-      <form onSubmit={submit} style={{ padding: 18 }}>
-        <label style={labelStyle}>Type</label>
-        <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
+      <form onSubmit={submit} className={css.channelModalBox}>
+        <div id="alert-type" className={css.label}>
+          Type
+        </div>
+        <div role="group" aria-labelledby="alert-type" className={css.channelModalRow}>
           {["telegram", "webhook"].map((t) => {
             const active = type === t;
             const disabled = isEdit && t !== edit!.type;
@@ -524,19 +427,16 @@ function ChannelModal({ edit, onClose }: { edit?: AlertChannel; onClose: () => v
                 key={t}
                 disabled={disabled}
                 onClick={() => setType(t)}
-                className="mono"
+                aria-pressed={active}
+                className={`mono ${css.channelModalT}`}
                 // radio-option / radio-option-selected: selection is signalled
                 // by a 2px cobalt rule, not by a fill.
                 style={{
-                  flex: 1,
                   padding: active ? "10px 0" : "11px 0",
                   border: active ? "2px solid var(--mq-primary-deep)" : "1px solid var(--border-2)",
                   borderRadius: "var(--r-lg)",
-                  background: "var(--surface)",
                   color: active ? "var(--accent)" : "var(--text-2)",
                   cursor: disabled ? "not-allowed" : "pointer",
-                  fontSize: "var(--fs-caption)",
-                  fontWeight: "var(--fw-bold)",
                   opacity: disabled ? 0.4 : 1,
                 }}
               >
@@ -546,20 +446,27 @@ function ChannelModal({ edit, onClose }: { edit?: AlertChannel; onClose: () => v
           })}
         </div>
 
-        <label style={labelStyle}>Name</label>
+        <label htmlFor="alert-name" className={css.label}>
+          Name
+        </label>
         <input
-          autoFocus
+          id="alert-name"
+          data-autofocus
           value={name}
           maxLength={LIMITS.name}
           onChange={(e) => setName(e.target.value)}
           placeholder="e.g. Ops Telegram"
-          style={inputStyle}
+          className={css.input}
         />
 
-        {type === "telegram" ? (
-          <>
-            <label style={labelStyle}>Bot token</label>
+        {/* Both types' fields share one grid cell, so switching the type does not resize the dialog. */}
+        <div className={css.channelModalGrid}>
+          <div style={stackCell(type === "telegram")}>
+            <label htmlFor="alert-bot-token" className={css.label}>
+              Bot token
+            </label>
             <input
+              id="alert-bot-token"
               value={botToken}
               maxLength={LIMITS.secret}
               onChange={(e) => setBotToken(e.target.value)}
@@ -567,32 +474,38 @@ function ChannelModal({ edit, onClose }: { edit?: AlertChannel; onClose: () => v
               placeholder={
                 isEdit && edit!.config.botToken ? `${edit!.config.botToken} (leave blank to keep)` : "123456:ABC-DEF…"
               }
-              style={inputStyle}
+              className={css.input}
             />
-            <label style={labelStyle}>Chat ID</label>
+            <label htmlFor="alert-chat-id" className={css.label}>
+              Chat ID
+            </label>
             <input
+              id="alert-chat-id"
               value={chatId}
               maxLength={LIMITS.name}
               onChange={(e) => setChatId(e.target.value)}
-              className="mono"
+              className={`mono ${css.input}`}
               placeholder="-1001234567890 or @channel"
-              style={inputStyle}
             />
             {showButton}
-          </>
-        ) : (
-          <>
-            <label style={labelStyle}>Webhook URL</label>
+          </div>
+          <div style={stackCell(type === "webhook")}>
+            <label htmlFor="alert-webhook-url" className={css.label}>
+              Webhook URL
+            </label>
             <input
+              id="alert-webhook-url"
               value={url}
               maxLength={LIMITS.url}
               onChange={(e) => setUrl(e.target.value)}
-              className="mono"
+              className={`mono ${css.input}`}
               placeholder="https://example.com/hooks/metriquee"
-              style={inputStyle}
             />
-            <label style={labelStyle}>Signing secret (optional)</label>
+            <label htmlFor="alert-signing-secret-optional" className={css.label}>
+              Signing secret (optional)
+            </label>
             <input
+              id="alert-signing-secret-optional"
               value={secret}
               maxLength={LIMITS.secret}
               onChange={(e) => setSecret(e.target.value)}
@@ -600,36 +513,37 @@ function ChannelModal({ edit, onClose }: { edit?: AlertChannel; onClose: () => v
               placeholder={
                 isEdit && edit!.config.secret ? `${edit!.config.secret} (leave blank to keep)` : "HMAC-SHA256 secret"
               }
-              style={inputStyle}
+              className={css.input}
             />
-            <label style={labelStyle}>Headers (one per line, “Key: Value”)</label>
+            <label htmlFor="alert-headers-one-per-line-key" className={css.label}>
+              Headers (one per line, “Key: Value”)
+            </label>
             <textarea
+              id="alert-headers-one-per-line-key"
               value={headers}
               onChange={(e) => setHeaders(e.target.value)}
-              className="mono"
+              className={`mono ${css.input} ${css.channelModalInput}`}
               placeholder="Authorization: Bearer …"
               rows={3}
-              style={{ ...inputStyle, resize: "vertical" }}
             />
             {showButton}
-          </>
-        )}
+          </div>
+        </div>
 
         {error && (
-          <div style={{ marginBottom: 14 }}>
+          <div className={css.channelModalBox2}>
             <ProblemBanner error={error} />
           </div>
         )}
 
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 9 }}>
-          <button type="button" onClick={onClose} className="btn" style={{ padding: "8px 15px" }}>
+        <div className={css.channelModalRow2}>
+          <button type="button" onClick={onClose} className={`btn ${css.channelModalCancel}`}>
             Cancel
           </button>
           <button
             type="submit"
-            className="btn btn-primary"
+            className={`btn btn-primary ${css.channelModalButton2}`}
             disabled={!name.trim() || pending}
-            style={{ padding: "8px 16px" }}
           >
             {pending ? "Saving…" : isEdit ? "Save" : "Create channel"}
           </button>
@@ -697,25 +611,32 @@ function RuleModal({ edit, channels, onClose }: { edit?: AlertRule; channels: Al
 
   return (
     <Modal title={isEdit ? "Edit rule" : "Add rule"} onClose={onClose}>
-      <form onSubmit={submit} style={{ padding: 18 }}>
-        <label style={labelStyle}>Name</label>
+      <form onSubmit={submit} className={css.channelModalBox}>
+        <label htmlFor="alert-name-2" className={css.label}>
+          Name
+        </label>
         <input
-          autoFocus
+          id="alert-name-2"
+          data-autofocus
           value={name}
           maxLength={LIMITS.name}
           onChange={(e) => setName(e.target.value)}
           placeholder="e.g. Prod 5xx spike"
-          style={inputStyle}
+          className={css.input}
         />
 
-        <div style={{ display: "flex", gap: 12 }}>
-          <div style={{ flex: 1 }}>
-            <label style={labelStyle}>App</label>
+        <div className={css.ruleModalRow}>
+          <div className={css.ruleModalBox}>
+            <label htmlFor="alert-app" className={css.label}>
+              App
+            </label>
             <select
+              id="alert-app"
               value={meta?.platform ? "*" : appId}
               disabled={isEdit || meta?.platform}
               onChange={(e) => setAppId(e.target.value)}
-              style={{ ...inputStyle, opacity: isEdit || meta?.platform ? 0.6 : 1 }}
+              className={css.input}
+              style={{ opacity: isEdit || meta?.platform ? 0.6 : 1 }}
             >
               <option value="*">{meta?.platform ? "Metriquee itself" : "All apps"}</option>
               {(apps.data ?? []).map((a) => (
@@ -725,9 +646,16 @@ function RuleModal({ edit, channels, onClose }: { edit?: AlertRule; channels: Al
               ))}
             </select>
           </div>
-          <div style={{ flex: 1 }}>
-            <label style={labelStyle}>Severity</label>
-            <select value={severity} onChange={(e) => setSeverity(e.target.value)} style={inputStyle}>
+          <div className={css.ruleModalBox}>
+            <label htmlFor="alert-severity" className={css.label}>
+              Severity
+            </label>
+            <select
+              id="alert-severity"
+              value={severity}
+              onChange={(e) => setSeverity(e.target.value)}
+              className={css.input}
+            >
               <option value="info">info</option>
               <option value="warning">warning</option>
               <option value="critical">critical</option>
@@ -735,8 +663,15 @@ function RuleModal({ edit, channels, onClose }: { edit?: AlertRule; channels: Al
           </div>
         </div>
 
-        <label style={labelStyle}>Condition</label>
-        <select value={conditionType} onChange={(e) => setConditionType(e.target.value)} style={inputStyle}>
+        <label htmlFor="alert-condition" className={css.label}>
+          Condition
+        </label>
+        <select
+          id="alert-condition"
+          value={conditionType}
+          onChange={(e) => setConditionType(e.target.value)}
+          className={css.input}
+        >
           {ALERT_CONDITIONS.map((c) => (
             <option key={c} value={c}>
               {conditionLabel(c)}
@@ -745,95 +680,92 @@ function RuleModal({ edit, channels, onClose }: { edit?: AlertRule; channels: Al
         </select>
 
         {meta?.platform && (
-          <p style={{ margin: "-6px 0 14px", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
+          <p className={css.ruleModalText}>
             Fires when a Metriquee service, MongoDB, Elasticsearch or RabbitMQ has been down for over 2 minutes, or the
             host disk is over 90% full, and again when it recovers. See System status.
           </p>
         )}
 
         {(meta?.threshold || meta?.window) && (
-          <div style={{ display: "flex", gap: 12 }}>
+          <div className={css.ruleModalRow}>
             {meta?.threshold && (
-              <div style={{ flex: 1 }}>
-                <label style={labelStyle}>Threshold{meta.unit ? ` (${meta.unit})` : ""}</label>
+              <div className={css.ruleModalBox}>
+                <label htmlFor="alert-threshold-meta-unit-meta" className={css.label}>
+                  Threshold{meta.unit ? ` (${meta.unit})` : ""}
+                </label>
                 <input
+                  id="alert-threshold-meta-unit-meta"
                   value={threshold}
                   onChange={(e) => setThreshold(e.target.value)}
                   type="number"
                   step="any"
                   placeholder="e.g. 5"
-                  style={inputStyle}
+                  className={css.input}
                 />
               </div>
             )}
             {meta?.window && (
-              <div style={{ flex: 1 }}>
-                <label style={labelStyle}>Window (minutes)</label>
+              <div className={css.ruleModalBox}>
+                <label htmlFor="alert-window-minutes" className={css.label}>
+                  Window (minutes)
+                </label>
                 <input
+                  id="alert-window-minutes"
                   value={windowMin}
                   onChange={(e) => setWindowMin(e.target.value)}
                   type="number"
                   min="1"
-                  style={inputStyle}
+                  className={css.input}
                 />
               </div>
             )}
           </div>
         )}
 
-        <div style={{ display: "flex", gap: 12 }}>
-          <div style={{ flex: 1 }}>
-            <label style={labelStyle}>Environment filter (optional)</label>
+        <div className={css.ruleModalRow}>
+          <div className={css.ruleModalBox}>
+            <label htmlFor="alert-environment-filter-optio" className={css.label}>
+              Environment filter (optional)
+            </label>
             <input
+              id="alert-environment-filter-optio"
               value={meta?.platform ? "" : environmentFilter}
               disabled={meta?.platform}
               maxLength={LIMITS.name}
               onChange={(e) => setEnvironmentFilter(e.target.value)}
-              className="mono"
+              className={`mono ${css.input}`}
               placeholder="prod"
-              style={inputStyle}
             />
           </div>
-          <div style={{ flex: 1 }}>
-            <label style={labelStyle}>Cooldown (minutes)</label>
+          <div className={css.ruleModalBox}>
+            <label htmlFor="alert-cooldown-minutes" className={css.label}>
+              Cooldown (minutes)
+            </label>
             <input
+              id="alert-cooldown-minutes"
               value={cooldownMin}
               onChange={(e) => setCooldownMin(e.target.value)}
               type="number"
               min="0"
-              style={inputStyle}
+              className={css.input}
             />
           </div>
         </div>
 
-        <label style={labelStyle}>Channels</label>
+        <div id="alert-channels" className={css.label}>
+          Channels
+        </div>
         <div
-          style={{
-            border: "1px solid var(--border)",
-            borderRadius: "var(--r-lg)",
-            padding: channels.length ? 4 : 12,
-            marginBottom: 14,
-            maxHeight: 150,
-            overflow: "auto",
-          }}
+          role="group"
+          aria-labelledby="alert-channels"
+          className={css.ruleModalBox2}
+          style={{ padding: channels.length ? 4 : 12 }}
         >
           {channels.length === 0 ? (
-            <span style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>
-              No channels yet — add one first.
-            </span>
+            <span className={css.ruleModalText2}>No channels yet — add one first.</span>
           ) : (
             channels.map((c) => (
-              <label
-                key={c.id}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 9,
-                  padding: "6px 8px",
-                  cursor: "pointer",
-                  fontSize: "var(--fs-caption)",
-                }}
-              >
+              <label key={c.id} className={css.ruleModalLabel}>
                 <input type="checkbox" checked={channelIds.includes(c.id)} onChange={() => toggleChannel(c.id)} />
                 <Badge color={typeColor(c.type).color} soft={typeColor(c.type).soft} mono>
                   {c.type}
@@ -845,20 +777,19 @@ function RuleModal({ edit, channels, onClose }: { edit?: AlertRule; channels: Al
         </div>
 
         {error && (
-          <div style={{ marginBottom: 14 }}>
+          <div className={css.channelModalBox2}>
             <ProblemBanner error={error} />
           </div>
         )}
 
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 9 }}>
-          <button type="button" onClick={onClose} className="btn" style={{ padding: "8px 15px" }}>
+        <div className={css.channelModalRow2}>
+          <button type="button" onClick={onClose} className={`btn ${css.channelModalCancel}`}>
             Cancel
           </button>
           <button
             type="submit"
-            className="btn btn-primary"
+            className={`btn btn-primary ${css.channelModalButton2}`}
             disabled={!name.trim() || pending}
-            style={{ padding: "8px 16px" }}
           >
             {pending ? "Saving…" : isEdit ? "Save" : "Create rule"}
           </button>
@@ -868,63 +799,17 @@ function RuleModal({ edit, channels, onClose }: { edit?: AlertRule; channels: Al
   );
 }
 
+// One of several layers stacked in the same grid cell: the grid takes the tallest one's size,
+// and only the active layer is visible (hidden ones are out of the tab order and the a11y tree).
+function stackCell(active: boolean): React.CSSProperties {
+  return { gridArea: "1 / 1", visibility: active ? "visible" : "hidden" };
+}
+
 // ---------------- Modal shell ----------------
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
-    <>
-      <div
-        onClick={onClose}
-        style={{ position: "fixed", inset: 0, background: "rgba(10,19,23,.55)", zIndex: 90, animation: "mq-fade .15s" }}
-      />
-      <div
-        className="card"
-        style={{
-          position: "fixed",
-          top: "50%",
-          left: "50%",
-          transform: "translate(-50%,-50%)",
-          width: 460,
-          maxWidth: "92vw",
-          maxHeight: "88vh",
-          overflow: "auto",
-          border: "1px solid var(--border-2)",
-          borderRadius: "var(--r-xl)",
-          boxShadow: "var(--shadow)",
-          zIndex: 91,
-          animation: "mq-fade .15s",
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            padding: "16px 18px",
-            borderBottom: "1px solid var(--border)",
-            position: "sticky",
-            top: 0,
-            background: "var(--surface)",
-            zIndex: 1,
-          }}
-        >
-          <span style={{ fontSize: "var(--fs-body)", fontWeight: "var(--fw-bold)" }}>{title}</span>
-          <button
-            onClick={onClose}
-            className="btn"
-            style={{
-              width: 30,
-              height: 30,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: 0,
-            }}
-          >
-            <Icon name="close" size={16} strokeWidth={2} />
-          </button>
-        </div>
-        {children}
-      </div>
-    </>
+    <Dialog title={title} onClose={onClose}>
+      {children}
+    </Dialog>
   );
 }

@@ -1,4 +1,5 @@
 import type { Retention } from "../lib/types";
+import css from "./RetentionFields.module.css";
 
 export const RETENTION_KINDS: { key: keyof Retention; label: string; hint: string }[] = [
   { key: "http", label: "HTTP requests", hint: "Requests and their bodies" },
@@ -37,17 +38,17 @@ export function RetentionFields({
   const unlimited = RETENTION_KINDS.some(({ key }) => value[key] === null);
   return (
     <div>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 92px 110px", gap: "8px 10px", alignItems: "center" }}>
+      <div className={css.grid}>
         {RETENTION_KINDS.map(({ key, label, hint }) => {
           const days = value[key];
           const bad = days !== null && !(Number.isInteger(days) && days >= 1 && days <= MAX_DAYS);
           return (
-            <div key={key} style={{ display: "contents" }}>
+            <div key={key} className={css.box}>
               <div>
-                <div style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>{label}</div>
-                <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>{hint}</div>
+                <div className={css.label}>{label}</div>
+                <div className={css.hint}>{hint}</div>
               </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+              <div className={css.row}>
                 <input
                   type="number"
                   min={1}
@@ -59,25 +60,12 @@ export function RetentionFields({
                   onChange={(e) =>
                     onChange({ ...value, [key]: e.target.value === "" ? 0 : Math.floor(Number(e.target.value)) })
                   }
-                  style={{
-                    width: 64,
-                    padding: "6px 8px",
-                    fontSize: "var(--fs-caption)",
-                    borderColor: bad ? "var(--err)" : undefined,
-                  }}
+                  className={css.input}
+                  style={{ borderColor: bad ? "var(--err)" : undefined }}
                 />
-                <span style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>d</span>
+                <span className={css.hint}>d</span>
               </div>
-              <label
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                  fontSize: "var(--fs-caption)",
-                  color: "var(--text-2)",
-                  cursor: disabled ? "default" : "pointer",
-                }}
-              >
+              <label className={css.label2} style={{ cursor: disabled ? "default" : "pointer" }}>
                 <input
                   type="checkbox"
                   checked={days === null}
@@ -91,18 +79,7 @@ export function RetentionFields({
         })}
       </div>
       {unlimited && (
-        <div
-          role="note"
-          style={{
-            marginTop: 12,
-            padding: "9px 12px",
-            background: "var(--warn-soft)",
-            border: "1px solid var(--warn)",
-            borderRadius: "var(--r-lg)",
-            fontSize: "var(--fs-caption)",
-            lineHeight: 1.5,
-          }}
-        >
+        <div role="note" className={css.text}>
           Data kept without limit is never deleted, so the disk keeps filling. Watch free space (Settings → Storage) and
           plan for it.
         </div>

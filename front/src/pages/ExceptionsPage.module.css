@@ -1,0 +1,187 @@
+/* ExceptionsPage: styles moved out of inline style attributes (4.3). */
+
+.box {
+  padding: 18px var(--page-pad-x) 40px;
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.exceptions {
+  margin: 0;
+  font-size: var(--fs-subtitle);
+  font-weight: var(--fw-bold);
+}
+
+.text {
+  margin: 4px 0 0;
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+}
+
+.row2 {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-full);
+  padding: 3px;
+  margin-bottom: 12px;
+  width: fit-content;
+}
+
+.s {
+  padding: 5px 14px;
+  border: none;
+  border-radius: var(--r-full);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--fs-caption);
+  text-transform: capitalize;
+}
+
+.table {
+  /* clips the rounded corners; rows wider than the card scroll sideways */
+  overflow: auto hidden;
+}
+
+.grid {
+  display: grid;
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.events {
+  text-align: right;
+}
+
+.box3 {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.box4 {
+  padding: 16px;
+}
+
+.box5 {
+  padding: 12px;
+  text-align: center;
+}
+
+.button {
+  font-size: var(--fs-caption);
+}
+
+.statusBadgeRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+  padding: 2px 8px;
+  border-radius: var(--r-md);
+  white-space: nowrap;
+}
+
+.statusBadgeBox {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.rowButton {
+  display: grid;
+  align-items: center;
+  width: 100%;
+  padding: 12px 16px;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+
+.rowRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.rowBox {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-xs);
+  margin-top: 4px;
+  flex: none;
+}
+
+.rowBox2 {
+  min-width: 0;
+}
+
+.rowType {
+  display: block;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-bold);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rowMessage {
+  display: block;
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 520px;
+  margin-top: 2px;
+}
+
+.rowText {
+  display: block;
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+  margin-top: 3px;
+}
+
+.rowCount {
+  text-align: right;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-bold);
+}
+
+.rowFirstSeen {
+  text-align: right;
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+}
+
+.rowLastSeen {
+  text-align: right;
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+}
+
+/* The table's columns: the header and every row share them. Narrower than 700px, the card scrolls sideways. */
+.cols {
+  grid-template-columns: 1fr 104px 76px 116px 116px;
+  min-width: 700px;
+}

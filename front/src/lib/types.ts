@@ -144,7 +144,8 @@ export interface StatusClasses {
 // ---- Overview ----
 export interface HttpOverview {
   count: number;
-  rps: number;
+  rpsLastMinute: number; // over the range's last minute
+  rpsPeak: number; // the range's busiest minute
   errorRate5xx: number;
   errorRate4xx: number;
   latencyMs: Percentiles;
@@ -220,9 +221,10 @@ export interface EndpointAggregate {
   method: string;
   count: number;
   statusClasses: StatusClasses;
-  errorRatePct: number;
+  clientErrorPct: number; // share of 4xx answers, in percent
+  serverErrorPct: number; // share of 5xx answers, in percent
   latencyMs: Percentiles;
-  throughputRps: number;
+  activeRps: number | null; // average over the minutes with requests; null once those minutes are no longer kept
   // Mean response body size in bytes; null when no request in the range reported one.
   avgResponseBytes?: number | null;
 }
@@ -313,7 +315,7 @@ export interface ExceptionGroupDetail {
 }
 
 // ---- Search (M3, Elasticsearch full-text over the log-events index) ----
-export type SearchEventType = "http" | "exception" | "metrics" | "health" | "log" | string;
+export type SearchEventType = "http" | "exception" | "health" | "log" | string;
 
 export interface SearchHit {
   id: string;
@@ -556,6 +558,13 @@ export interface AlertHistoryEntry {
 export interface VersionResponse {
   version: string;
   revision: string;
+}
+
+// Where apps send telemetry, and the connection string they need (the key goes where <api-key> is).
+export interface ConnectionInfo {
+  ingestUrl: string;
+  connectionStringFormat: string;
+  configKey: string;
 }
 
 // ---- Pagination envelope ----

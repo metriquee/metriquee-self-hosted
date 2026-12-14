@@ -167,9 +167,10 @@ export const overview: OverviewResponse = {
   to: iso(0),
   http: {
     count: 1_284_663,
-    rps: 14.86,
+    rpsLastMinute: 16.4,
+    rpsPeak: 31.2,
     // Fractions, not percentages — OverviewPage multiplies by 100. (Endpoint
-    // aggregates below use `errorRatePct`, which really is already a percent.)
+    // aggregates below use `clientErrorPct`/`serverErrorPct`, which really are percents.)
     // 5_395 / 1_284_663 = 0.42%, 39_226 / 1_284_663 = 3.05%.
     errorRate5xx: 0.0042,
     errorRate4xx: 0.0305,
@@ -332,8 +333,9 @@ export const endpoints: EndpointAggregate[] = [
     method: "POST",
     route: "/api/v1/payments",
     count: 418_204,
-    errorRatePct: 0.61,
-    throughputRps: 4.84,
+    clientErrorPct: 3.24,
+    serverErrorPct: 0.61,
+    activeRps: 4.84,
     avgResponseBytes: 412,
     latencyMs: { p50: 41, p95: 143, p99: 487 },
     statusClasses: { "1xx": 0, "2xx": 402_119, "3xx": 0, "4xx": 13_534, "5xx": 2_551 },
@@ -342,8 +344,9 @@ export const endpoints: EndpointAggregate[] = [
     method: "GET",
     route: "/api/v1/payments/{id}",
     count: 361_882,
-    errorRatePct: 0.08,
-    throughputRps: 4.19,
+    clientErrorPct: 0.28,
+    serverErrorPct: 0.08,
+    activeRps: 4.19,
     avgResponseBytes: 1840,
     latencyMs: { p50: 12, p95: 38, p99: 96 },
     statusClasses: { "1xx": 0, "2xx": 356_402, "3xx": 4_180, "4xx": 1_010, "5xx": 290 },
@@ -352,8 +355,9 @@ export const endpoints: EndpointAggregate[] = [
     method: "POST",
     route: "/api/v1/webhooks/stripe",
     count: 184_226,
-    errorRatePct: 1.94,
-    throughputRps: 2.13,
+    clientErrorPct: 2.46,
+    serverErrorPct: 1.94,
+    activeRps: 2.13,
     avgResponseBytes: 96,
     latencyMs: { p50: 88, p95: 402, p99: 1_284 },
     statusClasses: { "1xx": 0, "2xx": 176_118, "3xx": 0, "4xx": 4_534, "5xx": 3_574 },
@@ -362,8 +366,9 @@ export const endpoints: EndpointAggregate[] = [
     method: "GET",
     route: "/api/v1/customers/{id}/methods",
     count: 121_744,
-    errorRatePct: 0.03,
-    throughputRps: 1.41,
+    clientErrorPct: 0,
+    serverErrorPct: 0.03,
+    activeRps: 1.41,
     avgResponseBytes: 2210,
     latencyMs: { p50: 18, p95: 54, p99: 121 },
     statusClasses: { "1xx": 0, "2xx": 120_982, "3xx": 720, "4xx": 6, "5xx": 36 },
@@ -372,8 +377,9 @@ export const endpoints: EndpointAggregate[] = [
     method: "POST",
     route: "/api/v1/refunds",
     count: 96_318,
-    errorRatePct: 0.44,
-    throughputRps: 1.11,
+    clientErrorPct: 2.07,
+    serverErrorPct: 0.44,
+    activeRps: 1.11,
     avgResponseBytes: 388,
     latencyMs: { p50: 62, p95: 198, p99: 640 },
     statusClasses: { "1xx": 0, "2xx": 93_902, "3xx": 0, "4xx": 1_992, "5xx": 424 },
@@ -382,8 +388,9 @@ export const endpoints: EndpointAggregate[] = [
     method: "GET",
     route: "/api/v1/balance",
     count: 58_431,
-    errorRatePct: 0.01,
-    throughputRps: 0.67,
+    clientErrorPct: 0,
+    serverErrorPct: 0.01,
+    activeRps: 0.67,
     avgResponseBytes: 154,
     latencyMs: { p50: 9, p95: 24, p99: 61 },
     statusClasses: { "1xx": 0, "2xx": 58_402, "3xx": 21, "4xx": 2, "5xx": 6 },
@@ -392,8 +399,9 @@ export const endpoints: EndpointAggregate[] = [
     method: "POST",
     route: "/api/v1/payouts",
     count: 27_904,
-    errorRatePct: 2.81,
-    throughputRps: 0.32,
+    clientErrorPct: 1.08,
+    serverErrorPct: 2.81,
+    activeRps: 0.32,
     avgResponseBytes: 604,
     latencyMs: { p50: 214, p95: 892, p99: 2_410 },
     statusClasses: { "1xx": 0, "2xx": 26_820, "3xx": 0, "4xx": 300, "5xx": 784 },
@@ -402,8 +410,9 @@ export const endpoints: EndpointAggregate[] = [
     method: "GET",
     route: "/api/v1/mandates",
     count: 15_954,
-    errorRatePct: 0.11,
-    throughputRps: 0.18,
+    clientErrorPct: 0,
+    serverErrorPct: 0.11,
+    activeRps: 0.18,
     avgResponseBytes: 8920,
     latencyMs: { p50: 22, p95: 71, p99: 154 },
     statusClasses: { "1xx": 0, "2xx": 15_920, "3xx": 16, "4xx": 0, "5xx": 18 },
@@ -1199,7 +1208,7 @@ export const systemStatus: SystemStatus = {
       key: "rabbitmq",
       component: "RabbitMQ",
       status: "warning",
-      message: "3 message(s) in dead-letter queues.",
+      message: "3 messages in dead-letter queues.",
     },
   ],
   services: [
@@ -1251,7 +1260,7 @@ export const systemStatus: SystemStatus = {
   },
   rabbitMq: {
     status: "warning",
-    message: "3 message(s) in dead-letter queues.",
+    message: "3 messages in dead-letter queues.",
     queues: [
       { queue: "batch-logs", messages: 12, consumers: 2, deadLetter: false },
       { queue: "batch-logs.dlq", messages: 3, consumers: 0, deadLetter: true },
@@ -1339,6 +1348,13 @@ export function resolveFixture(method: string, path: string): unknown {
   if (path === "/api/alerts/channels") return channels;
   if (path === "/api/alerts/rules") return rules;
   if (path === "/api/storage") return storage;
+  if (path === "/api/version") return { version: "1.4.0", revision: "3f9a2c0d81e0b7a4" };
+  if (path === "/api/connection")
+    return {
+      ingestUrl: "https://metriquee.example.com/ingest",
+      connectionStringFormat: "https://<api-key>@metriquee.example.com/ingest",
+      configKey: "Metriquee:Sender:ConnectionString",
+    };
   if (path === "/api/settings/retention-defaults") return retentionDefaults;
 
   const app = /^\/api\/apps\/([^/]+)(\/.*)?$/.exec(path);

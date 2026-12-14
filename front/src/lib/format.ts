@@ -1,5 +1,5 @@
 // Formatting + color helpers. Color helpers return CSS variable references
-// (e.g. "var(--err)"), which resolve correctly in normal DOM styles. For SVG
+// (e.g. "var(--err-text)"), which resolve correctly in normal DOM styles. For SVG
 // charts (which need a concrete color), use resolvePalette() / cssVar().
 
 import type { HealthStatus } from "./types";
@@ -14,6 +14,14 @@ export function fmtNum(n: number): string {
 export function fmtPct(n: number, dp = 1): string {
   if (!isFinite(n)) return "—";
   return n.toFixed(dp) + "%";
+}
+
+// Requests per second: two decimals below 10 (0.05, 3.40), one below 100, whole numbers above.
+export function fmtRps(n: number | null | undefined): string {
+  if (n == null || !isFinite(n)) return "—";
+  if (n < 10) return n.toFixed(2);
+  if (n < 100) return n.toFixed(1);
+  return fmtNum(Math.round(n));
 }
 
 // Durations arrive with 0.1 ms precision: "<0.1 ms", "0.4 ms", "12 ms", "1.20 s"; "—" when there is no value.
@@ -43,22 +51,22 @@ export function bytesToMb(bytes: number | null | undefined): number {
 }
 
 export function statusColor(code: number): string {
-  if (code < 300) return "var(--ok)";
-  if (code < 400) return "var(--info)";
-  if (code < 500) return "var(--warn)";
-  return "var(--err)";
+  if (code < 300) return "var(--ok-text)";
+  if (code < 400) return "var(--info-text)";
+  if (code < 500) return "var(--warn-text)";
+  return "var(--err-text)";
 }
 
 export function methodColor(method: string): string {
   switch (method.toUpperCase()) {
     case "GET":
-      return "var(--info)";
+      return "var(--info-text)";
     case "POST":
-      return "var(--ok)";
+      return "var(--ok-text)";
     case "PUT":
-      return "var(--warn)";
+      return "var(--warn-text)";
     case "DELETE":
-      return "var(--err)";
+      return "var(--err-text)";
     case "PATCH":
       return "var(--accent)";
     default:
@@ -68,8 +76,8 @@ export function methodColor(method: string): string {
 
 export function durColor(ms: number): string {
   if (ms < 200) return "var(--text-2)";
-  if (ms < 1000) return "var(--warn)";
-  return "var(--err)";
+  if (ms < 1000) return "var(--warn-text)";
+  return "var(--err-text)";
 }
 
 export interface HealthMeta {
@@ -81,17 +89,17 @@ export interface HealthMeta {
 
 export function healthMeta(status: HealthStatus | null | undefined): HealthMeta {
   if (status === "Healthy")
-    return { color: "var(--ok)", soft: "var(--ok-soft)", icon: "M20 6L9 17l-5-5", label: "Healthy" };
+    return { color: "var(--ok-text)", soft: "var(--ok-soft)", icon: "M20 6L9 17l-5-5", label: "Healthy" };
   if (status === "Degraded")
     return {
-      color: "var(--warn)",
+      color: "var(--warn-text)",
       soft: "var(--warn-soft)",
       icon: "M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",
       label: "Degraded",
     };
   if (status === "Unhealthy")
     return {
-      color: "var(--err)",
+      color: "var(--err-text)",
       soft: "var(--err-soft)",
       icon: "M12 8v5M12 16h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z",
       label: "Unhealthy",
@@ -108,8 +116,9 @@ export function healthMeta(status: HealthStatus | null | undefined): HealthMeta 
 // cancellation noise reads as "warn" and everything else as "error".
 export function exceptionLevelColor(type: string): string {
   const t = type.toLowerCase();
-  if (t.includes("validation") || t.includes("taskcanceled") || t.includes("operationcanceled")) return "var(--warn)";
-  return "var(--err)";
+  if (t.includes("validation") || t.includes("taskcanceled") || t.includes("operationcanceled"))
+    return "var(--warn-text)";
+  return "var(--err-text)";
 }
 
 export interface IssueStatusMeta {
@@ -122,11 +131,11 @@ export interface IssueStatusMeta {
 export function issueStatusMeta(status: string | null | undefined): IssueStatusMeta {
   switch ((status || "open").toLowerCase()) {
     case "resolved":
-      return { color: "var(--ok)", soft: "var(--ok-soft)", label: "Resolved" };
+      return { color: "var(--ok-text)", soft: "var(--ok-soft)", label: "Resolved" };
     case "ignored":
       return { color: "var(--text-3)", soft: "var(--surface-3)", label: "Ignored" };
     case "regressed":
-      return { color: "var(--err)", soft: "var(--err-soft)", label: "Regressed" };
+      return { color: "var(--err-text)", soft: "var(--err-soft)", label: "Regressed" };
     default:
       return { color: "var(--accent-2)", soft: "var(--accent-soft)", label: "Open" };
   }
@@ -142,6 +151,11 @@ export function timespanToMs(ts: string | null | undefined): number | null {
   const min = parseInt(m[3], 10);
   const sec = parseFloat(m[4]);
   return (((days * 24 + h) * 60 + min) * 60 + sec) * 1000;
+}
+
+// "1 app", "3 apps", "1,204 messages": the count with the noun that fits it.
+export function plural(n: number, one: string, many = one + "s"): string {
+  return `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 }
 
 const rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
@@ -208,11 +222,11 @@ export function logLevelColor(level: string): { color: string; soft: string } {
   switch (level) {
     case "Critical":
     case "Error":
-      return { color: "var(--err)", soft: "var(--err-soft)" };
+      return { color: "var(--err-text)", soft: "var(--err-soft)" };
     case "Warning":
-      return { color: "var(--warn)", soft: "var(--warn-soft)" };
+      return { color: "var(--warn-text)", soft: "var(--warn-soft)" };
     case "Information":
-      return { color: "var(--info)", soft: "var(--info-soft)" };
+      return { color: "var(--info-text)", soft: "var(--info-soft)" };
     default:
       return { color: "var(--text-3)", soft: "var(--surface-3)" };
   }
@@ -222,11 +236,11 @@ export function logLevelColor(level: string): { color: string; soft: string } {
 export function systemLevelColor(level: string): string {
   switch (level) {
     case "ok":
-      return "var(--ok)";
+      return "var(--ok-text)";
     case "warning":
-      return "var(--warn)";
+      return "var(--warn-text)";
     case "critical":
-      return "var(--err)";
+      return "var(--err-text)";
     default:
       return "var(--text-3)";
   }

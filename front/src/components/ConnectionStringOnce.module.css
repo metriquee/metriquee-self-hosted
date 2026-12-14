@@ -1,0 +1,49 @@
+/* ConnectionStringOnce: styles moved out of inline style attributes (4.3). */
+
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 9px 12px;
+  margin-bottom: 10px;
+  background: var(--warn-soft);
+  color: var(--warn-text);
+  border-radius: var(--r-lg);
+  font-size: var(--fs-caption);
+  line-height: 1.5;
+}
+
+.label {
+  display: block;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  margin-bottom: 7px;
+}
+
+.row2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+}
+
+.value {
+  flex: 1;
+  font-size: var(--fs-caption);
+  color: var(--accent-2);
+  word-break: break-all;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--fs-caption);
+  flex: none;
+}

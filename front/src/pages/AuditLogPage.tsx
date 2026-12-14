@@ -6,10 +6,10 @@ import { useDebounced } from "../lib/useDebounced";
 import type { AuditEntry } from "../lib/types";
 import { Icon, SearchIcon } from "../components/Icon";
 import { Card, EmptyState, ProblemBanner, Segmented, Skeleton } from "../components/ui";
+import css from "./AuditLogPage.module.css";
 
 const PERIODS: Record<string, number> = { "24h": 1, "7d": 7, "30d": 30, "90d": 90, "1y": 365 };
 const GROUPS = ["All", "auth", "user", "app", "settings", "alert"];
-const GRID = "150px 200px 210px 1fr 22px";
 
 // Plain words for the stored action names.
 const ACTION_LABELS: Record<string, string> = {
@@ -77,52 +77,38 @@ export function AuditLogPage() {
   const hasFilter = group !== "All" || !!actor;
 
   return (
-    <div style={{ padding: "18px 22px 40px" }}>
-      <div style={{ marginBottom: 14 }}>
-        <h1 style={{ margin: 0, fontSize: "var(--fs-subtitle)", fontWeight: "var(--fw-bold)" }}>Audit log</h1>
-        <p style={{ margin: "4px 0 0", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
+    <div className={css.box}>
+      <div className={css.box2}>
+        <h1 className={css.auditLog}>Audit log</h1>
+        <p className={css.text}>
           Sign-ins, accounts, apps, keys, retention and secret reveals, newest first, kept one year ·{" "}
           {fmtNum(rows.length)} loaded
           {query.hasNextPage ? "+" : ""}
         </p>
       </div>
 
-      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
+      <div className={css.row}>
         <Segmented options={Object.keys(PERIODS)} value={period} onChange={setPeriod} />
         <Segmented options={GROUPS} value={group} onChange={setGroup} />
-        <div style={{ position: "relative", width: 260 }}>
+        <div className={css.box3}>
           <SearchIcon style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)" }} />
           <input
             value={actorInput}
             onChange={(e) => setActorInput(e.target.value)}
             placeholder="Who (exact email)"
             aria-label="Actor email"
-            style={{ width: "100%", padding: "7px 10px 7px 31px", fontSize: "var(--fs-caption)" }}
+            className={css.input}
           />
         </div>
         {hasFilter && (
-          <button onClick={clearFilters} className="btn-ghost" style={{ fontSize: "var(--fs-caption)" }}>
+          <button onClick={clearFilters} className={`btn-ghost ${css.clear}`}>
             Clear
           </button>
         )}
       </div>
 
-      <Card style={{ overflow: "hidden" }}>
-        <div
-          className="mono"
-          style={{
-            display: "grid",
-            gridTemplateColumns: GRID,
-            padding: "9px 14px",
-            borderBottom: "1px solid var(--border)",
-            background: "var(--surface-2)",
-            fontSize: "var(--fs-caption)",
-            fontWeight: "var(--fw-bold)",
-            letterSpacing: ".04em",
-            textTransform: "uppercase",
-            color: "var(--text-3)",
-          }}
-        >
+      <Card className={css.table}>
+        <div className={`mono ${css.grid} ${css.cols}`}>
           <span>Time</span>
           <span>Who</span>
           <span>Action</span>
@@ -132,12 +118,12 @@ export function AuditLogPage() {
 
         {query.isLoading ? (
           Array.from({ length: 10 }).map((_, i) => (
-            <div key={i} style={{ padding: "10px 14px", borderBottom: "1px solid var(--border)" }}>
+            <div key={i} className={css.box5}>
               <Skeleton height={16} />
             </div>
           ))
         ) : query.error ? (
-          <div style={{ padding: 16 }}>
+          <div className={css.box6}>
             <ProblemBanner error={query.error} onRetry={() => query.refetch()} />
           </div>
         ) : rows.length === 0 ? (
@@ -145,7 +131,7 @@ export function AuditLogPage() {
             title={hasFilter ? "No entries match your filters" : "Nothing recorded in this period"}
             action={
               hasFilter ? (
-                <button onClick={clearFilters} className="btn-ghost" style={{ fontSize: "var(--fs-caption)" }}>
+                <button onClick={clearFilters} className={`btn-ghost ${css.clear}`}>
                   Clear filters
                 </button>
               ) : undefined
@@ -163,12 +149,11 @@ export function AuditLogPage() {
         )}
 
         {query.hasNextPage && (
-          <div style={{ padding: 12, textAlign: "center" }}>
+          <div className={css.box7}>
             <button
               onClick={() => query.fetchNextPage()}
               disabled={query.isFetchingNextPage}
-              className="btn"
-              style={{ fontSize: "var(--fs-caption)" }}
+              className={`btn ${css.clear}`}
             >
               {query.isFetchingNextPage ? "Loading…" : "Load more"}
             </button>
@@ -191,44 +176,30 @@ function AuditRow({ r, open, onToggle }: { r: AuditEntry; open: boolean; onToggl
   const details = Object.entries(r.details ?? {});
   const summary = details.map(([k, v]) => `${k}: ${v ?? "—"}`).join(" · ");
   return (
-    <div style={{ borderBottom: "1px solid var(--border)" }}>
+    <div className={css.auditRowBox}>
       <button
         onClick={onToggle}
         aria-expanded={open}
-        className="row-hover"
-        style={{
-          display: "grid",
-          gridTemplateColumns: GRID,
-          alignItems: "center",
-          width: "100%",
-          padding: "7px 14px",
-          border: "none",
-          background: open ? "var(--surface-2)" : "none",
-          color: "var(--text)",
-          cursor: "pointer",
-          textAlign: "left",
-          font: "inherit",
-        }}
+        className={`row-hover ${css.auditRowButton} ${css.cols}`}
+        style={{ background: open ? "var(--surface-2)" : "none" }}
       >
-        <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
-          {fmtDateTime(r.at)}
-        </span>
-        <span className="mono" title={r.actor ?? undefined} style={{ ...cell, color: "var(--text-2)" }}>
+        <span className={`mono ${css.auditRowAt}`}>{fmtDateTime(r.at)}</span>
+        <span className={`mono ${css.auditRowText}`} title={r.actor ?? undefined} style={{ ...cell }}>
           {r.actor ?? "—"}
         </span>
-        <span title={r.action} style={{ ...cell, fontWeight: "var(--fw-bold)", color: actionColor(r.action) }}>
+        <span title={r.action} className={css.auditRowAction} style={{ ...cell, color: actionColor(r.action) }}>
           {actionLabel(r.action)}
         </span>
         <span style={cell}>
           <span className="mono">{r.target ?? ""}</span>
-          {summary && <span style={{ color: "var(--text-3)" }}> · {summary}</span>}
+          {summary && <span className={css.auditRowText2}> · {summary}</span>}
         </span>
         <Icon name={open ? "chevronDown" : "chevronRight"} size={14} stroke="var(--text-3)" strokeWidth={2} />
       </button>
 
       {open && (
-        <div style={{ padding: "10px 14px 14px", background: "var(--surface-2)", fontSize: "var(--fs-caption)" }}>
-          <dl style={{ display: "grid", gridTemplateColumns: "140px 1fr", gap: "4px 12px", margin: 0 }}>
+        <div className={css.auditRowText3}>
+          <dl className={css.auditRowGrid}>
             <Meta k="Action" v={r.action} />
             {r.actor && <Meta k="Who" v={r.actor} />}
             {r.target && <Meta k="Target" v={r.target} />}
@@ -247,12 +218,8 @@ function AuditRow({ r, open, onToggle }: { r: AuditEntry; open: boolean; onToggl
 function Meta({ k, v }: { k: string; v: string }) {
   return (
     <>
-      <dt className="mono" style={{ color: "var(--text-3)" }}>
-        {k}
-      </dt>
-      <dd className="mono" style={{ margin: 0, wordBreak: "break-word" }}>
-        {v}
-      </dd>
+      <dt className={`mono ${css.auditRowText2}`}>{k}</dt>
+      <dd className={`mono ${css.metaV}`}>{v}</dd>
     </>
   );
 }

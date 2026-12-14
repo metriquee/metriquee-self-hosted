@@ -102,12 +102,24 @@ public sealed class HttpReads(MongoCollections collections, BodyStore bodies)
         }
 
         if (cell is null)
-            return new HttpOverview(0, 0, 0, 0, new Percentiles(0, 0, 0), new StatusClasses(0, 0, 0, 0, 0));
+            return new HttpOverview(0, 0, 0, 0, 0, new Percentiles(0, 0, 0), new StatusClasses(0, 0, 0, 0, 0));
+
+        // Throughput: the rate over the range's last minute, and its busiest minute.
+        var dimensions = Agg.Dimensions(env, release);
+        var lastMinute = new TimeRange(range.To.AddMinutes(-1), range.To);
+        var recent = (await collections.Http.Aggregate<BsonDocument>(new[]
+        {
+            new BsonDocument("$match", Agg.Match(appId, lastMinute, dimensions)),
+            new BsonDocument("$group", new BsonDocument { { "_id", BsonNull.Value }, { "n", new BsonDocument("$sum", Agg.Weight) } })
+        }, cancellationToken: ct).ToListAsync(ct)).FirstOrDefault()?["n"].ToDouble() ?? 0;
+        var minutes = await MinuteCountsAsync(source is null, appId, range, BsonNull.Value, dimensions, ct);
+        var peak = minutes.Values.SelectMany(m => m).DefaultIfEmpty(0).Max();
 
         var count = cell.Count;
         return new HttpOverview(
             count,
-            count / range.TotalSeconds,
+            recent / 60,
+            peak / 60,
             count > 0 ? cell.Classes.FiveXx / (double)count : 0,
             count > 0 ? cell.Classes.FourXx / (double)count : 0,
             cell.Latency ?? new Percentiles(0, 0, 0),
@@ -178,7 +190,7 @@ public sealed class HttpReads(MongoCollections collections, BodyStore bodies)
             cells = await RollupCellsAsync(source, appId, range, groupId, Agg.Dimensions(env, release), true, ct);
         }
 
-        var seconds = range.TotalSeconds;
+        var minutes = await MinuteCountsAsync(source is null, appId, range, groupId, Agg.Dimensions(env, release), ct);
         return cells
             .OrderByDescending(c => c.Value.Count)
             .Take(500)
@@ -186,17 +198,77 @@ public sealed class HttpReads(MongoCollections collections, BodyStore bodies)
             {
                 var id = c.Key.AsBsonDocument;
                 var cell = c.Value;
-                var errors = cell.Classes.FourXx + cell.Classes.FiveXx;
+                // Average over the minutes the endpoint had traffic in, so a quiet night does not dilute it.
+                double? activeRps = minutes.TryGetValue(c.Key, out var active) && active.Count > 0
+                    ? active.Sum() / (active.Count * 60.0)
+                    : null;
                 return new EndpointAggregate(
                     id.GetValue("route", "").AsString,
                     id.GetValue("method", "").AsString,
                     cell.Count,
                     cell.Classes,
-                    cell.Count > 0 ? errors / (double)cell.Count * 100 : 0,
+                    cell.Count > 0 ? cell.Classes.FourXx / (double)cell.Count * 100 : 0,
+                    cell.Count > 0 ? cell.Classes.FiveXx / (double)cell.Count * 100 : 0,
                     cell.Latency ?? new Percentiles(0, 0, 0),
-                    cell.Count / seconds,
+                    activeRps,
                     cell.AvgResponseBytes);
             }).ToList();
+    }
+
+    /// <summary>
+    ///     Each group's request count per minute that had requests (minutes without any are absent). Read from
+    ///     the requests themselves when <paramref name="raw" />, else from the minute rollups, which are kept
+    ///     <see cref="HttpRollups.MinuteDays" /> days: older minutes are not counted.
+    /// </summary>
+    private async Task<Dictionary<BsonValue, List<double>>> MinuteCountsAsync(bool raw, string appId,
+        TimeRange range, BsonValue group, BsonElement[] extra, CancellationToken ct)
+    {
+        BsonDocument match;
+        BsonValue minute;
+        BsonValue count;
+        IMongoCollection<BsonDocument> collection;
+        if (raw)
+        {
+            match = Agg.Match(appId, range, extra);
+            minute = new BsonDocument("$dateTrunc", new BsonDocument { { "date", "$Timestamp" }, { "unit", "minute" } });
+            count = Agg.Weight;
+            collection = collections.Database.GetCollection<BsonDocument>(MongoCollections.HttpEvents);
+        }
+        else
+        {
+            var fromTicks = range.From.UtcDateTime.Ticks;
+            match = new BsonDocument
+            {
+                { "AppId", appId },
+                {
+                    "T", new BsonDocument
+                    {
+                        { "$gte", new BsonDateTime(new DateTime(fromTicks - fromTicks % TimeSpan.TicksPerMinute, DateTimeKind.Utc)) },
+                        { "$lte", new BsonDateTime(range.To.UtcDateTime) }
+                    }
+                }
+            };
+            foreach (var e in extra) match.Add(e.Name, e.Value);
+            minute = "$T";
+            count = "$Count";
+            collection = collections.Database.GetCollection<BsonDocument>(HttpRollups.Minute);
+        }
+
+        var pipeline = new[]
+        {
+            new BsonDocument("$match", match),
+            new BsonDocument("$group", new BsonDocument
+            {
+                { "_id", new BsonDocument { { "g", group }, { "m", minute } } },
+                { "n", new BsonDocument("$sum", count) }
+            }),
+            new BsonDocument("$group", new BsonDocument
+            {
+                { "_id", "$_id.g" }, { "counts", new BsonDocument("$push", "$n") }
+            })
+        };
+        return (await collection.Aggregate<BsonDocument>(pipeline, cancellationToken: ct).ToListAsync(ct))
+            .ToDictionary(d => d["_id"], d => d["counts"].AsBsonArray.Select(n => n.ToDouble()).ToList());
     }
 
     /// <summary>

@@ -1,0 +1,56 @@
+/* KpiTile: styles moved out of inline style attributes (4.3). */
+
+.box {
+  padding: var(--sp-lg);
+  position: relative;
+  overflow: hidden;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.label {
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.delta {
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+}
+
+.row2 {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.value {
+  font-size: var(--fs-h2);
+  font-weight: var(--fw-bold);
+  line-height: 1.1;
+}
+
+.unit {
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+  font-weight: var(--fw-regular);
+}
+
+.sub {
+  margin-top: 4px;
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+}
+
+.box2 {
+  margin-top: 8px;
+  height: 30px;
+}

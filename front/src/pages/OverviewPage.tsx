@@ -1,22 +1,25 @@
 import { useParams, useNavigate } from "react-router-dom";
 import { useApp, usePalette } from "../lib/appContext";
 import { useApps, useExceptions, useHttpSeries, useMetrics, useOverview } from "../lib/hooks";
-import { rangePreset } from "../lib/time";
-import { fmtNum, fmtPct, fmtMs, healthMeta, relTime, exceptionLevelColor, bytesToMb } from "../lib/format";
-import { httpCounts, httpLatency, multiSeries, sparkY } from "../lib/series";
-import { Chart } from "../components/Chart";
+import { rangePreset, stepSeconds } from "../lib/time";
+import { fmtNum, fmtPct, fmtMs, fmtRps, healthMeta, relTime, exceptionLevelColor, bytesToMb } from "../lib/format";
+import { httpCounts, httpLatency, line } from "../lib/series";
+import { StatusBars } from "../components/charts/StatusBars";
+import { LegendItem } from "../components/charts/LegendItem";
+import { TimeChart } from "../components/charts/TimeChart";
 import { Icon } from "../components/Icon";
 import { KpiTile } from "../components/KpiTile";
 import { Card, CardHeader, ProblemBanner, Skeleton } from "../components/ui";
+import css from "./OverviewPage.module.css";
 
 export function OverviewPage() {
   const { appId = "" } = useParams();
   const navigate = useNavigate();
-  const { theme, range } = useApp();
+  const { range } = useApp();
   const pal = usePalette();
 
   const overview = useOverview(appId);
-  const metrics = useMetrics(appId, ["rps", "cpu", "memory"]);
+  const metrics = useMetrics(appId, ["cpu", "memory"]);
   const httpSeries = useHttpSeries(appId);
   const exceptions = useExceptions(appId);
   const { data: apps } = useApps();
@@ -25,7 +28,7 @@ export function OverviewPage() {
   if (overview.isLoading) return <OverviewSkeleton />;
   if (overview.error)
     return (
-      <div style={{ padding: 22 }}>
+      <div className={css.box}>
         <ProblemBanner error={overview.error} onRetry={() => overview.refetch()} />
       </div>
     );
@@ -35,61 +38,33 @@ export function OverviewPage() {
   const sc = o.http.statusClasses;
   const recent = exceptions.data?.pages[0]?.items.slice(0, 4) ?? [];
 
-  const requests = httpCounts(httpSeries.data?.points);
+  const requests = httpCounts(httpSeries.data?.points, pal.accent);
+  const counts = requests.lines[0].values;
+  // Requests per second in each step of the range: the throughput trend.
+  const step = stepSeconds(httpSeries.data?.step);
+  const rpsTrend = step ? counts.map((n) => (n == null ? null : n / step)) : undefined;
   const latency = httpLatency(httpSeries.data?.points, { p50: pal.info, p95: pal.warn, p99: pal.err });
   const noRequests = o.http.count === 0;
-  const cpuMem = multiSeries(metrics.data?.series.cpu, [
-    { points: metrics.data?.series.cpu, name: "CPU %", color: pal.accent2 },
-    { points: metrics.data?.series.memory, name: "WS MB", color: pal.info, transform: bytesToMb },
-  ]);
 
   return (
-    <div style={{ padding: "20px 22px 40px" }}>
-      <div
-        style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 18, gap: 12 }}
-      >
+    <div className={css.box2}>
+      <div className={css.row}>
         <div>
-          <h1 style={{ margin: 0, fontSize: "var(--fs-subtitle)", fontWeight: "var(--fw-bold)" }}>
-            {app?.name ?? appId}{" "}
-            <span style={{ color: "var(--text-3)", fontWeight: "var(--fw-medium)" }}>overview</span>
+          <h1 className={css.title}>
+            {app?.name ?? appId} <span className={css.overview}>overview</span>
           </h1>
-          <p style={{ margin: "5px 0 0", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
+          <p className={css.text}>
             {rangePreset(range).longLabel} · last seen {relTime(app?.lastSeenAt)}
           </p>
         </div>
-        <span
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 7,
-            padding: "6px 12px",
-            borderRadius: "var(--r-lg)",
-            background: hm.soft,
-            color: hm.color,
-            fontSize: "var(--fs-caption)",
-            fontWeight: "var(--fw-bold)",
-          }}
-        >
+        <span className={css.row2} style={{ background: hm.soft, color: hm.color }}>
           <Icon name="health" size={15} stroke={hm.color} strokeWidth={2} />
           {hm.label}
         </span>
       </div>
 
       {o.dropped && o.dropped.count > 0 && (
-        <div
-          role="status"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-            padding: "10px 14px",
-            marginBottom: 14,
-            borderRadius: "var(--r-lg)",
-            background: "var(--warn-soft)",
-            color: "var(--warn)",
-            fontSize: "var(--fs-caption)",
-          }}
-        >
+        <div role="status" className={css.row3}>
           <Icon name="exceptions" size={15} stroke="var(--warn)" strokeWidth={2} />
           <span>
             <b>
@@ -101,19 +76,14 @@ export function OverviewPage() {
         </div>
       )}
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 12, marginBottom: 14 }}>
-        <KpiTile
-          label="Requests"
-          value={fmtNum(o.http.count)}
-          unit="total"
-          spark={requests.y}
-          sparkColor={pal.accent}
-        />
+      <div className={css.grid}>
+        <KpiTile label="Requests" value={fmtNum(o.http.count)} unit="total" spark={counts} sparkColor={pal.accent} />
         <KpiTile
           label="Throughput"
-          value={o.http.rps.toFixed(2)}
-          unit="req/s"
-          spark={sparkY(metrics.data?.series.rps)}
+          value={fmtRps(o.http.rpsLastMinute)}
+          unit="req/s · last min"
+          sub={`peak ${fmtRps(o.http.rpsPeak)} req/s`}
+          spark={rpsTrend}
           sparkColor={pal.info}
         />
         <KpiTile
@@ -129,147 +99,116 @@ export function OverviewPage() {
         />
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr", gap: 12, marginBottom: 14 }}>
-        <Card style={{ padding: "14px 16px 8px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-            <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>Requests</span>
-            <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>
-              per {httpSeries.data?.step ?? "—"}
-            </span>
+      <div className={css.grid2}>
+        <Card className={css.box3}>
+          <div className={css.row4}>
+            <span className={css.requests}>Requests</span>
+            <span className={`mono ${css.text2}`}>per {httpSeries.data?.step ?? "—"}</span>
           </div>
           {httpSeries.isLoading ? (
             <Skeleton height={180} />
           ) : (
-            <Chart kind="area" height={180} line={pal.accent} theme={theme} data={requests} />
+            <TimeChart area height={180} title={`Requests per ${httpSeries.data?.step ?? "step"}`} data={requests} />
           )}
         </Card>
-        <Card style={{ padding: "14px 16px 8px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-            <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>Status classes</span>
-            <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>
-              {rangePreset(range).label}
-            </span>
+        <Card className={css.box3}>
+          <div className={css.row4}>
+            <span className={css.requests}>Status classes</span>
+            <span className={`mono ${css.text2}`}>{rangePreset(range).label}</span>
           </div>
-          <Chart
-            kind="bar"
+          <StatusBars
             height={180}
-            theme={theme}
-            data={{
-              labels: ["1xx", "2xx", "3xx", "4xx", "5xx"],
-              values: [sc["1xx"], sc["2xx"], sc["3xx"], sc["4xx"], sc["5xx"]],
-              colors: [pal.text3, pal.ok, pal.info, pal.warn, pal.err],
-            }}
+            title="Requests by status class"
+            bars={[
+              { label: "1xx", value: sc["1xx"], color: "var(--text-3)" },
+              { label: "2xx", value: sc["2xx"], color: "var(--ok-text)" },
+              { label: "3xx", value: sc["3xx"], color: "var(--info-text)" },
+              { label: "4xx", value: sc["4xx"], color: "var(--warn-text)" },
+              { label: "5xx", value: sc["5xx"], color: "var(--err-text)" },
+            ]}
           />
         </Card>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 14 }}>
-        <Card style={{ padding: "14px 16px 8px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-            <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>Latency</span>
-            <div className="mono" style={{ display: "flex", gap: 12, fontSize: "var(--fs-caption)" }}>
-              <span style={{ color: "var(--info)" }}>● p50</span>
-              <span style={{ color: "var(--warn)" }}>● p95</span>
-              <span style={{ color: "var(--err)" }}>● p99</span>
-              <span style={{ color: "var(--text-3)" }}>ms · gaps: no requests</span>
+      <div className={css.grid3}>
+        <Card className={css.box3}>
+          <div className={css.row4}>
+            <span className={css.requests}>Latency</span>
+            <div className={`mono ${css.row5}`}>
+              <LegendItem color="var(--info)" label="p50" />
+              <LegendItem color="var(--warn)" label="p95" />
+              <LegendItem color="var(--err)" label="p99" />
+              <span className={css.text3}>ms · gaps: no requests</span>
             </div>
           </div>
           {httpSeries.isLoading ? (
             <Skeleton height={180} />
           ) : (
-            <Chart kind="multiline" height={180} theme={theme} unit=" ms" data={latency} />
+            <TimeChart height={180} title="Latency" unit=" ms" data={latency} />
           )}
         </Card>
-        <Card style={{ padding: "14px 16px 8px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-            <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>CPU &amp; memory</span>
-            <div className="mono" style={{ display: "flex", gap: 12, fontSize: "var(--fs-caption)" }}>
-              <span style={{ color: "var(--accent-2)" }}>● CPU %</span>
-              <span style={{ color: "var(--info)" }}>● WS MB</span>
-            </div>
+        <Card className={css.box3}>
+          <div className={css.row4}>
+            <span className={css.requests}>CPU</span>
+            <span className={`mono ${css.text2}`}>% of the machine</span>
           </div>
           {metrics.isLoading ? (
             <Skeleton height={180} />
           ) : (
-            <Chart kind="multiline" height={180} theme={theme} data={cpuMem} />
+            <TimeChart
+              area
+              height={180}
+              title="CPU, % of the machine"
+              unit="%"
+              data={line(metrics.data?.series.cpu, "CPU", pal.accent2)}
+            />
+          )}
+        </Card>
+        <Card className={css.box3}>
+          <div className={css.row4}>
+            <span className={css.requests}>Memory</span>
+            <span className={`mono ${css.text2}`}>working set, MB</span>
+          </div>
+          {metrics.isLoading ? (
+            <Skeleton height={180} />
+          ) : (
+            <TimeChart
+              area
+              height={180}
+              title="Memory, working set"
+              unit=" MB"
+              data={line(metrics.data?.series.memory, "Memory", pal.info, bytesToMb)}
+            />
           )}
         </Card>
       </div>
 
-      <Card style={{ overflow: "hidden" }}>
+      <Card className={css.box4}>
         <CardHeader
           title="Recent exceptions"
           right={
-            <button
-              className="btn btn-ghost"
-              onClick={() => navigate(`/apps/${appId}/exceptions`)}
-              style={{ fontSize: "var(--fs-caption)" }}
-            >
+            <button className={`btn btn-ghost ${css.viewAll}`} onClick={() => navigate(`/apps/${appId}/exceptions`)}>
               View all →
             </button>
           }
         />
         {recent.length === 0 ? (
-          <div style={{ padding: "24px 16px", fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>
-            No exceptions in this range. 🎉
-          </div>
+          <div className={css.text4}>No exceptions in this range. 🎉</div>
         ) : (
           recent.map((e) => (
             <button
               key={e.groupId}
               onClick={() => navigate(`/apps/${appId}/exceptions/${encodeURIComponent(e.groupId)}`)}
-              className="row-hover"
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 12,
-                width: "100%",
-                padding: "11px 16px",
-                border: "none",
-                borderBottom: "1px solid var(--border)",
-                background: "none",
-                color: "var(--text)",
-                cursor: "pointer",
-                textAlign: "left",
-                font: "inherit",
-              }}
+              className={`row-hover ${css.button}`}
             >
-              <span
-                style={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: "var(--r-xs)",
-                  background: exceptionLevelColor(e.type),
-                  flex: "none",
-                }}
-              />
-              <span style={{ minWidth: 0, flex: 1 }}>
-                <span
-                  className="mono"
-                  style={{ display: "block", fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}
-                >
-                  {e.type}
-                </span>
-                <span
-                  style={{
-                    display: "block",
-                    fontSize: "var(--fs-caption)",
-                    color: "var(--text-2)",
-                    whiteSpace: "nowrap",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    maxWidth: 560,
-                  }}
-                >
-                  {e.message}
-                </span>
+              <span className={css.box5} style={{ background: exceptionLevelColor(e.type) }} />
+              <span className={css.box6}>
+                <span className={`mono ${css.type}`}>{e.type}</span>
+                <span className={css.message}>{e.message}</span>
               </span>
-              <span
-                className="mono"
-                style={{ fontSize: "var(--fs-caption)", color: "var(--text-2)", textAlign: "right" }}
-              >
+              <span className={`mono ${css.text5}`}>
                 {fmtNum(e.count)}×<br />
-                <span style={{ color: "var(--text-3)", fontSize: "var(--fs-caption)" }}>{relTime(e.lastSeen)}</span>
+                <span className={css.lastSeen}>{relTime(e.lastSeen)}</span>
               </span>
             </button>
           ))
@@ -281,14 +220,14 @@ export function OverviewPage() {
 
 function OverviewSkeleton() {
   return (
-    <div style={{ padding: "20px 22px 40px" }}>
+    <div className={css.box2}>
       <Skeleton height={28} width={280} style={{ marginBottom: 18 }} />
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 12, marginBottom: 14 }}>
+      <div className={css.grid}>
         {Array.from({ length: 4 }).map((_, i) => (
           <Skeleton key={i} height={96} />
         ))}
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr", gap: 12, marginBottom: 14 }}>
+      <div className={css.grid2}>
         <Skeleton height={212} />
         <Skeleton height={212} />
       </div>

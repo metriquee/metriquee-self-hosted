@@ -63,7 +63,8 @@ public class QueryApiTests(MongoFixture mongo)
         var now = DateTimeOffset.UtcNow;
 
         var events = new List<HttpEventReadModel>();
-        for (var i = 0; i < 8; i++) events.Add(Http("/a", "GET", 200, 10, now, $"ok-{i}"));
+        for (var i = 0; i < 7; i++) events.Add(Http("/a", "GET", 200, 10, now, $"ok-{i}"));
+        events.Add(Http("/a", "GET", 404, 10, now, "missing"));
         for (var i = 0; i < 2; i++) events.Add(Http("/a", "GET", 500, 100, now, $"err-{i}"));
         await ctx.Http().InsertManyAsync(events);
 
@@ -76,8 +77,73 @@ public class QueryApiTests(MongoFixture mongo)
 
         Assert.Equal(10L, a.Count);
         Assert.Equal(2L, a.StatusClasses.FiveXx);
-        Assert.Equal(8L, a.StatusClasses.TwoXx);
-        Assert.Equal(20.0, a.ErrorRatePct, 3);
+        Assert.Equal(7L, a.StatusClasses.TwoXx);
+        Assert.Equal(10.0, a.ClientErrorPct, 3);
+        Assert.Equal(20.0, a.ServerErrorPct, 3);
+    }
+
+    [SkippableFact]
+    public async Task Throughput_is_the_last_minute_the_peak_minute_and_the_average_over_busy_minutes()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var now = DateTimeOffset.UtcNow;
+        var to = new DateTimeOffset(now.Ticks - now.Ticks % TimeSpan.TicksPerMinute, TimeSpan.Zero);
+        var from = to.AddMinutes(-30);
+
+        // 2 requests 20 minutes ago, 6 ten minutes ago, 3 in the last minute; nothing in the other minutes.
+        var events = new List<HttpEventReadModel>();
+        for (var i = 0; i < 2; i++) events.Add(Http("/r", "GET", 200, 5, to.AddMinutes(-20).AddSeconds(5 + i), $"a{i}"));
+        for (var i = 0; i < 6; i++) events.Add(Http("/r", "GET", 200, 5, to.AddMinutes(-10).AddSeconds(5 + i), $"b{i}"));
+        for (var i = 0; i < 3; i++) events.Add(Http("/r", "GET", 200, 5, to.AddSeconds(-40 + i * 10), $"c{i}"));
+        await ctx.Http().InsertManyAsync(events);
+
+        var client = await AuthedAsync(ctx);
+        var window = $"?from={Uri.EscapeDataString(from.ToString("o"))}&to={Uri.EscapeDataString(to.ToString("o"))}";
+        var overview = await client.GetFromJsonAsync<OverviewResponse>($"/api/apps/{AppId}/overview{window}", Json);
+        Assert.Equal(11, overview!.Http.Count);
+        Assert.Equal(3 / 60.0, overview.Http.RpsLastMinute, 6);
+        Assert.Equal(6 / 60.0, overview.Http.RpsPeak, 6);
+
+        var endpoints = await client.GetFromJsonAsync<List<EndpointAggregate>>($"/api/apps/{AppId}/endpoints{window}", Json);
+        Assert.Equal(11 / 180.0, Assert.Single(endpoints!).ActiveRps!.Value, 6);
+    }
+
+    [SkippableFact]
+    public async Task Gc_series_count_collections_per_minute_per_process()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var from = new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
+        var to = from.AddMinutes(10);
+
+        BsonDocument Sample(string host, int minute, int second, int gen0) => new()
+        {
+            { "AppId", AppId }, { "Host", host }, { "Environment", "prod" },
+            { "Timestamp", new BsonDateTime(from.AddMinutes(minute).AddSeconds(second).UtcDateTime) },
+            { "Gen0Collections", gen0 }, { "Gen1Collections", 0 }, { "Gen2Collections", 0 }
+        };
+
+        await ctx.Raw(MongoCollections.MetricsEvents).InsertManyAsync(new[]
+        {
+            // web-1: 6 collections in minute 1, 4 in minute 2, then it restarts in minute 3 and makes 2.
+            Sample("web-1", 1, 10, 100), Sample("web-1", 1, 40, 106), Sample("web-1", 2, 10, 110),
+            Sample("web-1", 3, 10, 3), Sample("web-1", 3, 40, 5),
+            // web-2 starts in minute 2 and makes 2 there.
+            Sample("web-2", 2, 10, 50), Sample("web-2", 2, 50, 52)
+        });
+
+        var client = await AuthedAsync(ctx);
+        var metrics = await client.GetFromJsonAsync<MetricsResponse>(
+            $"/api/apps/{AppId}/metrics?from={Uri.EscapeDataString(from.ToString("o"))}&to={Uri.EscapeDataString(to.ToString("o"))}&series=gc&step=1m",
+            Json);
+
+        double? At(int minute) => metrics!.Series["gcGen0"].Single(p => p.T == from.AddMinutes(minute)).V;
+        Assert.Equal(6, At(1));
+        Assert.Equal(6, At(2));
+        Assert.Equal(2, At(3));
+        Assert.Null(At(4));
+        Assert.Equal(0, metrics!.Series["gcGen2"].Single(p => p.T == from.AddMinutes(2)).V);
     }
 
     [SkippableFact]
@@ -556,6 +622,13 @@ public class QueryApiTests(MongoFixture mongo)
         var firstKey = new Uri(created!.ConnectionString).UserInfo;
         Assert.StartsWith("mq_live_", firstKey);
         Assert.Equal("/ingest", new Uri(created.ConnectionString).AbsolutePath); // one port: <host>/ingest
+
+        // Settings shows the same address and the shape of the string, without a key.
+        var connection = await client.GetFromJsonAsync<JsonElement>("/api/connection");
+        var ingestUrl = connection.GetProperty("ingestUrl").GetString()!;
+        Assert.Equal(created.ConnectionString.Replace(firstKey + "@", ""), ingestUrl);
+        Assert.Equal(created.ConnectionString.Replace(firstKey, ConnectionStrings.KeyPlaceholder),
+            connection.GetProperty("connectionStringFormat").GetString());
         Assert.True(store.TryResolveKey(firstKey, out var resolved));
         Assert.Equal(created.AppId, resolved.AppId);
 
@@ -1270,6 +1343,55 @@ public class QueryApiTests(MongoFixture mongo)
         (await viewer.PostAsJsonAsync("/api/auth/register", new AuthRequest("viewer@test.local", "test-password")))
             .EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync($"/api/system/logs?{window}")).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task A_dashboard_error_reported_by_any_operator_lands_in_system_logs()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext(allowRegistration: true);
+        var superadmin = await RegisterOperatorAsync(ctx);
+        var viewer = ctx.Factory.CreateClient();
+        (await viewer.PostAsJsonAsync("/api/auth/register", new AuthRequest("viewer@test.local", "test-password")))
+            .EnsureSuccessStatusCode();
+
+        var reported = await viewer.PostAsJsonAsync("/api/client-errors", new
+        {
+            message = "Cannot read properties of undefined (reading 'p95')",
+            name = "TypeError",
+            stack = "TypeError: Cannot read properties of undefined\n    at OverviewPage (OverviewPage.tsx:42)",
+            componentStack = "\n    at OverviewPage\n    at ErrorBoundary",
+            path = "/apps/orders/overview",
+            release = "1.4.0"
+        });
+        Assert.Equal(HttpStatusCode.Accepted, reported.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await viewer.PostAsJsonAsync("/api/client-errors", new { message = " " })).StatusCode);
+
+        var window = $"from={DateTimeOffset.UtcNow.AddMinutes(-5):O}&to={DateTimeOffset.UtcNow.AddMinutes(1):O}"
+            .Replace("+", "%2B");
+        JsonElement entry = default;
+        for (var i = 0; i < 50 && entry.ValueKind == JsonValueKind.Undefined; i++)
+        {
+            var page = await superadmin.GetFromJsonAsync<JsonElement>($"/api/system/logs?{window}&service=dashboard");
+            var items = page.GetProperty("items");
+            if (items.GetArrayLength() > 0) entry = items[0];
+            else await Task.Delay(200);
+        }
+
+        Assert.NotEqual(JsonValueKind.Undefined, entry.ValueKind);
+        Assert.Equal("Error", entry.GetProperty("level").GetString());
+        Assert.Equal("viewer@test.local", entry.GetProperty("instance").GetString());
+        Assert.Equal("/apps/orders/overview", entry.GetProperty("category").GetString());
+        Assert.Equal("TypeError", entry.GetProperty("exceptionType").GetString());
+        Assert.Contains("OverviewPage.tsx:42", entry.GetProperty("exception").GetString());
+        Assert.Contains("Dashboard version: 1.4.0", entry.GetProperty("exception").GetString());
+
+        // A page failing in a loop is cut off after the per-minute limit.
+        var codes = new List<HttpStatusCode>();
+        for (var i = 0; i < ClientErrorEndpoints.PerMinute; i++)
+            codes.Add((await viewer.PostAsJsonAsync("/api/client-errors", new { message = "again" })).StatusCode);
+        Assert.Contains(HttpStatusCode.TooManyRequests, codes);
     }
 
     [SkippableFact]

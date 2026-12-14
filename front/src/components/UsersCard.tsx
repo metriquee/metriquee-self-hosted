@@ -12,6 +12,7 @@ import type { CreatedLink, OperatorRole } from "../lib/types";
 import { Badge, Card, ProblemBanner, Skeleton } from "./ui";
 import { Icon } from "./Icon";
 import { LIMITS } from "../lib/limits";
+import css from "./UsersCard.module.css";
 
 const ROLES: OperatorRole[] = ["viewer", "admin", "superadmin"];
 
@@ -26,35 +27,26 @@ export function UsersCard() {
   const mutationError = update.error ?? remove.error ?? cancel.error ?? resetLink.error;
 
   return (
-    <Card style={{ padding: "6px 18px", marginBottom: 14 }}>
-      <div
-        style={{
-          padding: "14px 0",
-          fontSize: "var(--fs-sm)",
-          fontWeight: "var(--fw-bold)",
-          borderBottom: "1px solid var(--border)",
-        }}
-      >
-        Users
-      </div>
+    <Card className={css.box}>
+      <div className={css.users}>Users</div>
 
       {users.isLoading ? (
-        <div style={{ padding: "14px 0" }}>
+        <div className={css.box2}>
           <Skeleton height={64} />
         </div>
       ) : users.error ? (
-        <div style={{ padding: "14px 0" }}>
+        <div className={css.box2}>
           <ProblemBanner error={users.error} onRetry={() => users.refetch()} />
         </div>
       ) : (
         <>
           {mutationError && (
-            <div style={{ paddingTop: 12 }}>
+            <div className={css.box3}>
               <ProblemBanner error={mutationError} />
             </div>
           )}
           {resetLink.data && (
-            <div style={{ paddingBottom: 12 }}>
+            <div className={css.box4}>
               <OneTimeLink link={resetLink.data} />
             </div>
           )}
@@ -62,16 +54,13 @@ export function UsersCard() {
           {users.data!.users.map((u) => {
             const self = u.email === me?.email;
             return (
-              <div key={u.email} style={rowStyle}>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div
-                    className="mono"
-                    style={{ fontSize: "var(--fs-caption)", overflow: "hidden", textOverflow: "ellipsis" }}
-                  >
-                    {u.email} {self && <span style={{ color: "var(--text-3)" }}>(you)</span>}
+              <div key={u.email} className={css.row}>
+                <div className={css.box5}>
+                  <div className={`mono ${css.text}`}>
+                    {u.email} {self && <span className={css.you}>(you)</span>}
                   </div>
                   {u.disabled && (
-                    <Badge color="var(--warn)" soft="var(--warn-soft)">
+                    <Badge color="var(--warn-text)" soft="var(--warn-soft)">
                       deactivated
                     </Badge>
                   )}
@@ -79,7 +68,7 @@ export function UsersCard() {
                 <select
                   value={u.role}
                   onChange={(e) => update.mutate({ email: u.email, role: e.target.value as OperatorRole })}
-                  style={{ padding: "6px 8px", fontSize: "var(--fs-caption)" }}
+                  className={css.input}
                 >
                   {ROLES.map((r) => (
                     <option key={r} value={r}>
@@ -88,23 +77,23 @@ export function UsersCard() {
                   ))}
                 </select>
                 <button
-                  className="btn"
-                  style={smallBtn}
+                  className={`btn ${css.smallBtn}`}
+
                   title="A 1-hour link that sets a new password"
                   onClick={() => resetLink.mutate(u.email)}
                 >
                   Reset link
                 </button>
                 <button
-                  className="btn"
-                  style={smallBtn}
+                  className={`btn ${css.smallBtn}`}
+
                   onClick={() => update.mutate({ email: u.email, disabled: !u.disabled })}
                 >
                   {u.disabled ? "Activate" : "Deactivate"}
                 </button>
                 <button
-                  className="btn"
-                  style={{ ...smallBtn, color: "var(--err)" }}
+                  className={`btn ${css.smallBtn} ${css.delete}`}
+
                   disabled={self}
                   title={self ? "You cannot delete your own account" : undefined}
                   onClick={() => {
@@ -120,25 +109,14 @@ export function UsersCard() {
 
           {users.data!.invites.length > 0 && (
             <>
-              <div
-                style={{
-                  padding: "14px 0 4px",
-                  fontSize: "var(--fs-caption)",
-                  fontWeight: "var(--fw-bold)",
-                  color: "var(--text-3)",
-                  textTransform: "uppercase",
-                  letterSpacing: ".04em",
-                }}
-              >
-                Pending invites
-              </div>
+              <div className={css.pendingInvites}>Pending invites</div>
               {users.data!.invites.map((i) => (
-                <div key={i.id} style={rowStyle}>
-                  <div style={{ flex: 1, minWidth: 0, fontSize: "var(--fs-caption)" }}>
+                <div key={i.id} className={css.row}>
+                  <div className={css.text2}>
                     <span className="mono">{i.email}</span> · {i.role}
-                    <div style={{ color: "var(--text-3)" }}>expires {new Date(i.expiresAt).toLocaleString()}</div>
+                    <div className={css.you}>expires {new Date(i.expiresAt).toLocaleString()}</div>
                   </div>
-                  <button className="btn" style={smallBtn} onClick={() => cancel.mutate(i.id)}>
+                  <button className={`btn ${css.smallBtn}`} onClick={() => cancel.mutate(i.id)}>
                     Cancel
                   </button>
                 </div>
@@ -174,33 +152,33 @@ function InviteForm() {
   };
 
   return (
-    <div style={{ padding: "14px 0" }}>
-      <form onSubmit={submit} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+    <div className={css.box2}>
+      <form onSubmit={submit} className={css.inviteFormRow}>
         <input
           type="email"
           value={email}
           maxLength={LIMITS.email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="Invite by email"
-          style={{ flex: 1, padding: "8px 10px", fontSize: "var(--fs-caption)" }}
+          className={css.inviteFormInput}
         />
-        <select
-          value={role}
-          onChange={(e) => setRole(e.target.value as OperatorRole)}
-          style={{ padding: "8px", fontSize: "var(--fs-caption)" }}
-        >
+        <select value={role} onChange={(e) => setRole(e.target.value as OperatorRole)} className={css.inviteFormInput2}>
           {ROLES.map((r) => (
             <option key={r} value={r}>
               {r}
             </option>
           ))}
         </select>
-        <button type="submit" className="btn btn-primary" style={smallBtn} disabled={!email.trim() || create.isPending}>
+        <button
+          type="submit"
+          className={`btn btn-primary ${css.smallBtn}`}
+          disabled={!email.trim() || create.isPending}
+        >
           {create.isPending ? "Creating…" : "Create link"}
         </button>
       </form>
       {create.error && (
-        <div style={{ paddingTop: 10 }}>
+        <div className={css.inviteFormBox}>
           <ProblemBanner error={create.error} />
         </div>
       )}
@@ -222,39 +200,17 @@ export function OneTimeLink({ link }: { link: CreatedLink }) {
   };
 
   return (
-    <div style={{ marginTop: 12 }}>
-      <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-2)", lineHeight: 1.5, marginBottom: 7 }}>
+    <div className={css.oneTimeLinkBox}>
+      <div className={css.oneTimeLinkText}>
         Send this link to <span className="mono">{link.email}</span>. It works once, until{" "}
         {new Date(link.expiresAt).toLocaleString()}, and is not shown again.
       </div>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "10px 12px",
-          background: "var(--surface-2)",
-          border: "1px solid var(--border)",
-          borderRadius: "var(--r-lg)",
-        }}
-      >
-        <span
-          className="mono"
-          style={{ flex: 1, fontSize: "var(--fs-caption)", color: "var(--accent-2)", wordBreak: "break-all" }}
-        >
-          {url}
-        </span>
+      <div className={css.oneTimeLinkRow}>
+        <span className={`mono ${css.oneTimeLinkUrl}`}>{url}</span>
         <button
           onClick={copy}
-          className="btn-ghost"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 5,
-            fontSize: "var(--fs-caption)",
-            color: copied ? "var(--ok)" : "var(--accent-2)",
-            flex: "none",
-          }}
+          className={`btn-ghost ${css.oneTimeLinkButton}`}
+          style={{ color: copied ? "var(--ok-text)" : "var(--accent-2)" }}
         >
           <Icon name={copied ? "check" : "copy"} size={13} strokeWidth={2} />
           {copied ? "Copied" : "Copy"}
@@ -263,13 +219,3 @@ export function OneTimeLink({ link }: { link: CreatedLink }) {
     </div>
   );
 }
-
-const rowStyle: React.CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  gap: 8,
-  padding: "11px 0",
-  borderBottom: "1px solid var(--border)",
-};
-
-const smallBtn: React.CSSProperties = { padding: "6px 10px", fontSize: "var(--fs-caption)" };

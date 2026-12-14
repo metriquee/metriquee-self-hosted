@@ -62,8 +62,6 @@ public sealed class ElasticIndexInitializer(
                 "exceptionMessage": { "type": "text" },
                 "statusCode":       { "type": "integer" },
                 "durationMs":       { "type": "double" },
-                "memoryBytes":      { "type": "long" },
-                "cpuPercent":       { "type": "double" },
                 "id":             { "type": "keyword" },
                 "appId":          { "type": "keyword" },
                 "eventType":      { "type": "text", "fields": { "keyword": { "type": "keyword", "ignore_above": 64 } } },

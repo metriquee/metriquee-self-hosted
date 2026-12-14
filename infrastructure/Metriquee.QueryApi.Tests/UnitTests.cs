@@ -93,6 +93,15 @@ public class UnitTests
     }
 
     [Fact]
+    public void Connection_string_template_has_the_key_placeholder_where_the_key_goes()
+    {
+        Assert.Equal("http://<api-key>@192.168.1.50:8380/ingest",
+            ConnectionStrings.Template("http://192.168.1.50:8380/ingest/"));
+        Assert.Equal("https://mq_live_a%2Bb@metriquee.example.com/ingest",
+            ConnectionStrings.Build("https://metriquee.example.com/ingest", "mq_live_a+b"));
+    }
+
+    [Fact]
     public void Ingest_key_is_stored_as_hash_and_prefix_only()
     {
         var key = IngestKeys.Generate("prod");

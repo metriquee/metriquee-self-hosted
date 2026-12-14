@@ -26,6 +26,7 @@ import { SystemLogsPage } from "./pages/SystemLogsPage";
 import { AuditLogPage } from "./pages/AuditLogPage";
 import { SystemStatusPage } from "./pages/SystemStatusPage";
 import { LinkPage, linkTokenFromLocation } from "./pages/LinkPage";
+import css from "./App.module.css";
 
 function RootRedirect() {
   const { data: apps } = useApps();
@@ -89,17 +90,8 @@ export function App() {
 
 function FullPage({ children }: { children: React.ReactNode }) {
   return (
-    <div
-      style={{
-        height: "100vh",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        background: "var(--bg)",
-        padding: 24,
-      }}
-    >
-      <div style={{ maxWidth: 480, width: "100%", display: "flex", justifyContent: "center" }}>{children}</div>
+    <div className={css.fullPageRow}>
+      <div className={css.fullPageRow2}>{children}</div>
     </div>
   );
 }

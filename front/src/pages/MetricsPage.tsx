@@ -3,19 +3,21 @@ import { useApp, usePalette } from "../lib/appContext";
 import { useMetrics } from "../lib/hooks";
 import { rangePreset } from "../lib/time";
 import { bytesToMb, fmtNum } from "../lib/format";
-import { lastValue, multiSeries, pointsToXY } from "../lib/series";
-import { Chart } from "../components/Chart";
+import { lastValue, line, lines } from "../lib/series";
+import { LegendItem } from "../components/charts/LegendItem";
+import { TimeChart } from "../components/charts/TimeChart";
 import { Card, ProblemBanner, Skeleton } from "../components/ui";
+import css from "./MetricsPage.module.css";
 
 export function MetricsPage() {
   const { appId = "" } = useParams();
-  const { theme, range } = useApp();
+  const { range } = useApp();
   const pal = usePalette();
   const { data, isLoading, error, refetch } = useMetrics(appId, ["cpu", "memory", "gc", "threadpool", "rps"]);
 
   if (error)
     return (
-      <div style={{ padding: 22 }}>
+      <div className={css.box}>
         <ProblemBanner error={error} onRetry={() => refetch()} />
       </div>
     );
@@ -30,84 +32,70 @@ export function MetricsPage() {
     { label: "CPU process", value: cpuLast == null ? "—" : cpuLast.toFixed(1), unit: "%" },
     { label: "Working set", value: memLast == null ? "—" : fmtNum(bytesToMb(memLast)), unit: "MB" },
     { label: "Requests / sec", value: rpsLast == null ? "—" : rpsLast.toFixed(1), unit: "rps" },
-    { label: "GC gen 2", value: gen2Last == null ? "—" : fmtNum(gen2Last), unit: "collections" },
+    { label: "GC gen 2", value: gen2Last == null ? "—" : gen2Last.toFixed(gen2Last < 10 ? 1 : 0), unit: "per min" },
   ];
 
   return (
-    <div style={{ padding: "18px 22px 40px" }}>
-      <div style={{ marginBottom: 14 }}>
-        <h1 style={{ margin: 0, fontSize: "var(--fs-subtitle)", fontWeight: "var(--fw-bold)" }}>Runtime metrics</h1>
-        <p style={{ margin: "4px 0 0", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
+    <div className={css.box2}>
+      <div className={css.box3}>
+        <h1 className={css.runtimeMetrics}>Runtime metrics</h1>
+        <p className={css.text}>
           .NET process &amp; GC counters · {rangePreset(range).longLabel} · step {data?.step ?? "—"}
         </p>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 12, marginBottom: 14 }}>
+      <div className={css.grid}>
         {kpis.map((k) => (
-          <div key={k.label} className="card" style={{ padding: "13px 15px" }}>
-            <div
-              style={{
-                fontSize: "var(--fs-caption)",
-                fontWeight: "var(--fw-bold)",
-                letterSpacing: ".04em",
-                textTransform: "uppercase",
-                color: "var(--text-3)",
-              }}
-            >
-              {k.label}
-            </div>
-            <div style={{ display: "flex", alignItems: "baseline", gap: 5, marginTop: 7 }}>
-              <span className="mono" style={{ fontSize: "var(--fs-h3)", fontWeight: "var(--fw-bold)" }}>
-                {k.value}
-              </span>
-              <span style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>{k.unit}</span>
+          <div key={k.label} className={`card ${css.box4}`}>
+            <div className={css.label}>{k.label}</div>
+            <div className={css.row}>
+              <span className={`mono ${css.value}`}>{k.value}</span>
+              <span className={css.unit}>{k.unit}</span>
             </div>
           </div>
         ))}
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+      <div className={css.grid2}>
         <ChartCard title="CPU usage" legend="· %">
           {isLoading ? (
             <Skeleton height={170} />
           ) : (
-            <Chart kind="area" height={170} line={pal.accent} theme={theme} unit="%" data={pointsToXY(s?.cpu)} />
+            <TimeChart area height={170} title="CPU usage" unit="%" data={line(s?.cpu, "CPU", pal.accent)} />
           )}
         </ChartCard>
 
-        <ChartCard title="Memory" legend={<span style={{ color: "var(--info)" }}>● Working set MB</span>}>
+        <ChartCard title="Memory" legend={<LegendItem color="var(--info)" label="Working set MB" />}>
           {isLoading ? (
             <Skeleton height={170} />
           ) : (
-            <Chart
-              kind="area"
+            <TimeChart
+              area
               height={170}
-              line={pal.info}
-              theme={theme}
-              unit="MB"
-              data={pointsToXY(s?.memory, bytesToMb)}
+              title="Memory, working set"
+              unit=" MB"
+              data={line(s?.memory, "Working set", pal.info, bytesToMb)}
             />
           )}
         </ChartCard>
 
         <ChartCard
-          title="GC collections"
+          title="GC collections per minute"
           legend={
             <>
-              <span style={{ color: "var(--info)" }}>● Gen 0</span>
-              <span style={{ color: "var(--warn)" }}>● Gen 1</span>
-              <span style={{ color: "var(--err)" }}>● Gen 2</span>
+              <LegendItem color="var(--info)" label="Gen 0" />
+              <LegendItem color="var(--warn)" label="Gen 1" />
+              <LegendItem color="var(--err)" label="Gen 2" />
             </>
           }
         >
           {isLoading ? (
             <Skeleton height={170} />
           ) : (
-            <Chart
-              kind="multiline"
+            <TimeChart
               height={170}
-              theme={theme}
-              data={multiSeries(s?.gcGen0, [
+              title="GC collections per minute"
+              data={lines([
                 { points: s?.gcGen0, name: "Gen 0", color: pal.info },
                 { points: s?.gcGen1, name: "Gen 1", color: pal.warn },
                 { points: s?.gcGen2, name: "Gen 2", color: pal.err },
@@ -120,19 +108,18 @@ export function MetricsPage() {
           title="ThreadPool (available)"
           legend={
             <>
-              <span style={{ color: "var(--accent-2)" }}>● Worker</span>
-              <span style={{ color: "var(--info)" }}>● Completion port</span>
+              <LegendItem color="var(--accent-2)" label="Worker" />
+              <LegendItem color="var(--info)" label="Completion port" />
             </>
           }
         >
           {isLoading ? (
             <Skeleton height={170} />
           ) : (
-            <Chart
-              kind="multiline"
+            <TimeChart
               height={170}
-              theme={theme}
-              data={multiSeries(s?.threadpoolAvailableWorker, [
+              title="ThreadPool threads available"
+              data={lines([
                 { points: s?.threadpoolAvailableWorker, name: "Worker", color: pal.accent2 },
                 { points: s?.threadpoolAvailableIo, name: "IO", color: pal.info },
               ])}
@@ -154,15 +141,10 @@ function ChartCard({
   children: React.ReactNode;
 }) {
   return (
-    <Card style={{ padding: "14px 16px 8px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-        <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>{title}</span>
-        <div
-          className="mono"
-          style={{ display: "flex", gap: 12, fontSize: "var(--fs-caption)", color: "var(--text-3)" }}
-        >
-          {legend}
-        </div>
+    <Card className={css.chartCardBox}>
+      <div className={css.chartCardRow}>
+        <span className={css.chartCardTitle}>{title}</span>
+        <div className={`mono ${css.chartCardLegend}`}>{legend}</div>
       </div>
       {children}
     </Card>

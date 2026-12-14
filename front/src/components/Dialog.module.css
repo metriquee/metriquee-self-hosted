@@ -1,0 +1,60 @@
+/* A modal dialog on the native <dialog> element: the browser keeps focus inside it, makes the
+   page behind inert and closes it on Esc; Dialog.tsx adds the backdrop click and focus return. */
+
+.dialog {
+  padding: 0;
+  max-width: 92vw;
+  max-height: 88vh;
+  overflow: auto;
+  border: 1px solid var(--border-2);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  animation: mq-fade 0.15s;
+}
+
+.dialog::backdrop {
+  background: rgba(10, 19, 23, 0.55);
+  animation: mq-fade 0.15s;
+}
+
+.drawer {
+  margin: 0 0 0 auto;
+  height: 100vh;
+  max-height: 100vh;
+  max-width: 100vw;
+  border-width: 0 0 0 1px;
+  border-radius: 0;
+  animation: mq-slidein 0.18s;
+}
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-bold);
+  line-height: var(--lh-body);
+}
+
+.close {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}

@@ -1,5 +1,41 @@
 import { describe, expect, it } from "vitest";
-import { fmtBytes, fmtMs, fmtNum, fmtPct, fmtUptime, timespanToMs, userLabel, daysUntil } from "./format";
+import {
+  fmtBytes,
+  fmtMs,
+  fmtNum,
+  fmtPct,
+  fmtRps,
+  fmtUptime,
+  timespanToMs,
+  userLabel,
+  daysUntil,
+  plural,
+} from "./format";
+
+describe("plural", () => {
+  it("uses the singular for exactly one", () => {
+    expect(plural(1, "app")).toBe("1 app");
+    expect(plural(0, "app")).toBe("0 apps");
+    expect(plural(1204, "message")).toBe("1,204 messages");
+    expect(plural(2, "entry", "entries")).toBe("2 entries");
+  });
+});
+
+describe("fmtRps", () => {
+  it.each([
+    [0, "0.00"],
+    [0.049, "0.05"],
+    [3.4, "3.40"],
+    [42.25, "42.3"],
+    [1234, "1.2k"],
+  ])("%d req/s → %s", (rps, text) => {
+    expect(fmtRps(rps)).toBe(text);
+  });
+
+  it("shows an unknown rate as a dash", () => {
+    expect(fmtRps(null)).toBe("—");
+  });
+});
 
 describe("fmtMs", () => {
   it.each([
