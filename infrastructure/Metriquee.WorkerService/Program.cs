@@ -67,3 +67,6 @@ var app = builder.Build();
 app.MapMetriqueeHealth();
 app.Run();
 return 0;
+
+// Visible to the integration tests (WebApplicationFactory<Program>).
+public partial class Program;
