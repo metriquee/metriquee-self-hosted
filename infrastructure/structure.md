@@ -34,7 +34,7 @@ Infrastructure/
 │
 ├─ Metriquee.IngestApi/                      # ingestion API (thin/fast)
 │  ├─ Auth/IngestKeyMiddleware.cs            # X-Api-Key check before the body is read
-│  ├─ Endpoints/LogsEndpoints.cs             # POST /api/logs, /api/logs/console
+│  ├─ Endpoints/LogsEndpoints.cs             # POST /api/logs, /api/logs/console, GET /api/logs/config
 │  ├─ Models/BatchPayload.cs                 # wire payload
 │  └─ Program.cs · appsettings.json · Dockerfile
 │
@@ -58,10 +58,12 @@ Infrastructure/
 │  ├─ Storage/                                # MongoModule, MongoCollections, IndexInitializer, ReadModels, BodyStore
 │  └─ Program.cs · appsettings.json · Dockerfile · README.md
 │
-└─ Metriquee.QueryApi.Tests/                  # xUnit
+├─ Metriquee.QueryApi.Tests/                  # xUnit
    ├─ UnitTests.cs                            # parsing/cursor/appId (no Docker)
    ├─ IntegrationFixtures.cs                  # Mongo Testcontainer + WebApplicationFactory
    └─ QueryApiTests.cs                        # auth, aggregation, trace, http list (skip w/o Docker)
+├─ Metriquee.IngestApi.Tests/                 # real MongoDB + RabbitMQ: keys, limits, gzip, 503, log config
+└─ Metriquee.WorkerService.Tests/             # real MongoDB, RabbitMQ, Elasticsearch: storage, jobs, search
 ```
 
 ---

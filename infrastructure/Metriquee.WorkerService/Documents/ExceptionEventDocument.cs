@@ -9,6 +9,9 @@ public sealed class ExceptionEventDocument
 
     public required string AppId { get; set; }
 
+    /// <summary>When the TTL index removes the document (the app's retention); absent when kept without limit.</summary>
+    [BsonIgnoreIfNull] public DateTime? ExpireAt { get; set; }
+
     // Process-wide resource tags from the agent batch (null for older agents).
     public string? Environment { get; set; }
     public string? Release { get; set; }
@@ -21,6 +24,7 @@ public sealed class ExceptionEventDocument
     public InnerExceptionInfo? InnerException { get; set; }
     public required string TraceId { get; set; }
     public string? Path { get; set; }
+    public string? Route { get; set; }
     public string? Method { get; set; }
 
     /// <summary>Stable per-app grouping key (see <c>Metriquee.Shared.Exceptions.IssueKey</c>); links an
@@ -32,6 +36,10 @@ public sealed class ExceptionEventDocument
     ///     occurrence already stored with this set and does not count it again.
     /// </summary>
     public bool IssueCounted { get; set; }
+
+    /// <summary>Which processing of the batch claimed the occurrence for its issue count.</summary>
+    [MongoDB.Bson.Serialization.Attributes.BsonIgnoreIfNull]
+    public MongoDB.Bson.ObjectId? IssueCountedBy { get; set; }
 }
 
 public sealed class InnerExceptionInfo

@@ -17,7 +17,19 @@ function currentScreen(pathname: string): string {
 export function TopBar({ apps, appId }: { apps: AppSummary[]; appId: string | undefined }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const { theme, toggleTheme, range, setRange, env, setEnv, release, setRelease, autoRefresh, toggleAutoRefresh, refreshNow } = useApp();
+  const {
+    theme,
+    toggleTheme,
+    range,
+    setRange,
+    env,
+    setEnv,
+    release,
+    setRelease,
+    autoRefresh,
+    toggleAutoRefresh,
+    refreshNow,
+  } = useApp();
   const [menuOpen, setMenuOpen] = useState(false);
   const [traceQ, setTraceQ] = useState("");
 
@@ -60,7 +72,15 @@ export function TopBar({ apps, appId }: { apps: AppSummary[]; appId: string | un
           className="btn"
           style={{ display: "flex", alignItems: "center", gap: 9, padding: "7px 14px" }}
         >
-          <span style={{ width: 8, height: 8, borderRadius: "50%", background: hm.color, boxShadow: `0 0 0 3px ${hm.soft}` }} />
+          <span
+            style={{
+              width: 8,
+              height: 8,
+              borderRadius: "50%",
+              background: hm.color,
+              boxShadow: `0 0 0 3px ${hm.soft}`,
+            }}
+          />
           <span>{current?.name ?? "Select app"}</span>
           <Icon name="chevronDown" size={14} stroke="var(--text-3)" strokeWidth={2} />
         </button>
@@ -82,7 +102,16 @@ export function TopBar({ apps, appId }: { apps: AppSummary[]; appId: string | un
                 animation: "mq-fade .12s",
               }}
             >
-              <div style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", letterSpacing: ".07em", textTransform: "uppercase", color: "var(--mq-stone)", padding: "8px 10px 6px" }}>
+              <div
+                style={{
+                  fontSize: "var(--fs-caption)",
+                  fontWeight: "var(--fw-bold)",
+                  letterSpacing: ".07em",
+                  textTransform: "uppercase",
+                  color: "var(--mq-stone)",
+                  padding: "8px 10px 6px",
+                }}
+              >
                 Applications · {apps.length}
               </div>
               {apps.map((a) => {
@@ -109,15 +138,24 @@ export function TopBar({ apps, appId }: { apps: AppSummary[]; appId: string | un
                   >
                     <span style={{ width: 8, height: 8, borderRadius: "50%", background: am.color, flex: "none" }} />
                     <span style={{ flex: 1, minWidth: 0 }}>
-                      <span style={{ display: "block", fontSize: "var(--fs-sm)", fontWeight: "var(--fw-bold)" }}>{a.name}</span>
-                      <span className="mono" style={{ display: "block", fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>
+                      <span style={{ display: "block", fontSize: "var(--fs-sm)", fontWeight: "var(--fw-bold)" }}>
+                        {a.name}
+                      </span>
+                      <span
+                        className="mono"
+                        style={{ display: "block", fontSize: "var(--fs-caption)", color: "var(--text-3)" }}
+                      >
                         {a.appId} · {relTime(a.lastSeenAt)}
                       </span>
                     </span>
                   </button>
                 );
               })}
-              {apps.length === 0 && <div style={{ padding: "10px", fontSize: "var(--fs-sm)", color: "var(--text-3)" }}>No apps reporting yet.</div>}
+              {apps.length === 0 && (
+                <div style={{ padding: "10px", fontSize: "var(--fs-sm)", color: "var(--text-3)" }}>
+                  No apps reporting yet.
+                </div>
+              )}
             </div>
           </>
         )}
@@ -126,7 +164,17 @@ export function TopBar({ apps, appId }: { apps: AppSummary[]; appId: string | un
       <span style={{ width: 1, height: 22, background: "var(--border)" }} />
 
       {/* time range — pill-tab group; the dark fill marks the active step */}
-      <div style={{ display: "flex", alignItems: "center", gap: 2, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: "var(--r-full)", padding: 3 }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 2,
+          background: "var(--surface-2)",
+          border: "1px solid var(--border)",
+          borderRadius: "var(--r-full)",
+          padding: 3,
+        }}
+      >
         {RANGES.map((r) => {
           const active = range === r.key;
           return (
@@ -153,7 +201,7 @@ export function TopBar({ apps, appId }: { apps: AppSummary[]; appId: string | un
       </div>
 
       {/* env / release filters — shown only when the app reports those tags */}
-      {(dims?.environments.length || dims?.releases.length) ? (
+      {dims?.environments.length || dims?.releases.length ? (
         <>
           <span style={{ width: 1, height: 22, background: "var(--border)" }} />
           {dims?.environments.length ? (
@@ -185,12 +233,34 @@ export function TopBar({ apps, appId }: { apps: AppSummary[]; appId: string | un
           whiteSpace: "nowrap",
         }}
       >
-        <span style={{ width: 7, height: 7, borderRadius: "50%", background: autoRefresh ? "var(--ok)" : "var(--text-3)", animation: autoRefresh ? "mq-pulse 2s infinite" : undefined }} />
+        <span
+          style={{
+            width: 7,
+            height: 7,
+            borderRadius: "50%",
+            background: autoRefresh ? "var(--ok)" : "var(--text-3)",
+            animation: autoRefresh ? "mq-pulse 2s infinite" : undefined,
+          }}
+        />
         {autoRefresh ? "Live" : "Paused"}
       </button>
 
       {/* button-icon-circular — 40x40 utility */}
-      <button onClick={refreshNow} title="Refresh now" className="btn" style={{ width: 40, height: 40, flex: "none", display: "flex", alignItems: "center", justifyContent: "center", padding: 0, color: "var(--text-2)" }}>
+      <button
+        onClick={refreshNow}
+        title="Refresh now"
+        className="btn"
+        style={{
+          width: 40,
+          height: 40,
+          flex: "none",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: 0,
+          color: "var(--text-2)",
+        }}
+      >
         <Icon name="refresh" size={16} />
       </button>
 
@@ -218,7 +288,21 @@ export function TopBar({ apps, appId }: { apps: AppSummary[]; appId: string | un
       </div>
 
       {/* theme toggle */}
-      <button onClick={toggleTheme} title="Toggle theme" className="btn" style={{ width: 40, height: 40, flex: "none", display: "flex", alignItems: "center", justifyContent: "center", padding: 0, color: "var(--text-2)" }}>
+      <button
+        onClick={toggleTheme}
+        title="Toggle theme"
+        className="btn"
+        style={{
+          width: 40,
+          height: 40,
+          flex: "none",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: 0,
+          color: "var(--text-2)",
+        }}
+      >
         <Icon name={theme === "dark" ? "moon" : "sun"} size={17} />
       </button>
     </header>
@@ -226,7 +310,17 @@ export function TopBar({ apps, appId }: { apps: AppSummary[]; appId: string | un
 }
 
 // Compact dropdown for a single global filter dimension (env / release). "" = all.
-function FilterPicker({ label, value, options, onChange }: { label: string; value: string; options: string[]; onChange: (v: string) => void }) {
+function FilterPicker({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: string[];
+  onChange: (v: string) => void;
+}) {
   const [open, setOpen] = useState(false);
   const active = value !== "";
 
@@ -251,10 +345,28 @@ function FilterPicker({ label, value, options, onChange }: { label: string; valu
           background: active ? "var(--accent-soft)" : "transparent",
         }}
       >
-        <span className="mono" style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", letterSpacing: ".05em", textTransform: "uppercase", color: "var(--mq-stone)" }}>
+        <span
+          className="mono"
+          style={{
+            fontSize: "var(--fs-caption)",
+            fontWeight: "var(--fw-bold)",
+            letterSpacing: ".05em",
+            textTransform: "uppercase",
+            color: "var(--mq-stone)",
+          }}
+        >
           {label}
         </span>
-        <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", color: active ? "var(--accent)" : "var(--text-2)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <span
+          style={{
+            fontSize: "var(--fs-caption)",
+            fontWeight: "var(--fw-bold)",
+            color: active ? "var(--accent)" : "var(--text-2)",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+          }}
+        >
           {value || "All"}
         </span>
         <Icon name="chevronDown" size={13} stroke="var(--text-3)" strokeWidth={2} />
@@ -279,9 +391,13 @@ function FilterPicker({ label, value, options, onChange }: { label: string; valu
               animation: "mq-fade .12s",
             }}
           >
-            <PickerItem active={value === ""} onClick={() => pick("")}>All {label}s</PickerItem>
+            <PickerItem active={value === ""} onClick={() => pick("")}>
+              All {label}s
+            </PickerItem>
             {options.map((o) => (
-              <PickerItem key={o} active={value === o} onClick={() => pick(o)}>{o}</PickerItem>
+              <PickerItem key={o} active={value === o} onClick={() => pick(o)}>
+                {o}
+              </PickerItem>
             ))}
           </div>
         </>
@@ -290,7 +406,15 @@ function FilterPicker({ label, value, options, onChange }: { label: string; valu
   );
 }
 
-function PickerItem({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+function PickerItem({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
   return (
     <button
       onClick={onClick}

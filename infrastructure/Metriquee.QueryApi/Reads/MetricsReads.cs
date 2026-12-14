@@ -14,17 +14,12 @@ public sealed class MetricsReads(MongoCollections collections)
         string appId, TimeRange range, IReadOnlyList<string> groups, StepSpec step, CancellationToken ct,
         string? env = null, string? release = null)
     {
-        var trunc = new BsonDocument("$dateTrunc", new BsonDocument
-        {
-            { "date", "$Timestamp" }, { "unit", step.Unit }, { "binSize", step.BinSize }
-        });
-
         var pipeline = new[]
         {
             new BsonDocument("$match", Agg.Match(appId, range, Agg.Dimensions(env, release))),
             new BsonDocument("$group", new BsonDocument
             {
-                { "_id", trunc },
+                { "_id", step.Trunc() },
                 { "cpu", new BsonDocument("$avg", "$CpuProcessPercent") },
                 { "mem", new BsonDocument("$avg", "$WorkingSetBytes") },
                 { "rps", new BsonDocument("$avg", "$RequestsPerSecond") },
@@ -40,6 +35,12 @@ public sealed class MetricsReads(MongoCollections collections)
         var buckets = await collections.Database.GetCollection<BsonDocument>(MongoCollections.MetricsEvents)
             .Aggregate<BsonDocument>(pipeline, cancellationToken: ct).ToListAsync(ct);
 
+        // A point for every bucket of the range; a bucket without metrics has null values (a gap, not 0).
+        var byStart = buckets.ToDictionary(b => b["_id"].ToUniversalTime());
+        var filled = step.Buckets(range)
+            .Select(t => byStart.TryGetValue(t, out var b) ? b : new BsonDocument("_id", new BsonDateTime(t)))
+            .ToList();
+        buckets = filled;
         var series = new Dictionary<string, IReadOnlyList<SeriesPoint>>();
         foreach (var group in groups)
             switch (group)
@@ -128,6 +129,37 @@ public sealed class MetricsReads(MongoCollections collections)
 
 public readonly record struct StepSpec(string Unit, int BinSize, string Label)
 {
+    /// <summary>The most buckets one series may have; a smaller step for the range is refused.</summary>
+    public const int MaxBuckets = 2000;
+
+    // $dateTrunc counts bins from this instant, so the buckets computed here line up with Mongo's.
+    private static readonly DateTime Reference = new(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    public TimeSpan Size => Unit switch
+    {
+        "second" => TimeSpan.FromSeconds(BinSize),
+        "minute" => TimeSpan.FromMinutes(BinSize),
+        "hour" => TimeSpan.FromHours(BinSize),
+        _ => TimeSpan.FromDays(BinSize)
+    };
+
+    /// <summary>The $dateTrunc stage expression for this step.</summary>
+    public BsonDocument Trunc(string field = "$Timestamp") => new("$dateTrunc", new BsonDocument
+    {
+        { "date", field }, { "unit", Unit }, { "binSize", BinSize }
+    });
+
+    /// <summary>Every bucket start in the range, oldest first: a series has a point for each, data or not.</summary>
+    public IReadOnlyList<DateTime> Buckets(TimeRange range)
+    {
+        var size = Size.Ticks;
+        var first = range.From.UtcDateTime.Ticks - (range.From.UtcDateTime.Ticks - Reference.Ticks) % size;
+        var buckets = new List<DateTime>();
+        for (var t = first; t <= range.To.UtcDateTime.Ticks && buckets.Count < MaxBuckets; t += size)
+            buckets.Add(new DateTime(t, DateTimeKind.Utc));
+        return buckets;
+    }
+
     public static bool TryParse(string? value, TimeRange range, out StepSpec step, out string? error)
     {
         error = null;
@@ -162,6 +194,12 @@ public readonly record struct StepSpec(string Unit, int BinSize, string Label)
         }
 
         step = new StepSpec(unit, n, s);
+        if ((range.To - range.From).Ticks / step.Size.Ticks + 1 > MaxBuckets)
+        {
+            error = $"'step' {s} is too small for this range: at most {MaxBuckets} points per series.";
+            return false;
+        }
+
         return true;
     }
 

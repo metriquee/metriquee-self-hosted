@@ -38,6 +38,26 @@ public static class RabbitMqTopology
     public static WorkQueue? ForDeadLetterQueue(string deadLetterQueue) =>
         WorkQueues.FirstOrDefault(q => q.DeadLetterQueue == deadLetterQueue);
 
+    /// <summary>Messages waiting in <paramref name="queue" />; 0 when it is not declared yet.</summary>
+    public static async Task<long> MessageCountAsync(IConnection connection, string queue, CancellationToken ct) =>
+        (await QueueStatsAsync(connection, queue, ct)).Messages;
+
+    /// <summary>Messages waiting in <paramref name="queue" /> and its consumers; zeros when it is not declared yet.</summary>
+    public static async Task<(long Messages, long Consumers)> QueueStatsAsync(IConnection connection, string queue,
+        CancellationToken ct)
+    {
+        await using var channel = await connection.CreateChannelAsync(cancellationToken: ct);
+        try
+        {
+            var ok = await channel.QueueDeclarePassiveAsync(queue, ct);
+            return (ok.MessageCount, ok.ConsumerCount);
+        }
+        catch (OperationInterruptedException ex) when (ex.ShutdownReason?.ReplyCode == 404)
+        {
+            return (0, 0);
+        }
+    }
+
     /// <summary>Declares <paramref name="exchange" /> and, for a work exchange, its queue, binding and DLQ.</summary>
     public static async Task DeclareAsync(IChannel channel, string exchange, CancellationToken ct)
     {

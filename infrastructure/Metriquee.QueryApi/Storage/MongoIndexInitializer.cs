@@ -1,3 +1,5 @@
+using Metriquee.Shared.Rollups;
+using Metriquee.Shared.Retention;
 using MongoDB.Bson;
 using MongoDB.Driver;
 
@@ -20,18 +22,18 @@ internal sealed class MongoIndexInitializer(MongoCollections collections, ILogge
             await CreateAsync(db, MongoCollections.HttpEvents, cancellationToken,
                 Asc("AppId", Desc("Timestamp")),
                 Asc("AppId", Asc("TraceId")),
-                Asc("AppId", Asc("Path"), Asc("Method"), Desc("Timestamp")),
+                Asc("AppId", Asc("Route"), Asc("Method"), Desc("Timestamp")),
+                Asc("AppId", Asc("Path"), Desc("Timestamp")),
                 Asc("AppId", Asc("Environment"), Desc("Timestamp")));
 
-            // Bodies are read by _id (+ AppId); this index serves app-scoped cleanup and the retention
-            // TTL that 2.1 adds alongside http_events.
+            // Bodies are read by _id (+ AppId); this index serves app-scoped cleanup.
             await CreateAsync(db, MongoCollections.HttpBodies, cancellationToken,
                 Asc("AppId", Desc("Timestamp")));
 
             await CreateAsync(db, MongoCollections.ExceptionEvents, cancellationToken,
                 Asc("AppId", Desc("Timestamp")),
                 Asc("AppId", Asc("TraceId")),
-                Asc("AppId", Asc("Type"), Asc("Message")),
+                Asc("AppId", Asc("IssueKey"), Desc("Timestamp")),
                 Asc("AppId", Asc("Environment"), Desc("Timestamp")));
 
             await CreateAsync(db, MongoCollections.ExceptionIssues, cancellationToken,
@@ -44,8 +46,25 @@ internal sealed class MongoIndexInitializer(MongoCollections collections, ILogge
             await CreateAsync(db, MongoCollections.HealthEvents, cancellationToken,
                 Asc("AppId", Desc("Timestamp")));
 
+            await CreateAsync(db, MongoCollections.LogEvents, cancellationToken,
+                Asc("AppId", Desc("Timestamp")),
+                Asc("AppId", Asc("TraceId")),
+                Asc("AppId", Asc("Level"), Desc("Timestamp")),
+                Asc("AppId", Asc("Category"), Desc("Timestamp")));
+
+            // Rollups are read per app and time range.
+            await CreateAsync(db, HttpRollups.Minute, cancellationToken, Asc("AppId", Asc("T")));
+            await CreateAsync(db, HttpRollups.Hour, cancellationToken, Asc("AppId", Asc("T")));
+
             await CreateAsync(db, MongoCollections.SdkDrops, cancellationToken,
                 Asc("AppId", Desc("Timestamp")));
+
+            // Retention: each telemetry document carries ExpireAt (timestamp + the app's days for its kind,
+            // absent when kept without limit) and this TTL index removes it then.
+            foreach (var (collection, _, _) in TelemetryCollections.All)
+                await db.GetCollection<BsonDocument>(collection).Indexes.CreateOneAsync(
+                    new CreateIndexModel<BsonDocument>(new BsonDocument(TelemetryCollections.ExpireAtField, 1),
+                        new CreateIndexOptions { ExpireAfter = TimeSpan.Zero }), cancellationToken: cancellationToken);
 
             // Expired login sessions delete themselves; sign-in checks ExpiresAt too, since the TTL
             // monitor runs only once a minute. Sessions are also listed per operator.

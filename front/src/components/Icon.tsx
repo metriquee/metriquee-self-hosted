@@ -4,8 +4,8 @@ export const ICONS = {
   overview: "M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z",
   requests: "M3 6h18M3 12h18M3 18h12",
   endpoints: "M5 5v6a4 4 0 0 0 4 4h7M13 11l4 4-4 4",
-  exceptions:
-    "M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01",
+  exceptions: "M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01",
+  logs: "M4 5h16M4 9h10M4 13h16M4 17h8M4 21h12",
   search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-4.35-4.35",
   bell: "M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0",
   history: "M3 3v5h5M3.05 13A9 9 0 1 0 6 5.3L3 8M12 7v5l4 2",
@@ -61,9 +61,26 @@ export function Icon({ name, size = 16, stroke = "currentColor", strokeWidth = 1
   );
 }
 
-export function SearchIcon({ size = 15, stroke = "var(--mq-stone)", style }: { size?: number; stroke?: string; style?: React.CSSProperties }) {
+export function SearchIcon({
+  size = 15,
+  stroke = "var(--mq-stone)",
+  style,
+}: {
+  size?: number;
+  stroke?: string;
+  style?: React.CSSProperties;
+}) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" strokeWidth={2} strokeLinecap="round" style={{ stroke, ...style }} aria-hidden>
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      strokeWidth={2}
+      strokeLinecap="round"
+      style={{ stroke, ...style }}
+      aria-hidden
+    >
       <circle cx="11" cy="11" r="7" />
       <path d="M21 21l-4-4" />
     </svg>

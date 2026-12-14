@@ -19,7 +19,7 @@ public sealed class LogSearchDocument
     public string? Path { get; set; }
     public string? Method { get; set; }
     public int? StatusCode { get; set; }
-    public long? DurationMs { get; set; }
+    public double? DurationMs { get; set; }
 
     // Exception fields
     public string? ExceptionType { get; set; }
@@ -28,6 +28,10 @@ public sealed class LogSearchDocument
     // Health fields
     public string? HealthCategory { get; set; }
     public string? HealthStatus { get; set; }
+
+    // Log fields
+    public string? Level { get; set; }
+    public string? Category { get; set; }
 
     // Metrics fields
     public double? CpuPercent { get; set; }

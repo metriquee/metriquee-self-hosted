@@ -17,9 +17,10 @@ public sealed class HttpEventReadModel
     public string? Host { get; set; }
     public DateTimeOffset Timestamp { get; set; }
     public string Path { get; set; } = "";
+    public string Route { get; set; } = "";
     public string Method { get; set; } = "";
     public int StatusCode { get; set; }
-    public long DurationMs { get; set; }
+    public double DurationMs { get; set; }
     public Dictionary<string, string?[]>? Headers { get; set; }
     public long? RequestSizeBytes { get; set; }
     public long? ResponseSizeBytes { get; set; }
@@ -45,6 +46,7 @@ public sealed class ExceptionEventReadModel
     public InnerExceptionReadModel? InnerException { get; set; }
     public string TraceId { get; set; } = "";
     public string? Path { get; set; }
+    public string? Route { get; set; }
     public string? Method { get; set; }
     public string? IssueKey { get; set; }
 }
@@ -114,4 +116,25 @@ public sealed class HealthEntryReadModel
     public TimeSpan Duration { get; set; }
     public int? IntervalSeconds { get; set; }
     public DateTimeOffset? LastCheckedAt { get; set; }
+}
+[BsonIgnoreExtraElements]
+public sealed class LogEventReadModel
+{
+    [BsonId] public ObjectId Id { get; set; }
+    public string AppId { get; set; } = "";
+    public string? Environment { get; set; }
+    public string? Release { get; set; }
+    public string? Host { get; set; }
+    public DateTimeOffset Timestamp { get; set; }
+    public string Level { get; set; } = "";
+    public string Category { get; set; } = "";
+    public string Message { get; set; } = "";
+    public string? MessageTemplate { get; set; }
+    public int? EventId { get; set; }
+    public string? EventName { get; set; }
+    public Dictionary<string, string?>? Properties { get; set; }
+    public string? ExceptionType { get; set; }
+    public string? Exception { get; set; }
+    public string? TraceId { get; set; }
+    public string? SpanId { get; set; }
 }

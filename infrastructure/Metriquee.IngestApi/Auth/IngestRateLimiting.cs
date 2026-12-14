@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 
 namespace Metriquee.IngestApi.Auth;
 
@@ -15,9 +16,15 @@ public static class IngestRateLimiting
     public const string PolicyName = "ingest-key";
     public const int DefaultPerSecond = 100;
 
+    public sealed class Settings
+    {
+        public int RateLimitPerSecond { get; init; } = DefaultPerSecond;
+    }
+
     public static IServiceCollection AddIngestRateLimiting(this IServiceCollection services, IConfiguration config)
     {
-        var perSecond = Math.Max(1, config.GetValue("Ingest:RateLimitPerSecond", DefaultPerSecond));
+        // Read when the first request needs it, not here: configuration added after registration counts too.
+        services.Configure<Settings>(config.GetSection("Ingest"));
 
         return services.AddRateLimiter(options =>
         {
@@ -36,6 +43,8 @@ public static class IngestRateLimiting
                 if (!IngestKeyMiddleware.TryGetKey(http, out var key))
                     return RateLimitPartition.GetNoLimiter("no-key");
 
+                var perSecond = Math.Max(1,
+                    http.RequestServices.GetRequiredService<IOptions<Settings>>().Value.RateLimitPerSecond);
                 return RateLimitPartition.GetTokenBucketLimiter(key.KeyId, _ => new TokenBucketRateLimiterOptions
                 {
                     TokenLimit = perSecond,

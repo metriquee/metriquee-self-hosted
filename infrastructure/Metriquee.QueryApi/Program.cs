@@ -1,18 +1,23 @@
-using Metriquee.QueryApi;
 using Metriquee.QueryApi.Apps;
 using Metriquee.QueryApi.Auth;
 using Metriquee.QueryApi.Configuration;
 using Metriquee.QueryApi.Endpoints;
 using Metriquee.QueryApi.Reads;
 using Metriquee.QueryApi.Storage;
+using Metriquee.QueryApi;
+using Metriquee.Shared.Diagnostics;
 using Metriquee.Shared.Extensions;
 using Metriquee.Shared.Hosting;
+using Metriquee.Shared.Logging;
 using Metriquee.Shared.Services;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using MongoDB.Driver;
 
 if (HealthcheckCommand.TryRun(args, HealthEndpoints.LivePath) is { } healthcheckExitCode) return healthcheckExitCode;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddPlatformLogging("query-api");
+builder.AddPlatformMetrics("metriquee-query-api");
 
 builder.Services.AddOpenApi();
 // Request models carry length limits as attributes; violations become 400 with per-field errors.
@@ -37,8 +42,6 @@ builder.Services.AddSingleton<AppRegistryEvents>();
 builder.Services.Configure<OperatorAuthSettings>(builder.Configuration.GetSection(OperatorAuthSettings.SectionName));
 builder.Services.Configure<QueryLimitsSettings>(builder.Configuration.GetSection(QueryLimitsSettings.SectionName));
 builder.Services.Configure<IngestSettings>(builder.Configuration.GetSection(IngestSettings.SectionName));
-// Which build this container is running — surfaced at GET /api/version so a bug report can say so.
-builder.Services.AddSingleton<BuildInfo>();
 // The ingest URL in a connection string follows the request when Ingest__BaseUrl is unset,
 // so the resolver needs the current HttpContext.
 builder.Services.AddHttpContextAccessor();
@@ -63,6 +66,14 @@ builder.Services.AddScoped<ExceptionIssueStore>();
 builder.Services.AddScoped<MetricsReads>();
 builder.Services.AddScoped<HealthReads>();
 builder.Services.AddScoped<SearchReads>();
+builder.Services.AddScoped<LogReads>();
+builder.Services.AddScoped<SystemLogReads>();
+// System status: checks every service, dependency and the host; one shared result every 10 s.
+builder.Services.Configure<SystemStatusSettings>(builder.Configuration.GetSection(SystemStatusSettings.SectionName));
+builder.Services.AddHttpClient(SystemStatusReads.HttpClientName);
+builder.Services.TryAddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<SystemStatusReads>();
+builder.Services.AddScoped<StorageReads>();
 
 // Alerting: channel/rule stores, notification providers + dispatcher (powers the "send test" action).
 builder.Services.AddAlerting(builder.Configuration);
@@ -107,6 +118,8 @@ app.UseMiddleware<OriginCheckMiddleware>();
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 
 app.MapMetriqueeHealth();
+app.MapPlatformMetrics();
+SystemEndpoints.MapInternal(app);
 app.MapAuthEndpoints();
 app.MapUserEndpoints();
 app.MapQueryEndpoints();

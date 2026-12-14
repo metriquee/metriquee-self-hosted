@@ -1,6 +1,8 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 using Metriquee.QueryApi.Auth;
+using Metriquee.Shared.Jobs;
+using Metriquee.Shared.Retention;
 
 namespace Metriquee.QueryApi.Models;
 
@@ -11,12 +13,68 @@ public sealed record AppSummary(
     string Env,
     DateTime CreatedAt,
     DateTimeOffset? LastSeenAt,
-    string? CurrentHealth);
+    string? CurrentHealth,
+    string Status,
+    JobView? DeleteJob);
 
-// Registration request body for POST /api/apps.
+// Registration request body for POST /api/apps. Without a retention the app starts from the defaults.
 public sealed record RegisterAppRequest(
     [property: StringLength(InputLimits.Name)] string Name,
-    [property: StringLength(InputLimits.Short)] string? Env);
+    [property: StringLength(InputLimits.Short)] string? Env,
+    RetentionView? Retention = null);
+
+// Days each kind of telemetry is kept; null keeps it without limit.
+public sealed record RetentionView(int? Http, int? Exceptions, int? Metrics, int? Health, int? Logs)
+{
+    public static RetentionView From(RetentionPolicy p) =>
+        new(p.HttpDays, p.ExceptionDays, p.MetricsDays, p.HealthDays, p.LogDays);
+
+    public RetentionPolicy ToPolicy() => new()
+    {
+        HttpDays = Http, ExceptionDays = Exceptions, MetricsDays = Metrics, HealthDays = Health, LogDays = Logs
+    };
+}
+
+// A background job (retention change, app deletion) as the dashboard follows it.
+public sealed record JobView(
+    string Id,
+    string Type,
+    string AppId,
+    string Status,
+    int StepsDone,
+    int StepsTotal,
+    string? CurrentStep,
+    string? Error,
+    DateTime CreatedAt,
+    DateTime? FinishedAt)
+{
+    public static JobView From(JobDocument j) =>
+        new(j.Id, j.Type, j.AppId, j.Status, j.StepsDone, j.StepsTotal, j.CurrentStep, j.Error, j.CreatedAt, j.FinishedAt);
+}
+
+// GET /api/storage: instance defaults, every app's retention and estimated storage (Settings → Storage).
+public sealed record StorageResponse(
+    RetentionView Defaults,
+    IReadOnlyList<AppStorage> Apps,
+    StorageTotals Totals,
+    bool SearchAvailable);
+
+public sealed record AppStorage(
+    string AppId,
+    string Name,
+    string Env,
+    RetentionView Retention,
+    long MongoDocs,
+    long MongoBytes,
+    long SearchDocs,
+    long SearchBytes,
+    JobView? Job);
+
+// Mongo bytes are storage + indexes on disk; search bytes are primary store size.
+public sealed record StorageTotals(long MongoDocs, long MongoBytes, long SearchDocs, long SearchBytes);
+
+// GET/PUT /api/apps/{appId}/retention: the app's retention and the job applying the latest change, if any.
+public sealed record AppRetentionResponse(RetentionView Retention, JobView? Job);
 
 // One ingest key as the dashboard sees it: never the key itself, only its display prefix.
 public sealed record IngestKeyView(
@@ -44,6 +102,13 @@ public sealed record CreatedKeyResponse(IngestKeyView Key, string ConnectionStri
 
 // Rename request body for PUT /api/apps/{appId}. The connection string / appId stay immutable.
 public sealed record UpdateAppRequest([property: StringLength(InputLimits.Name)] string Name);
+
+// GET/PUT /api/apps/{appId}/log-levels: which ILogger entries the app's SDK sends.
+public sealed record LogLevelRuleView(string Category, string Level);
+
+public sealed record LogLevelsResponse(long Version, bool IsDefault, IReadOnlyList<LogLevelRuleView> Rules);
+
+public sealed record UpdateLogLevelsRequest(List<LogLevelRuleView>? Rules);
 
 // Distinct tag values an app has reported, for dashboard filter dropdowns.
 public sealed record DimensionsResponse(
@@ -140,9 +205,10 @@ public record HttpListItem(
     string Id,
     DateTimeOffset Timestamp,
     string Path,
+    string Route,
     string Method,
     int StatusCode,
-    long DurationMs,
+    double DurationMs,
     string TraceId,
     string? Environment = null,
     string? Release = null);
@@ -153,7 +219,7 @@ public sealed record HttpDetail(
     string Path,
     string Method,
     int StatusCode,
-    long DurationMs,
+    double DurationMs,
     string TraceId,
     IReadOnlyDictionary<string, string?[]> Headers,
     long? RequestSizeBytes,
@@ -169,8 +235,9 @@ public sealed record HttpDetail(
     string? RequestContentType = null,
     string? ResponseContentType = null);
 
+// One route (template, or the normalized path when no routed endpoint ran) and method.
 public sealed record EndpointAggregate(
-    string Path,
+    string Route,
     string Method,
     long Count,
     StatusClasses StatusClasses,
@@ -181,7 +248,7 @@ public sealed record EndpointAggregate(
     double? AvgResponseBytes = null);
 
 // ---- Exceptions ----
-public sealed record EndpointRef(string? Path, string? Method);
+public sealed record EndpointRef(string? Route, string? Method);
 
 public sealed record ExceptionGroup(
     string GroupId,
@@ -263,13 +330,15 @@ public sealed record SearchHit(
     string? Path,
     string? Method,
     int? StatusCode,
-    long? DurationMs,
+    double? DurationMs,
     string? ExceptionType,
     string? ExceptionMessage,
     string? Environment,
     string? Release,
     string? Host,
-    IReadOnlyList<string> Highlights);
+    IReadOnlyList<string> Highlights,
+    string? Level = null,
+    string? Category = null);
 
 // ---- Traces ----
 public sealed record TraceResponse(
@@ -279,6 +348,12 @@ public sealed record TraceResponse(
 
 // ---- Metrics ----
 public sealed record SeriesPoint(DateTimeOffset T, double? V);
+
+// GET /api/apps/{appId}/http/series: one point per step bucket. Latency is null in a bucket without requests.
+public sealed record HttpSeriesPoint(
+    DateTimeOffset T, long Count, long Errors4xx, long Errors5xx, double? P50, double? P95, double? P99);
+
+public sealed record HttpSeriesResponse(string Step, IReadOnlyList<HttpSeriesPoint> Points);
 
 public sealed record MetricsResponse(
     string Step,
@@ -310,3 +385,24 @@ public sealed record HealthResponse(
     HealthSnapshot? Current,
     IReadOnlyList<HealthTimelinePoint> Timeline,
     string? NextCursor);
+// ---- Logs ----
+public sealed record LogEntry(
+    string Id,
+    DateTimeOffset Timestamp,
+    string Level,
+    string Category,
+    string Message,
+    string? MessageTemplate,
+    int? EventId,
+    string? EventName,
+    IReadOnlyDictionary<string, string?>? Properties,
+    string? ExceptionType,
+    string? Exception,
+    string? TraceId,
+    string? SpanId,
+    string? Environment,
+    string? Release,
+    string? Host);
+
+// GET/PUT /api/apps/{appId}/search-settings
+public sealed record SearchSettings(bool IncludeBodies);

@@ -21,16 +21,25 @@ SelfHosted/
 │  ├─ Metriquee.IngestApi/    # thin/fast ingestion API (X-Api-Key)
 │  ├─ Metriquee.WorkerService/# async persistence + indexing + alert evaluation/delivery
 │  ├─ Metriquee.QueryApi/     # operator read API (Mongo aggregates and bodies, ES search)
-│  ├─ Metriquee.QueryApi.Tests/
+│  ├─ Metriquee.QueryApi.Tests/      # Query API (real MongoDB)
+│  ├─ Metriquee.IngestApi.Tests/     # ingest API (real MongoDB + RabbitMQ)
+│  ├─ Metriquee.WorkerService.Tests/ # worker (real MongoDB, RabbitMQ, Elasticsearch)
 │  ├─ docker-compose.yml      # production stack (prebuilt GHCR images, pinned by METRIQUEE_VERSION)
 │  ├─ docker-compose.dev.yml  # dev/admin overlay (nginx, Kibana, mongo-express, NPM)
 │  ├─ docker-compose.build.yml# build overlay: local source builds instead of the published images
 │  ├─ install.sh · install.ps1 # guided installer (downloads compose files + pulls images)
+│  ├─ backup.sh · backup.ps1   # backup: mongodump + incremental ES snapshot + .env → tar.gz
+│  ├─ restore.sh · restore.ps1 # restore an archive (asks first), then start + health check
 │  ├─ nginx/ · docs/query-api-design.md
 │  └─ README.md · structure.md
 │
+├─ tests/                    # whole-stack tests (see tests/README.md)
+│  ├─ e2e/run.mjs             # end to end with metriquee-sample: counts, masking, exceptions, alerts
+│  ├─ load/run.mjs · ingest.js# k6 load test of a resource profile
+│  └─ lib/stack.mjs           # throwaway stack + Query API client shared by both
+│
 ├─ instructions/             # this documentation set
-├─ .github/workflows/        # release.yml — builds + publishes the four images to GHCR on v* tags
+├─ .github/workflows/        # ci.yml (every PR), load.yml (nightly k6), release.yml (v* tags: images + release)
 ├─ README.md                 # umbrella readme
 └─ .gitignore
 ```

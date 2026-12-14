@@ -281,6 +281,13 @@ internal static class AlertEndpoints
         if (AlertConditions.NeedsThreshold(doc.ConditionType) && doc.Threshold is null)
             return $"Condition '{doc.ConditionType}' requires a numeric 'threshold'.";
 
+        if (doc.ConditionType == AlertConditions.Platform)
+        {
+            // About Metriquee itself, not an app.
+            doc.AppId = AlertRuleDocument.GlobalAppId;
+            doc.EnvironmentFilter = null;
+        }
+
         if (AlertConditions.IsThreshold(doc.ConditionType) && (doc.WindowSeconds is null || doc.WindowSeconds <= 0))
             doc.WindowSeconds = 300; // sensible default window for window-based conditions
 

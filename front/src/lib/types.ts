@@ -87,6 +87,8 @@ export interface AppSummary {
   createdAt: string; // ISO-8601 UTC
   lastSeenAt: string | null; // ISO-8601 UTC
   currentHealth: HealthStatus | null;
+  status: "active" | "deleting";
+  deleteJob: JobView | null; // progress while the app is being deleted
 }
 
 // ---- Shared value objects ----
@@ -142,6 +144,7 @@ export interface HttpListItem {
   id: string;
   timestamp: string;
   path: string;
+  route: string; // the route template ("/orders/{id}"), or the path with ids replaced by {id}
   method: string;
   statusCode: number;
   durationMs: number;
@@ -167,7 +170,7 @@ export interface HttpDetail extends HttpListItem {
 export type BodyStatus = "full" | "truncated" | "binary" | "too_large" | "unmaskable";
 
 export interface EndpointAggregate {
-  path: string;
+  route: string; // template ("/orders/{id}"), or the normalized path when no routed endpoint ran
   method: string;
   count: number;
   statusClasses: StatusClasses;
@@ -180,7 +183,7 @@ export interface EndpointAggregate {
 
 // ---- Exceptions ----
 export interface EndpointRef {
-  path: string | null;
+  route: string | null;
   method: string | null;
 }
 
@@ -260,7 +263,7 @@ export interface ExceptionGroupDetail {
 }
 
 // ---- Search (M3, Elasticsearch full-text over the log-events index) ----
-export type SearchEventType = "http" | "exception" | "metrics" | "health" | string;
+export type SearchEventType = "http" | "exception" | "metrics" | "health" | "log" | string;
 
 export interface SearchHit {
   id: string;
@@ -277,6 +280,8 @@ export interface SearchHit {
   release: string | null;
   host: string | null;
   highlights: string[]; // HTML-marked (<em>…</em>) snippets from the matched text
+  level?: string | null;
+  category?: string | null;
 }
 
 // ---- Traces ----
@@ -345,6 +350,7 @@ export const ALERT_CONDITIONS = [
   "new-exception-issue",
   "exception-regression",
   "health-degraded",
+  "platform",
   "error-rate",
   "latency-p95",
   "no-data",
@@ -472,12 +478,6 @@ export interface AlertHistoryEntry {
 }
 
 // ---- Admin ----
-export interface RetentionResponse {
-  managed: boolean;
-  note: string;
-  maxQueryRangeDays: number;
-}
-
 // Which build the Query API container is running. `version` is "0.0.0-dev" for
 // anything not built from a release tag.
 export interface VersionResponse {
@@ -495,6 +495,7 @@ export interface Paged<T> {
 export interface RegisterAppRequest {
   name: string;
   env?: string;
+  retention?: Retention;
 }
 
 // ---- Rename (PUT /api/apps/{appId}) ----
@@ -530,4 +531,232 @@ export interface DeadLetterQueue {
   queue: string; // e.g. "batch-logs.dlq"
   source: string; // the work queue it came from, e.g. "batch-logs"
   messages: number;
+}
+
+// ---- System status (GET /api/system/status, superadmins; refreshed server-side every 10 s) ----
+export type SystemLevel = "ok" | "warning" | "critical" | "unknown";
+
+export interface SystemProblem {
+  key: string; // stable, e.g. "service:ingest-api", "mongo", "host-disk"
+  component: string;
+  status: SystemLevel;
+  message: string;
+}
+
+export interface SystemInstance {
+  instance: string; // container host name (an address when it did not answer)
+  status: SystemLevel;
+  latencyMs?: number | null;
+  version?: string | null;
+  uptimeSeconds?: number | null;
+  cpuPercent?: number | null;
+  memoryBytes?: number | null;
+  lastProcessedAt?: string | null; // workers: last batch stored
+  failingChecks: string[];
+  message?: string | null;
+}
+
+export interface SystemService {
+  name: string; // ingest-api | query-api | worker-service | dashboard
+  status: SystemLevel;
+  instances: SystemInstance[];
+  message?: string | null;
+}
+
+export interface SystemQueue {
+  queue: string;
+  messages: number;
+  consumers: number;
+  deadLetter: boolean;
+}
+
+export interface SystemHostNow {
+  sampledAt: string;
+  cpuPercent: number;
+  cpuCount: number;
+  memoryUsedBytes: number;
+  memoryTotalBytes: number;
+  diskUsedBytes: number;
+  diskTotalBytes: number;
+  diskPercent: number;
+  load1: number;
+  load5: number;
+  load15: number;
+  uptimeSeconds: number;
+}
+
+// 5-minute averages over the last 24 hours; cpu, memory and disk in %.
+export interface SystemHostPoint {
+  t: string;
+  cpu: number;
+  memory: number;
+  disk: number;
+  load1: number;
+}
+
+export interface SystemStatus {
+  checkedAt: string;
+  status: SystemLevel;
+  problems: SystemProblem[];
+  services: SystemService[];
+  mongo: {
+    status: SystemLevel;
+    latencyMs?: number | null;
+    version?: string | null;
+    dataBytes?: number | null;
+    storageBytes?: number | null;
+    collections?: number | null;
+    connections?: number | null;
+    connectionsAvailable?: number | null;
+    message?: string | null;
+  };
+  elasticsearch: {
+    status: SystemLevel;
+    latencyMs?: number | null;
+    clusterStatus?: string | null;
+    nodes?: number | null;
+    diskPercent?: number | null;
+    diskUsedBytes?: number | null;
+    diskTotalBytes?: number | null;
+    indices?: number | null;
+    indexBytes?: number | null;
+    documents?: number | null;
+    message?: string | null;
+  };
+  rabbitMq: { status: SystemLevel; queues: SystemQueue[]; message?: string | null };
+  jobs: {
+    status: SystemLevel;
+    scheduled: {
+      name: string;
+      startedAt?: string | null;
+      finishedAt?: string | null;
+      succeeded?: boolean | null;
+      summary?: string | null;
+    }[];
+    jobs: { type: string; lastFinishedAt?: string | null; lastStatus?: string | null; lastError?: string | null }[];
+    active: number;
+  };
+  host: { status: SystemLevel; now?: SystemHostNow | null; history: SystemHostPoint[]; message?: string | null };
+}
+
+// ---- System logs (GET /api/system/logs, superadmins): the platform services' own log entries ----
+export type PlatformService = "ingest-api" | "query-api" | "worker-service";
+
+export interface SystemLogEntry {
+  id: string;
+  timestamp: string;
+  service: PlatformService | string;
+  instance: string; // container host name; tells replicas of a scaled worker apart
+  level: LogLevel | string;
+  category: string;
+  message: string;
+  exceptionType?: string | null;
+  exception?: string | null; // the whole exception: type, message, stack trace, inner exceptions
+  eventId?: number | null;
+  traceId?: string | null;
+}
+
+// ---- Logs ----
+export type LogLevel = "Trace" | "Debug" | "Information" | "Warning" | "Error" | "Critical";
+
+export interface LogEntry {
+  id: string;
+  timestamp: string;
+  level: LogLevel | string;
+  category: string;
+  message: string;
+  messageTemplate?: string | null;
+  eventId?: number | null;
+  eventName?: string | null;
+  properties?: Record<string, string | null> | null;
+  exceptionType?: string | null;
+  exception?: string | null;
+  traceId?: string | null;
+  spanId?: string | null;
+  environment?: string | null;
+  release?: string | null;
+  host?: string | null;
+}
+
+// ---- App settings ----
+export interface LogLevelRule {
+  category: string; // "" = every category no other rule matches
+  level: string; // Trace … Critical, or None (send nothing)
+}
+
+export interface LogLevelsConfig {
+  version: number;
+  isDefault: boolean;
+  rules: LogLevelRule[];
+}
+
+// Days each kind of an app's telemetry is kept; null = without limit.
+export interface Retention {
+  http: number | null;
+  exceptions: number | null;
+  metrics: number | null;
+  health: number | null;
+  logs: number | null;
+}
+
+export type JobStatus = "queued" | "running" | "done" | "failed";
+
+export interface JobView {
+  id: string;
+  type: "retention-apply" | "app-delete" | string;
+  appId: string;
+  status: JobStatus;
+  stepsDone: number;
+  stepsTotal: number;
+  currentStep: string | null;
+  error: string | null;
+  createdAt: string;
+  finishedAt: string | null;
+}
+
+export interface AppRetention {
+  retention: Retention;
+  job: JobView | null;
+}
+
+// GET /api/storage (Settings → Storage). Sizes are estimates.
+export interface AppStorage {
+  appId: string;
+  name: string;
+  env: string;
+  retention: Retention;
+  mongoDocs: number;
+  mongoBytes: number;
+  searchDocs: number;
+  searchBytes: number;
+  job: JobView | null;
+}
+
+export interface StorageResponse {
+  defaults: Retention;
+  apps: AppStorage[];
+  totals: { mongoDocs: number; mongoBytes: number; searchDocs: number; searchBytes: number };
+  searchAvailable: boolean;
+}
+
+// GET/PUT /api/apps/{appId}/search-settings
+export interface SearchSettings {
+  includeBodies: boolean;
+}
+
+// GET /api/apps/{appId}/http/series: a point for every step bucket. Latency is null where there
+// were no requests (drawn as a gap, not as 0).
+export interface HttpSeriesPoint {
+  t: string;
+  count: number;
+  errors4xx: number;
+  errors5xx: number;
+  p50: number | null;
+  p95: number | null;
+  p99: number | null;
+}
+
+export interface HttpSeriesResponse {
+  step: string;
+  points: HttpSeriesPoint[];
 }

@@ -29,9 +29,7 @@ export type Query = Record<string, QueryValue>;
 function respond<T>(method: string, path: string): Promise<T> {
   const data = resolveFixture(method, path);
   if (data === undefined) {
-    return Promise.reject(
-      new ApiError(404, "No fixture", `capture/fixtures.ts has no entry for ${method} ${path}`),
-    );
+    return Promise.reject(new ApiError(404, "No fixture", `capture/fixtures.ts has no entry for ${method} ${path}`));
   }
   // Resolved on a microtask rather than a timer: React Query settles immediately
   // so the capture script never races a loading skeleton.
@@ -39,9 +37,9 @@ function respond<T>(method: string, path: string): Promise<T> {
 }
 
 export const api = {
-  get: <T,>(path: string, _query?: Query, _signal?: AbortSignal) => respond<T>("GET", path),
-  post: <T,>(path: string, _body?: unknown, _signal?: AbortSignal) => respond<T>("POST", path),
-  put: <T,>(path: string, _body?: unknown, _signal?: AbortSignal) => respond<T>("PUT", path),
-  patch: <T,>(path: string, _body?: unknown, _signal?: AbortSignal) => respond<T>("PATCH", path),
-  del: <T,>(path: string, _signal?: AbortSignal) => respond<T>("DELETE", path),
+  get: <T>(path: string, _query?: Query, _signal?: AbortSignal) => respond<T>("GET", path),
+  post: <T>(path: string, _body?: unknown, _signal?: AbortSignal) => respond<T>("POST", path),
+  put: <T>(path: string, _body?: unknown, _signal?: AbortSignal) => respond<T>("PUT", path),
+  patch: <T>(path: string, _body?: unknown, _signal?: AbortSignal) => respond<T>("PATCH", path),
+  del: <T>(path: string, _signal?: AbortSignal) => respond<T>("DELETE", path),
 };

@@ -1,0 +1,199 @@
+#!/usr/bin/env node
+// End-to-end test of the whole platform with the sample API (metriquee-sample):
+//
+//   stack up (own compose project) → operator account → app + webhook channel + alert rule
+//   → the sample API sends telemetry through the real SDK → traffic with known counts
+//   → the Query API must show exact request counts per route, masked bodies and exception groups,
+//     and the alert must reach the sample's webhook.
+//
+// Needs Docker, Node 20+ and the main folder layout:
+//   <main>/metriquee-self-hosted   (this repo)
+//   <main>/metriquee-netcore       (the SDK, packed into the sample image)
+//   <main>/metriquee-sample
+//
+//   node tests/e2e/run.mjs           build the images from source and run
+//   node tests/e2e/run.mjs --keep    leave the stacks running afterwards (to look around)
+//
+// Environment: E2E_PORT (18480), E2E_SAMPLE_PORT (15080). With METRIQUEE_IMAGE_NAMESPACE (and
+// METRIQUEE_VERSION) set, those platform images are used instead of a source build. The stack uses
+// fixed container names, so another Metriquee stack on the machine must be stopped first.
+
+process.env.TEST_NAME = "e2e";
+
+import { join } from "node:path";
+import { Api, Checks, Stack, eventually, log, main, recentWindow, sh } from "../lib/stack.mjs";
+
+const keep = process.argv.includes("--keep");
+const port = Number(process.env.E2E_PORT ?? 18480);
+const samplePort = Number(process.env.E2E_SAMPLE_PORT ?? 15080);
+const sample = `http://localhost:${samplePort}`;
+const sampleDir = join(main, "metriquee-sample");
+
+const stack = new Stack({ project: "metriquee-e2e", port, profile: "small" });
+stack.set({ METRIQUEE_NETWORK: stack.network, SAMPLE_API_PORT: String(samplePort) });
+const sampleCompose = (...args) => [
+  "compose",
+  "-p",
+  "metriquee-e2e-sample",
+  "--project-directory",
+  sampleDir,
+  "--env-file",
+  stack.envFile,
+  ...args,
+];
+const checks = new Checks();
+const check = (...args) => checks.check(...args);
+
+async function hit(method, path, body) {
+  const res = await fetch(`${sample}${path}`, {
+    method,
+    headers: body ? { "content-type": "application/json" } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  await res.arrayBuffer();
+  return res.status;
+}
+
+async function run() {
+  stack.up();
+
+  // ---- operator, app, alerting
+  const api = new Api(port);
+  const app = await api.setup("sample-e2e");
+  log(`app ${app.appId} registered`);
+  stack.set({ METRIQUEE_API_KEY: app.key });
+
+  const channel = await api.post("/alerts/channels", {
+    type: "webhook",
+    name: "sample webhook",
+    enabled: true,
+    config: { url: "http://metriquee-sample-api:8080/webhooks/alerts" },
+  });
+  await api.post(`/apps/${app.appId}/alerts/rules`, {
+    appId: app.appId,
+    name: "new exception",
+    enabled: true,
+    conditionType: "new-exception-issue",
+    severity: "critical",
+    channelIds: [channel.id],
+  });
+
+  // ---- the sample, sending to the stack's ingest API
+  sh("docker", sampleCompose("up", "-d", "--build", "--wait", "--wait-timeout", "300"));
+  check(!!(await eventually(async () => (await hit("GET", "/")) === 200, 60)), "sample API is up");
+
+  // ---- traffic with known counts
+  const rounds = 10;
+  for (let i = 1; i <= rounds; i++) {
+    await hit("GET", "/api/orders");
+    await hit("GET", `/api/orders/${i}`);
+    await hit("POST", "/api/orders", { customer: `Customer ${i}`, amount: 10 * i, cardNumber: "4111111111111111" });
+    await hit("POST", "/api/auth/login", { email: "dev@example.com", password: "letmein" });
+    await hit("GET", "/api/demo/error");
+    if (i % 2 === 0) await hit("GET", "/api/demo/nested-error");
+  }
+  log(`sent ${rounds * 5 + rounds / 2} requests`);
+
+  // ---- what the platform shows
+  const endpoint = (list, method, route) => list.find((e) => e.method === method && e.route === route);
+  const endpoints = await eventually(async () => {
+    const list = await api.get(`/apps/${app.appId}/endpoints?${recentWindow()}`);
+    const errors = endpoint(list, "GET", "/api/demo/error");
+    const nested = endpoint(list, "GET", "/api/demo/nested-error");
+    return errors?.count === rounds && nested?.count === rounds / 2 ? list : null;
+  });
+  check(!!endpoints, "every request arrived");
+  if (endpoints) {
+    const routes = endpoints.map((e) => `${e.method} ${e.route} ×${e.count}`).join(", ");
+    check(endpoint(endpoints, "GET", "/api/orders/{id}")?.count === rounds, "requests group by route template", routes);
+    check(endpoint(endpoints, "GET", "/api/orders")?.count === rounds, "GET /api/orders counted once each", routes);
+    check(endpoint(endpoints, "POST", "/api/orders")?.count === rounds, "POST /api/orders counted once each", routes);
+    check(endpoint(endpoints, "GET", "/api/demo/error")?.statusClasses["5xx"] === rounds, "unhandled exceptions are 5xx");
+    check(!endpoints.some((e) => /\/api\/orders\/\d/.test(e.route)), "no per-id routes", routes);
+  }
+
+  const firstBody = async (route, method) => {
+    const page = await api.get(
+      `/apps/${app.appId}/http?${recentWindow()}&route=${encodeURIComponent(route)}&method=${method}`,
+    );
+    return page.items[0] && (await api.get(`/apps/${app.appId}/http/${page.items[0].id}`)).requestBody;
+  };
+  const login = await firstBody("/api/auth/login", "POST");
+  check(!!login && !login.includes("letmein") && login.includes("***"), "the password is masked", login);
+  const order = await firstBody("/api/orders", "POST");
+  check(!!order && !order.includes("4111111111111111") && order.includes("***"), "the card number is masked", order);
+
+  const groups = await eventually(async () => {
+    const page = await api.get(`/apps/${app.appId}/exceptions?${recentWindow()}`);
+    return page.items.length >= 2 ? page.items : null;
+  });
+  const invalidOp = groups?.find((g) => g.type === "System.InvalidOperationException");
+  const nested = groups?.find((g) => g.type === "System.ApplicationException");
+  check(invalidOp?.count === rounds, "one group per exception, with every occurrence", JSON.stringify(invalidOp));
+  check(nested?.count === rounds / 2, "the nested exception has its own group");
+  if (nested) {
+    const detail = await api.get(`/apps/${app.appId}/exceptions/${nested.groupId}?${recentWindow()}`);
+    check(detail.occurrences[0]?.innerException?.type === "System.FormatException", "the inner exception is kept");
+  }
+
+  const received = await eventually(async () => {
+    const payloads = await (await fetch(`${sample}/webhooks/alerts`)).json();
+    return payloads.find((p) => p.includes("InvalidOperationException"));
+  }, 90);
+  check(!!received, "the new-exception alert reached the webhook");
+  const history = await api.get(`/apps/${app.appId}/alerts/history?${recentWindow()}`);
+  check(
+    history.items.some((h) => h.deliveries.some((d) => d.success)),
+    "the alert history shows the delivery",
+    JSON.stringify(history.items[0]?.deliveries),
+  );
+
+  // The platform watching itself: System status and System logs (the operator is the superadmin).
+  const status = await eventually(async () => {
+    const s = await api.get("/system/status");
+    return s.services.every((svc) => svc.status === "ok") && s.host.now ? s : null;
+  }, 90);
+  check(!!status, "System status shows every service operational and host readings", JSON.stringify(status));
+  if (status) {
+    check(
+      [status.mongo, status.elasticsearch, status.rabbitMq].every((d) => d.status === "ok"),
+      "System status shows MongoDB, Elasticsearch and RabbitMQ ok",
+      JSON.stringify(status.problems),
+    );
+    const worker = status.services.find((svc) => svc.name === "worker-service").instances[0];
+    check(!!worker.version && !!worker.lastProcessedAt, "a worker reports its version and last batch");
+  }
+  const systemLogs = await api.get(`/system/logs?${recentWindow()}&service=worker-service`);
+  check(systemLogs.items.length > 0, "System logs hold the worker's own log entries");
+}
+
+let exitCode = 0;
+try {
+  await run();
+  if (checks.failures.length) {
+    log(`${checks.failures.length} check(s) failed`);
+    exitCode = 1;
+  } else log("all checks passed");
+} catch (e) {
+  log(`error: ${e.stack ?? e}`);
+  exitCode = 1;
+}
+
+if (exitCode !== 0) {
+  // Every container, storage included: a dependency that never became healthy is the usual cause.
+  stack.logs();
+  try {
+    sh("docker", sampleCompose("logs", "--tail", "80"));
+  } catch {
+    /* best-effort */
+  }
+}
+if (!keep) {
+  try {
+    sh("docker", sampleCompose("down", "-v"));
+  } catch {
+    /* not started */
+  }
+}
+stack.down(keep);
+process.exit(exitCode);

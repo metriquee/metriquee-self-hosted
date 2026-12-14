@@ -31,7 +31,10 @@ public sealed class MongoFixture : IAsyncLifetime
     {
         try
         {
-            _container = new MongoDbBuilder("mongo:8.0").Build();
+            _container = new MongoDbBuilder("mongo:8.3.13")
+                // Starts on Linux 6.19+ kernels too (see the mongo service in docker-compose.yml).
+                .WithEnvironment("GLIBC_TUNABLES", "glibc.pthread.rseq=1")
+                .Build();
             await _container.StartAsync();
 
             // Match the read/write representation used by the worker and query API so seeded

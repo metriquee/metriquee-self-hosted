@@ -1,0 +1,52 @@
+name: Load test
+
+# =============================================================================
+# k6 load test of a resource profile (tests/load/run.mjs): a stack with the
+# profile's memory limits, SDK-shaped batches at a fixed rate, then every
+# accepted event must be stored and no container may be killed for memory.
+# Nightly on main with the small profile; by hand for any profile and rate.
+# Not part of the per-PR CI: it takes a few minutes of steady load.
+# =============================================================================
+
+on:
+  schedule:
+    - cron: "30 2 * * *"
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Resource profile
+        type: choice
+        options: [small, medium, large]
+        default: small
+      rate:
+        description: Batches per second (each 50 http events, 1 exception, 5 log lines)
+        default: "20"
+      duration:
+        description: How long to send (k6 duration)
+        default: "2m"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  load:
+    name: k6 (${{ inputs.profile || 'small' }} profile)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run
+        env:
+          LOAD_PROFILE: ${{ inputs.profile || 'small' }}
+          LOAD_RATE: ${{ inputs.rate || '20' }}
+          LOAD_DURATION: ${{ inputs.duration || '2m' }}
+        run: node tests/load/run.mjs

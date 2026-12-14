@@ -1,4 +1,3 @@
-using System.Text;
 using Metriquee.Shared.Alerting;
 using Metriquee.Shared.Apps;
 
@@ -40,7 +39,7 @@ public sealed class AlertDetector(
                 await sink.FireAsync(rule, $"{rule.Id}:{t.IssueKey}", appId, appName, environment,
                     summary: $"{verb}: {t.Type}",
                     observed: Truncate($"{t.Type}: {t.Message}", 240),
-                    deepLink: ExceptionLink(appId, t.Type, t.Message), ct);
+                    deepLink: $"/apps/{appId}/exceptions/{t.IssueKey}", ct);
             }
         }
     }
@@ -83,14 +82,6 @@ public sealed class AlertDetector(
 
     private static bool EnvMatches(string? filter, string? env) =>
         string.IsNullOrEmpty(filter) || string.Equals(filter, env, StringComparison.OrdinalIgnoreCase);
-
-    // Mirrors the query API's groupId = base64url(type "\n" message) so the link resolves a real group.
-    private static string ExceptionLink(string appId, string type, string message)
-    {
-        var groupId = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{type}\n{message}"))
-            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
-        return $"/apps/{appId}/exceptions/{groupId}";
-    }
 
     private static string Truncate(string value, int max) =>
         value.Length <= max ? value : value[..max] + "…";

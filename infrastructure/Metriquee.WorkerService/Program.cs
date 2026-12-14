@@ -1,11 +1,15 @@
+using Metriquee.Shared.Diagnostics;
 using Metriquee.Shared.Extensions;
 using Metriquee.Shared.Hosting;
+using Metriquee.Shared.Logging;
 using Metriquee.WorkerService.Alerting;
 using Metriquee.WorkerService.Configuration;
 using Metriquee.WorkerService.Consumers;
 using Metriquee.WorkerService.Diagnostics;
 using Metriquee.WorkerService.Extensions;
+using Metriquee.WorkerService.Jobs;
 using Metriquee.WorkerService.Search;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using MongoDB.Driver;
 
@@ -14,6 +18,8 @@ if (HealthcheckCommand.TryRun(args, HealthEndpoints.LivePath) is { } healthcheck
 // A web host only for /health/live and /health/ready on the internal port 8080; the work itself is done by
 // the hosted services below.
 var builder = WebApplication.CreateBuilder(args);
+builder.AddPlatformLogging("worker-service");
+builder.AddPlatformMetrics("metriquee-worker", WorkerStats.MeterName);
 
 builder.Services.AddMongo(builder.Configuration);
 builder.Services.AddRabbitMq(builder.Configuration);
@@ -29,15 +35,33 @@ builder.Services.AddSingleton<IAlertPublisher, AlertPublisher>();
 builder.Services.AddSingleton<AlertSink>();
 builder.Services.AddSingleton<AlertDetector>();
 
+builder.Services.Configure<WorkerSettings>(builder.Configuration.GetSection(WorkerSettings.SectionName));
 builder.Services.AddSingleton<WorkerStats>();
+builder.Services.AddSingleton<IServiceActivity>(sp => sp.GetRequiredService<WorkerStats>());
+builder.Services.AddHostedService<QueueDepthSampler>();
+builder.Services.Configure<HostSettings>(builder.Configuration.GetSection(HostSettings.SectionName));
+builder.Services.AddHostedService<HostSampler>();
 builder.Services.AddScoped<BatchLogReceivedConsumer>();
 // Ensure the search index template exists before the consumer begins indexing.
 builder.Services.AddHostedService<ElasticIndexInitializer>();
 builder.Services.AddSingleton<BatchLogConsumerService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<BatchLogConsumerService>());
 
+// Background jobs the query API queues (retention changes, app deletion), and search maintenance.
+builder.Services.AddSingleton<SearchMaintenance>();
+builder.Services.AddSingleton<IJobHandler, RetentionApplyJob>();
+builder.Services.AddSingleton<IJobHandler, AppDeleteJob>();
+builder.Services.AddSingleton<JobRunnerService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<JobRunnerService>());
+builder.Services.TryAddSingleton(TimeProvider.System);
+builder.Services.AddHostedService<SearchRetentionService>();
+
 // Threshold rule evaluation + alert delivery.
 builder.Services.AddHostedService<AlertEvaluatorService>();
+// Alerts on Metriquee itself (platform rules) from the Query API's System status.
+builder.Services.Configure<PlatformMonitorSettings>(builder.Configuration.GetSection(PlatformMonitorSettings.SectionName));
+builder.Services.AddHttpClient(PlatformAlertMonitor.HttpClientName, http => http.Timeout = TimeSpan.FromSeconds(10));
+builder.Services.AddHostedService<PlatformAlertMonitor>();
 builder.Services.AddSingleton<AlertDeliveryConsumer>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<AlertDeliveryConsumer>());
 
@@ -53,5 +77,9 @@ builder.Services.AddHealthChecks()
 
 var app = builder.Build();
 app.MapMetriqueeHealth();
+app.MapPlatformMetrics();
 app.Run();
 return 0;
+
+// Visible to the integration tests (WebApplicationFactory<Program>).
+public partial class Program;

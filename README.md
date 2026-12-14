@@ -50,7 +50,8 @@ masked on capture (note the `Cookie` header below).
 
 ### Errors
 
-Exceptions are grouped by type and message, then run through an issue workflow — resolve, ignore,
+Exceptions are grouped by type and the app's own stack frames (so "Order 41 not found" and "Order 42
+not found" are one issue), then run through an issue workflow — resolve, ignore,
 assign, comment — with the stack trace and recent occurrences on the group page.
 
 |  |  |
@@ -89,17 +90,17 @@ starts the stack.
 **Linux / macOS**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/main/infrastructure/install.sh | bash
+curl -fsSL https://github.com/metriquee/metriquee-self-hosted/releases/latest/download/install.sh | bash
 ```
 
 **Windows (PowerShell)**
 
 ```powershell
-irm https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/main/infrastructure/install.ps1 | iex
+irm https://github.com/metriquee/metriquee-self-hosted/releases/latest/download/install.ps1 | iex
 ```
 
-Set `METRIQUEE_VERSION=1.2.3` in the environment first to install a specific release instead of the
-newest one.
+A given release: replace `latest/download` with `download/v1.2.3`. Each release's installers install
+that release's images (never a floating `latest` tag); `SHA256SUMS` on the release checks the downloads.
 
 ### Manual (Docker Compose)
 

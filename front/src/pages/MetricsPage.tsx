@@ -13,7 +13,12 @@ export function MetricsPage() {
   const pal = usePalette();
   const { data, isLoading, error, refetch } = useMetrics(appId, ["cpu", "memory", "gc", "threadpool", "rps"]);
 
-  if (error) return <div style={{ padding: 22 }}><ProblemBanner error={error} onRetry={() => refetch()} /></div>;
+  if (error)
+    return (
+      <div style={{ padding: 22 }}>
+        <ProblemBanner error={error} onRetry={() => refetch()} />
+      </div>
+    );
 
   const s = data?.series;
   const cpuLast = lastValue(s?.cpu);
@@ -32,15 +37,29 @@ export function MetricsPage() {
     <div style={{ padding: "18px 22px 40px" }}>
       <div style={{ marginBottom: 14 }}>
         <h1 style={{ margin: 0, fontSize: "var(--fs-subtitle)", fontWeight: "var(--fw-bold)" }}>Runtime metrics</h1>
-        <p style={{ margin: "4px 0 0", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>.NET process &amp; GC counters · {rangePreset(range).longLabel} · step {data?.step ?? "—"}</p>
+        <p style={{ margin: "4px 0 0", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
+          .NET process &amp; GC counters · {rangePreset(range).longLabel} · step {data?.step ?? "—"}
+        </p>
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 12, marginBottom: 14 }}>
         {kpis.map((k) => (
           <div key={k.label} className="card" style={{ padding: "13px 15px" }}>
-            <div style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", letterSpacing: ".04em", textTransform: "uppercase", color: "var(--text-3)" }}>{k.label}</div>
+            <div
+              style={{
+                fontSize: "var(--fs-caption)",
+                fontWeight: "var(--fw-bold)",
+                letterSpacing: ".04em",
+                textTransform: "uppercase",
+                color: "var(--text-3)",
+              }}
+            >
+              {k.label}
+            </div>
             <div style={{ display: "flex", alignItems: "baseline", gap: 5, marginTop: 7 }}>
-              <span className="mono" style={{ fontSize: "var(--fs-h3)", fontWeight: "var(--fw-bold)" }}>{k.value}</span>
+              <span className="mono" style={{ fontSize: "var(--fs-h3)", fontWeight: "var(--fw-bold)" }}>
+                {k.value}
+              </span>
               <span style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>{k.unit}</span>
             </div>
           </div>
@@ -49,18 +68,41 @@ export function MetricsPage() {
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
         <ChartCard title="CPU usage" legend="· %">
-          {isLoading ? <Skeleton height={170} /> : <Chart kind="area" height={170} line={pal.accent} theme={theme} unit="%" data={pointsToXY(s?.cpu)} />}
+          {isLoading ? (
+            <Skeleton height={170} />
+          ) : (
+            <Chart kind="area" height={170} line={pal.accent} theme={theme} unit="%" data={pointsToXY(s?.cpu)} />
+          )}
         </ChartCard>
 
         <ChartCard title="Memory" legend={<span style={{ color: "var(--info)" }}>● Working set MB</span>}>
-          {isLoading ? <Skeleton height={170} /> : <Chart kind="area" height={170} line={pal.info} theme={theme} unit="MB" data={pointsToXY(s?.memory, bytesToMb)} />}
+          {isLoading ? (
+            <Skeleton height={170} />
+          ) : (
+            <Chart
+              kind="area"
+              height={170}
+              line={pal.info}
+              theme={theme}
+              unit="MB"
+              data={pointsToXY(s?.memory, bytesToMb)}
+            />
+          )}
         </ChartCard>
 
         <ChartCard
           title="GC collections"
-          legend={<><span style={{ color: "var(--info)" }}>● Gen 0</span><span style={{ color: "var(--warn)" }}>● Gen 1</span><span style={{ color: "var(--err)" }}>● Gen 2</span></>}
+          legend={
+            <>
+              <span style={{ color: "var(--info)" }}>● Gen 0</span>
+              <span style={{ color: "var(--warn)" }}>● Gen 1</span>
+              <span style={{ color: "var(--err)" }}>● Gen 2</span>
+            </>
+          }
         >
-          {isLoading ? <Skeleton height={170} /> : (
+          {isLoading ? (
+            <Skeleton height={170} />
+          ) : (
             <Chart
               kind="multiline"
               height={170}
@@ -76,9 +118,16 @@ export function MetricsPage() {
 
         <ChartCard
           title="ThreadPool (available)"
-          legend={<><span style={{ color: "var(--accent-2)" }}>● Worker</span><span style={{ color: "var(--info)" }}>● Completion port</span></>}
+          legend={
+            <>
+              <span style={{ color: "var(--accent-2)" }}>● Worker</span>
+              <span style={{ color: "var(--info)" }}>● Completion port</span>
+            </>
+          }
         >
-          {isLoading ? <Skeleton height={170} /> : (
+          {isLoading ? (
+            <Skeleton height={170} />
+          ) : (
             <Chart
               kind="multiline"
               height={170}
@@ -95,12 +144,25 @@ export function MetricsPage() {
   );
 }
 
-function ChartCard({ title, legend, children }: { title: string; legend?: React.ReactNode; children: React.ReactNode }) {
+function ChartCard({
+  title,
+  legend,
+  children,
+}: {
+  title: string;
+  legend?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
     <Card style={{ padding: "14px 16px 8px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
         <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>{title}</span>
-        <div className="mono" style={{ display: "flex", gap: 12, fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>{legend}</div>
+        <div
+          className="mono"
+          style={{ display: "flex", gap: 12, fontSize: "var(--fs-caption)", color: "var(--text-3)" }}
+        >
+          {legend}
+        </div>
       </div>
       {children}
     </Card>

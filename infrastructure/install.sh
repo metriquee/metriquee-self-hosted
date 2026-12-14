@@ -2,8 +2,8 @@
 # =============================================================================
 # Metriquee installer (Linux / macOS)
 #
-# One-liner:
-#   curl -fsSL https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/main/infrastructure/install.sh | bash
+# One-liner (newest release; replace latest/download with download/v1.2.3 for a given one):
+#   curl -fsSL https://github.com/metriquee/metriquee-self-hosted/releases/latest/download/install.sh | bash
 #
 # Or download and run:
 #   ./install.sh
@@ -15,7 +15,8 @@
 # no Node — a few hundred MB of images instead of a multi-GB toolchain.
 #
 # Environment overrides:
-#   METRIQUEE_VERSION   release to install (e.g. 1.4.2). Default: newest release.
+#   METRIQUEE_VERSION   release to install (e.g. 1.4.2). Default: the release this
+#                       script is attached to; from the repository, the newest release.
 #   METRIQUEE_DIR       install directory. Default: ./metriquee
 #   METRIQUEE_BUILD=1   build the images from source instead of pulling them.
 #                       Requires a full source checkout; run from infrastructure/.
@@ -25,6 +26,10 @@ set -euo pipefail
 REPO_SLUG="metriquee/metriquee-self-hosted"
 RAW_BASE="https://raw.githubusercontent.com/${REPO_SLUG}"
 API_BASE="https://api.github.com/repos/${REPO_SLUG}"
+
+# The release workflow writes the version into the copy attached to each GitHub
+# Release, so that installer always installs the images of its own release.
+RELEASE_VERSION=""
 
 # --- pretty output ----------------------------------------------------------
 if [ -t 1 ]; then
@@ -99,22 +104,14 @@ resolve_latest() {
     | head -n1
 }
 
-VERSION="${METRIQUEE_VERSION:-}"
+VERSION="${METRIQUEE_VERSION:-$RELEASE_VERSION}"
 if [ -z "$VERSION" ]; then
   info "Looking up the newest release..."
   VERSION="$(resolve_latest || true)"
-  if [ -z "$VERSION" ]; then
-    warn "Could not reach the GitHub API — falling back to the 'latest' image tag."
-    warn "Set METRIQUEE_VERSION=x.y.z to pin a specific release instead."
-    VERSION="latest"
-  fi
+  [ -n "$VERSION" ] || die "Could not reach the GitHub API to find the newest release. Set METRIQUEE_VERSION=x.y.z and re-run."
 fi
-if [ "$VERSION" = "latest" ]; then
-  REF="main"
-else
-  REF="v${VERSION#v}"
-  VERSION="${VERSION#v}"
-fi
+VERSION="${VERSION#v}"
+REF="v${VERSION}"
 ok "Installing Metriquee ${VERSION}"
 
 # --- 3. locate or download the compose files --------------------------------
@@ -125,10 +122,11 @@ else
   TARGET="${METRIQUEE_DIR:-metriquee}"
   info "Downloading compose files into ${TARGET}/ ..."
   mkdir -p "$TARGET"
-  for f in docker-compose.yml docker-compose.dev.yml docker-compose.build.yml .env.example; do
+  for f in docker-compose.yml docker-compose.dev.yml docker-compose.build.yml .env.example backup.sh restore.sh; do
     curl -fsSL "${RAW_BASE}/${REF}/infrastructure/${f}" -o "${TARGET}/${f}" \
       || die "Failed to download ${f} from ${REF}. Check the version and your network."
   done
+  chmod +x "${TARGET}/backup.sh" "${TARGET}/restore.sh"
   PROJECT_DIR="$TARGET"
   ok "Downloaded into ${TARGET}/."
 fi
@@ -160,6 +158,29 @@ if [ "${METRIQUEE_BUILD:-0}" = "1" ]; then
   fi
 fi
 ok "Mode: $MODE"
+
+# --- 4b. resource profile -----------------------------------------------------
+# Memory limits sized to what Docker can use: small (about 4 GB), medium (8 GB),
+# large (16 GB or more). METRIQUEE_PROFILE=small|medium|large overrides the guess.
+DOCKER_MEM_BYTES="$(docker info --format '{{.MemTotal}}' 2>/dev/null || echo 0)"
+DOCKER_MEM_GB=$(( ${DOCKER_MEM_BYTES:-0} / 1024 / 1024 / 1024 ))
+if [ -n "${METRIQUEE_PROFILE:-}" ]; then PROFILE="$METRIQUEE_PROFILE"
+elif [ "$DOCKER_MEM_GB" -ge 14 ]; then PROFILE=large
+elif [ "$DOCKER_MEM_GB" -ge 7 ] || [ "$DOCKER_MEM_GB" -eq 0 ]; then PROFILE=medium
+else PROFILE=small; fi
+case "$PROFILE" in
+  small)  ES_HEAP=512m; ES_MEM_LIMIT=1280m; MONGO_CACHE_GB=0.25; MONGO_MEM_LIMIT=768m
+          RABBITMQ_MEM_LIMIT=384m; RABBITMQ_WATERMARK=200MiB
+          INGEST_MEM_LIMIT=256m; WORKER_MEM_LIMIT=384m; QUERY_MEM_LIMIT=384m; DASHBOARD_MEM_LIMIT=64m ;;
+  medium) ES_HEAP=1g; ES_MEM_LIMIT=2g; MONGO_CACHE_GB=1; MONGO_MEM_LIMIT=2g
+          RABBITMQ_MEM_LIMIT=512m; RABBITMQ_WATERMARK=300MiB
+          INGEST_MEM_LIMIT=384m; WORKER_MEM_LIMIT=768m; QUERY_MEM_LIMIT=768m; DASHBOARD_MEM_LIMIT=64m ;;
+  large)  ES_HEAP=3g; ES_MEM_LIMIT=5g; MONGO_CACHE_GB=2.5; MONGO_MEM_LIMIT=4g
+          RABBITMQ_MEM_LIMIT=1g; RABBITMQ_WATERMARK=600MiB
+          INGEST_MEM_LIMIT=512m; WORKER_MEM_LIMIT=1g; QUERY_MEM_LIMIT=1g; DASHBOARD_MEM_LIMIT=128m ;;
+  *) die "METRIQUEE_PROFILE must be small, medium or large." ;;
+esac
+ok "Resource profile: $PROFILE (Docker can use ${DOCKER_MEM_GB} GB)"
 
 # --- 5. credentials ---------------------------------------------------------
 echo
@@ -235,7 +256,21 @@ ES_WRITER_PASSWORD=${ES_WRITER_PASSWORD}
 ES_READER_PASSWORD=${ES_READER_PASSWORD}
 # Encrypts stored alert secrets. Back it up with the data: without it they cannot be read.
 SECRETS_ENCRYPTION_KEY=${SECRETS_ENCRYPTION_KEY}
-ES_JAVA_OPTS=-Xms512m -Xmx512m
+
+# Memory: the ${PROFILE} profile (see .env.example for the others). Change any value, then
+#   $DC up -d
+ES_HEAP=${ES_HEAP}
+ES_MEM_LIMIT=${ES_MEM_LIMIT}
+MONGO_CACHE_GB=${MONGO_CACHE_GB}
+MONGO_MEM_LIMIT=${MONGO_MEM_LIMIT}
+RABBITMQ_MEM_LIMIT=${RABBITMQ_MEM_LIMIT}
+RABBITMQ_WATERMARK=${RABBITMQ_WATERMARK}
+INGEST_MEM_LIMIT=${INGEST_MEM_LIMIT}
+WORKER_MEM_LIMIT=${WORKER_MEM_LIMIT}
+QUERY_MEM_LIMIT=${QUERY_MEM_LIMIT}
+DASHBOARD_MEM_LIMIT=${DASHBOARD_MEM_LIMIT}
+# Batches one worker processes in parallel (0 = one per CPU core).
+WORKER_CONCURRENCY=0
 
 # The one published port: dashboard at /, Query API at /api, ingest at /ingest.
 METRIQUEE_PORT=${METRIQUEE_PORT}
@@ -265,8 +300,7 @@ else
   # images without a word, so say so rather than fixing it behind their back.
   EXISTING_VERSION="$(sed -n 's/^METRIQUEE_VERSION=//p' .env | head -n1)"
   if [ -z "$EXISTING_VERSION" ]; then
-    warn "Existing .env has no METRIQUEE_VERSION — the stack will run the 'latest' images."
-    warn "Add 'METRIQUEE_VERSION=${VERSION}' to .env to pin this release."
+    warn "Existing .env has no METRIQUEE_VERSION; add 'METRIQUEE_VERSION=${VERSION}' to run this release."
   elif [ "$EXISTING_VERSION" != "$VERSION" ]; then
     warn "Existing .env pins METRIQUEE_VERSION=${EXISTING_VERSION}; that is what will run, not ${VERSION}."
   fi
@@ -302,6 +336,7 @@ info "Open the dashboard, create an operator account, then 'Register app' to get
 info "Installed in: $(pwd)"
 info "Upgrade:  edit METRIQUEE_VERSION in .env, then  $DC ${COMPOSE_FILES[*]} pull && $DC ${COMPOSE_FILES[*]} up -d"
 info "Stop:     $DC ${COMPOSE_FILES[*]} down"
+info "Backup:   ./backup.sh  (restore: ./restore.sh backups/<archive>; nightly cron in instructions/05-deployment.md)"
 
 # Plain HTTP: session cookies and ingest keys cross the network unencrypted.
 case "$PUBLIC_HOST" in

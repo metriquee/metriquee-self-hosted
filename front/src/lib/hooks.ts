@@ -32,6 +32,14 @@ import type {
   HttpDetail,
   HttpListItem,
   IngestKey,
+  LogEntry,
+  LogLevelRule,
+  LogLevelsConfig,
+  AppRetention,
+  JobView,
+  HttpSeriesResponse,
+  SearchSettings,
+  Retention,
   IssueView,
   Me,
   MetricsResponse,
@@ -40,7 +48,9 @@ import type {
   Paged,
   RegisterAppRequest,
   RegisterAppResponse,
-  RetentionResponse,
+  StorageResponse,
+  SystemLogEntry,
+  SystemStatus,
   SearchHit,
   TestChannelResult,
   TraceResponse,
@@ -233,16 +243,21 @@ export function useLogout() {
 }
 
 export interface HttpFilters {
-  path?: string;
+  path?: string; // prefix of the raw path
+  route?: string; // exact route (from Endpoints)
   method?: string;
   status?: string;
   minDuration?: number;
 }
 
-export function useApps() {
+// Registered apps. Apps being deleted are left out unless asked for (the Apps page shows their
+// progress); the list polls while any deletion runs.
+export function useApps({ includeDeleting = false }: { includeDeleting?: boolean } = {}) {
   return useQuery({
     queryKey: ["apps"],
     queryFn: ({ signal }) => api.get<AppSummary[]>("/api/apps", undefined, signal),
+    select: includeDeleting ? undefined : (apps: AppSummary[]) => apps.filter((a) => a.status !== "deleting"),
+    refetchInterval: (q) => (q.state.data?.some((a) => a.status === "deleting") ? 2000 : false),
   });
 }
 
@@ -283,6 +298,7 @@ export function useHttpList(
         env,
         release,
         path: filters.path,
+        route: filters.route,
         method: filters.method,
         status: filters.status,
         minDuration: filters.minDuration,
@@ -383,8 +399,7 @@ export function useAddComment(appId: string) {
   return useMutation({
     mutationFn: ({ groupId, text }: { groupId: string; text: string }) =>
       api.post<IssueView>(`/api/apps/${appId}/exceptions/${groupId}/comments`, { text }),
-    onSuccess: (_data, { groupId }) =>
-      qc.invalidateQueries({ queryKey: ["exceptionGroup", appId, groupId] }),
+    onSuccess: (_data, { groupId }) => qc.invalidateQueries({ queryKey: ["exceptionGroup", appId, groupId] }),
   });
 }
 
@@ -455,6 +470,23 @@ export function useMetrics(appId: string, series: MetricSeriesName[]) {
   });
 }
 
+// Requests over time (count, errors, latency percentiles per step), optionally for one route.
+export function useHttpSeries(appId: string, filter: { route?: string; method?: string } = {}) {
+  const { range, env, release } = useApp();
+  return useQuery({
+    queryKey: ["httpSeries", appId, range, env, release, filter],
+    queryFn: ({ signal }) => {
+      const { from, to } = rangeToFromTo(range);
+      return api.get<HttpSeriesResponse>(
+        `/api/apps/${appId}/http/series`,
+        { from, to, env, release, route: filter.route, method: filter.method, step: suggestStep(range) },
+        signal,
+      );
+    },
+    enabled: !!appId,
+  });
+}
+
 export function useHealth(appId: string) {
   const { range, env, release } = useApp();
   return useQuery({
@@ -464,6 +496,102 @@ export function useHealth(appId: string) {
       return api.get<HealthResponse>(`/api/apps/${appId}/health`, { from, to, env, release, limit: 200 }, signal);
     },
     enabled: !!appId,
+  });
+}
+
+export interface LogFilters {
+  minLevel?: string;
+  category?: string;
+  q?: string;
+  traceId?: string;
+  prop?: string; // name=value
+}
+
+// The app's ILogger entries, newest first. In live mode the first page is refetched every 3 s; the
+// window is recomputed at fetch time, so it moves with the clock.
+export function useLogs(
+  appId: string,
+  filters: LogFilters,
+  live = false,
+): UseInfiniteQueryResult<{ pages: Paged<LogEntry>[] }, Error> {
+  const { range, env, release } = useApp();
+  return useInfiniteQuery({
+    queryKey: ["logs", appId, range, env, release, filters],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) => {
+      const { from, to } = rangeToFromTo(range);
+      const q: Query = {
+        from,
+        to,
+        env,
+        release,
+        minLevel: filters.minLevel,
+        category: filters.category,
+        q: filters.q,
+        traceId: filters.traceId,
+        prop: filters.prop,
+        cursor: pageParam,
+        limit: 100,
+      };
+      return api.get<Paged<LogEntry>>(`/api/apps/${appId}/logs`, q, signal);
+    },
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    refetchInterval: live ? 3000 : false,
+    enabled: !!appId,
+  });
+}
+
+// The platform's own status (superadmins). Polled every 15 s by the page and the global banner alike:
+// one query key, so they share the request.
+export function useSystemStatus(enabled = true) {
+  return useQuery({
+    queryKey: ["systemStatus"],
+    queryFn: ({ signal }) => api.get<SystemStatus>("/api/system/status", undefined, signal),
+    refetchInterval: 15_000,
+    enabled,
+  });
+}
+
+export interface SystemLogFilters {
+  service?: string;
+  minLevel?: string;
+  q?: string;
+}
+
+// The platform services' own logs, newest first; `live` refetches every 5 s.
+export function useSystemLogs(
+  filters: SystemLogFilters,
+  live = false,
+  enabled = true,
+): UseInfiniteQueryResult<{ pages: Paged<SystemLogEntry>[] }, Error> {
+  const { range } = useApp();
+  return useInfiniteQuery({
+    queryKey: ["systemLogs", range, filters],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) => {
+      const { from, to } = rangeToFromTo(range);
+      return api.get<Paged<SystemLogEntry>>(
+        "/api/system/logs",
+        { from, to, ...filters, cursor: pageParam, limit: 100 },
+        signal,
+      );
+    },
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    refetchInterval: live ? 5000 : false,
+    enabled,
+  });
+}
+
+export function useLogCategories(appId: string) {
+  const { range } = useApp();
+  return useQuery({
+    queryKey: ["logCategories", appId, range],
+    queryFn: ({ signal }) => {
+      const { from, to } = rangeToFromTo(range);
+      return api.get<string[]>(`/api/apps/${appId}/logs/categories`, { from, to }, signal);
+    },
+    enabled: !!appId,
+    staleTime: 60_000,
   });
 }
 
@@ -512,7 +640,8 @@ export function useDeadLetters() {
 export function useRequeueDeadLetters() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (queue: string) => api.post<{ requeued: number }>(`/api/system/dead-letters/${encodeURIComponent(queue)}/requeue`),
+    mutationFn: (queue: string) =>
+      api.post<{ requeued: number }>(`/api/system/dead-letters/${encodeURIComponent(queue)}/requeue`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["deadLetters"] }),
   });
 }
@@ -564,9 +693,7 @@ export function useDeleteRule() {
 }
 
 // App-scoped fired/recovered alert history, most-recent-first, paged via cursor.
-export function useAlertHistory(
-  appId: string,
-): UseInfiniteQueryResult<{ pages: Paged<AlertHistoryEntry>[] }, Error> {
+export function useAlertHistory(appId: string): UseInfiniteQueryResult<{ pages: Paged<AlertHistoryEntry>[] }, Error> {
   const { range } = useApp();
   return useInfiniteQuery({
     queryKey: ["alertHistory", appId, range],
@@ -584,10 +711,12 @@ export function useAlertHistory(
   });
 }
 
-export function useRetention() {
+// Every app's retention and estimated storage; polls while a retention job runs.
+export function useStorage() {
   return useQuery({
-    queryKey: ["retention"],
-    queryFn: ({ signal }) => api.get<RetentionResponse>("/api/admin/retention", undefined, signal),
+    queryKey: ["storage"],
+    queryFn: ({ signal }) => api.get<StorageResponse>("/api/storage", undefined, signal),
+    refetchInterval: (q) => (q.state.data?.apps.some((a) => a.job) ? 3000 : false),
   });
 }
 
@@ -643,10 +772,95 @@ export function useRevokeKey(appId: string) {
   });
 }
 
+// The app's log-level rules: which ILogger entries its SDK sends (read by the SDK every 60 s).
+export function useLogLevels(appId: string) {
+  return useQuery({
+    queryKey: ["logLevels", appId],
+    queryFn: ({ signal }) => api.get<LogLevelsConfig>(`/api/apps/${appId}/log-levels`, undefined, signal),
+    enabled: !!appId,
+  });
+}
+
+export function useSaveLogLevels(appId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (rules: LogLevelRule[] | null) =>
+      rules === null
+        ? api.del<LogLevelsConfig>(`/api/apps/${appId}/log-levels`)
+        : api.put<LogLevelsConfig>(`/api/apps/${appId}/log-levels`, { rules }),
+    onSuccess: (data) => qc.setQueryData(["logLevels", appId], data),
+  });
+}
+
+// Whether the app's bodies are written to the search index.
+export function useSearchSettings(appId: string) {
+  return useQuery({
+    queryKey: ["searchSettings", appId],
+    queryFn: ({ signal }) => api.get<SearchSettings>(`/api/apps/${appId}/search-settings`, undefined, signal),
+    enabled: !!appId,
+  });
+}
+
+export function useSaveSearchSettings(appId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (includeBodies: boolean) =>
+      api.put<SearchSettings>(`/api/apps/${appId}/search-settings`, { includeBodies }),
+    onSuccess: (data) => qc.setQueryData(["searchSettings", appId], data),
+  });
+}
+
+// The retention a new app starts from.
+export function useRetentionDefaults() {
+  return useQuery({
+    queryKey: ["retentionDefaults"],
+    queryFn: ({ signal }) => api.get<Retention>("/api/settings/retention-defaults", undefined, signal),
+  });
+}
+
+export function useSaveRetentionDefaults() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (r: Retention) => api.put<Retention>("/api/settings/retention-defaults", r),
+    onSuccess: (data) => {
+      qc.setQueryData(["retentionDefaults"], data);
+      qc.invalidateQueries({ queryKey: ["storage"] });
+    },
+  });
+}
+
+const jobActive = (job: { status: string } | null | undefined) => job?.status === "queued" || job?.status === "running";
+
+// The app's retention and the job applying its latest change; polls while that job runs.
+export function useAppRetention(appId: string) {
+  return useQuery({
+    queryKey: ["appRetention", appId],
+    queryFn: ({ signal }) => api.get<AppRetention>(`/api/apps/${appId}/retention`, undefined, signal),
+    enabled: !!appId,
+    refetchInterval: (q) => (jobActive(q.state.data?.job) ? 2000 : false),
+  });
+}
+
+export function useSaveAppRetention(appId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (r: Retention) => api.put<AppRetention>(`/api/apps/${appId}/retention`, r),
+    onSuccess: (data) => {
+      qc.setQueryData(["appRetention", appId], data);
+      qc.invalidateQueries({ queryKey: ["storage"] });
+    },
+  });
+}
+
+// Deleting needs the app's exact name as confirmation; the server answers with the cleanup job.
 export function useDeleteApp() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (appId: string) => api.del<void>(`/api/apps/${appId}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["apps"] }),
+    mutationFn: ({ appId, name }: { appId: string; name: string }) =>
+      api.del<JobView>(`/api/apps/${appId}?confirm=${encodeURIComponent(name)}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["apps"] });
+      qc.invalidateQueries({ queryKey: ["storage"] });
+    },
   });
 }

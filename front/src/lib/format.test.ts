@@ -1,0 +1,79 @@
+import { describe, expect, it } from "vitest";
+import { fmtBytes, fmtMs, fmtNum, fmtPct, fmtUptime, timespanToMs } from "./format";
+
+describe("fmtMs", () => {
+  it.each([
+    [0, "<0.1 ms"],
+    [0.04, "<0.1 ms"],
+    [0.4, "0.4 ms"],
+    [9.96, "10.0 ms"],
+    [12.3, "12 ms"],
+    [999, "999 ms"],
+    [1200, "1.20 s"],
+  ])("%d ms → %s", (ms, text) => {
+    expect(fmtMs(ms)).toBe(text);
+  });
+
+  it("shows no value as a dash, never as 0", () => {
+    expect(fmtMs(null)).toBe("—");
+    expect(fmtMs(undefined)).toBe("—");
+    expect(fmtMs(NaN)).toBe("—");
+  });
+});
+
+describe("fmtNum", () => {
+  it.each([
+    [0, "0"],
+    [999, "999"],
+    [1_250, "1.3k"],
+    [2_500_000, "2.50M"],
+    [Infinity, "—"],
+  ])("%d → %s", (n, text) => {
+    expect(fmtNum(n)).toBe(text);
+  });
+});
+
+describe("fmtBytes", () => {
+  it.each([
+    [512, "512 B"],
+    [2048, "2.0 KB"],
+    [5 * 1024 * 1024, "5.0 MB"],
+    [150 * 1024 * 1024, "150 MB"],
+  ])("%d → %s", (bytes, text) => {
+    expect(fmtBytes(bytes)).toBe(text);
+  });
+
+  it("shows unknown sizes as a dash", () => {
+    expect(fmtBytes(null)).toBe("—");
+  });
+});
+
+describe("fmtPct", () => {
+  it("rounds to the given decimals", () => {
+    expect(fmtPct(12.345)).toBe("12.3%");
+    expect(fmtPct(12.345, 2)).toBe("12.35%");
+    expect(fmtPct(NaN)).toBe("—");
+  });
+});
+
+describe("timespanToMs", () => {
+  it("reads .NET TimeSpan strings", () => {
+    expect(timespanToMs("00:00:01.5000000")).toBe(1500);
+    expect(timespanToMs(null)).toBeNull();
+  });
+});
+
+describe("fmtUptime", () => {
+  it.each([
+    [59, "0m"],
+    [12 * 60, "12m"],
+    [5 * 3600 + 12 * 60, "5h 12m"],
+    [3 * 86400 + 4 * 3600 + 59, "3d 4h"],
+  ])("%d s → %s", (seconds, text) => {
+    expect(fmtUptime(seconds)).toBe(text);
+  });
+
+  it("shows an unknown uptime as a dash", () => {
+    expect(fmtUptime(null)).toBe("—");
+  });
+});

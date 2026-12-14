@@ -2,7 +2,7 @@
 // time range, and auto-refresh. Auto-refresh polls by invalidating React Query
 // (each hook recomputes its from/to window at fetch time, so the window advances).
 
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { resolvePalette, type Palette } from "./format";
 import { DEFAULT_RANGE, type RangeKey } from "./time";
@@ -52,14 +52,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     localStorage.setItem("metriquee.theme", theme);
   }, [theme]);
 
-  const refreshNow = useRef(() => qc.invalidateQueries());
-  refreshNow.current = () => qc.invalidateQueries();
-
   useEffect(() => {
     if (!autoRefresh) return;
-    const id = setInterval(() => refreshNow.current(), REFRESH_MS);
+    const id = setInterval(() => qc.invalidateQueries(), REFRESH_MS);
     return () => clearInterval(id);
-  }, [autoRefresh]);
+  }, [autoRefresh, qc]);
 
   const value = useMemo<AppContextValue>(
     () => ({
@@ -86,9 +83,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
           localStorage.setItem("metriquee.autoRefresh", String(!a));
           return !a;
         }),
-      refreshNow: () => refreshNow.current(),
+      refreshNow: () => qc.invalidateQueries(),
     }),
-    [theme, range, env, release, autoRefresh],
+    [theme, range, env, release, autoRefresh, qc],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
@@ -103,5 +100,7 @@ export function useApp(): AppContextValue {
 // Concrete chart colors for the current theme; recomputed whenever the theme flips.
 export function usePalette(): Palette {
   const { theme } = useApp();
+  // resolvePalette reads the CSS variables the theme switches, so it must rerun when the theme does.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   return useMemo(() => resolvePalette(), [theme]);
 }

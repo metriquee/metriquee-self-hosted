@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Metriquee.Shared.Retention;
 using MongoDB.Bson;
 using MongoDB.Driver;
 
@@ -54,7 +55,7 @@ public sealed class RegisteredAppStore
         {
             var all = await _collection.Find(FilterDefinition<RegisteredAppDocument>.Empty).ToListAsync(ct);
             var keys = new Dictionary<string, IngestKeyRef>(StringComparer.Ordinal);
-            foreach (var app in all)
+            foreach (var app in all.Where(a => !a.IsDeleting))
             foreach (var key in app.Keys.Where(k => k.IsActive))
                 keys[key.Hash] = new IngestKeyRef(app.AppId, key.KeyId);
 
@@ -69,7 +70,7 @@ public sealed class RegisteredAppStore
 
     /// <summary>Registers an app with its first ingest key. The raw key is returned here and never again.</summary>
     public async Task<(RegisteredAppDocument App, string RawKey)> RegisterAsync(
-        string name, string env, CancellationToken ct)
+        string name, string env, RetentionPolicy retention, CancellationToken ct)
     {
         var (key, rawKey) = NewKey(env);
         var doc = new RegisteredAppDocument
@@ -78,7 +79,8 @@ public sealed class RegisteredAppStore
             Name = name,
             Env = env,
             CreatedAt = DateTime.UtcNow,
-            Keys = [key]
+            Keys = [key],
+            Retention = retention
         };
 
         await _collection.InsertOneAsync(doc, cancellationToken: ct);
@@ -90,11 +92,12 @@ public sealed class RegisteredAppStore
     /// <summary>Adds a new ingest key to an app; null if the app does not exist.</summary>
     public async Task<(IngestKeyDocument Key, string RawKey)?> CreateKeyAsync(string appId, CancellationToken ct)
     {
-        var app = await _collection.Find(a => a.AppId == appId).FirstOrDefaultAsync(ct);
+        var app = await _collection.Find(a => a.AppId == appId && a.Status != AppStatuses.Deleting)
+            .FirstOrDefaultAsync(ct);
         if (app is null) return null;
 
         var (key, rawKey) = NewKey(app.Env);
-        var result = await _collection.UpdateOneAsync(a => a.AppId == appId,
+        var result = await _collection.UpdateOneAsync(a => a.AppId == appId && a.Status != AppStatuses.Deleting,
             Builders<RegisteredAppDocument>.Update.Push(a => a.Keys, key), cancellationToken: ct);
         if (result.MatchedCount == 0) return null;
 
@@ -151,7 +154,7 @@ public sealed class RegisteredAppStore
     public async Task<RegisteredAppDocument?> RenameAsync(string appId, string name, CancellationToken ct)
     {
         var doc = await _collection.FindOneAndUpdateAsync<RegisteredAppDocument>(
-            a => a.AppId == appId,
+            a => a.AppId == appId && a.Status != AppStatuses.Deleting,
             Builders<RegisteredAppDocument>.Update.Set(a => a.Name, name),
             new FindOneAndUpdateOptions<RegisteredAppDocument> { ReturnDocument = ReturnDocument.After },
             ct);
@@ -166,8 +169,104 @@ public sealed class RegisteredAppStore
     }
 
     /// <summary>
-    ///     Removes an app from the registry, which invalidates all of its keys at once. Telemetry already
-    ///     stored is left to age out by retention. Returns true if an app was removed.
+    ///     Replaces the app's retention. Returns the app before and after the change, or null if no app has
+    ///     that appId. Already stored data follows through a retention-apply job.
+    /// </summary>
+    public async Task<(RegisteredAppDocument Before, RegisteredAppDocument After)?> SetRetentionAsync(string appId,
+        RetentionPolicy retention, CancellationToken ct)
+    {
+        var before = await _collection.FindOneAndUpdateAsync<RegisteredAppDocument>(
+            a => a.AppId == appId && a.Status != AppStatuses.Deleting,
+            Builders<RegisteredAppDocument>.Update.Set(a => a.Retention, retention),
+            new FindOneAndUpdateOptions<RegisteredAppDocument> { ReturnDocument = ReturnDocument.Before },
+            ct);
+        if (before is null) return null;
+
+        await RefreshAsync(ct);
+        _logger.LogInformation("Retention of app {AppId} changed", appId);
+        return (before, ByAppId(appId) ?? before);
+    }
+
+    /// <summary>
+    ///     Replaces the app's log-level rules (null restores the defaults) and raises their version, which the
+    ///     SDK sees on its next read. Null if no app has that appId.
+    /// </summary>
+    public async Task<RegisteredAppDocument?> SetLogLevelsAsync(string appId, List<LogLevelRuleDocument>? rules,
+        CancellationToken ct)
+    {
+        var doc = await _collection.FindOneAndUpdateAsync<RegisteredAppDocument>(
+            a => a.AppId == appId && a.Status != AppStatuses.Deleting,
+            Builders<RegisteredAppDocument>.Update
+                .Set(a => a.LogLevels, rules)
+                .Inc(a => a.LogLevelsVersion, 1),
+            new FindOneAndUpdateOptions<RegisteredAppDocument> { ReturnDocument = ReturnDocument.After },
+            ct);
+
+        if (doc is not null)
+        {
+            await RefreshAsync(ct);
+            _logger.LogInformation("Log-level rules of app {AppId} set to version {Version}", appId,
+                doc.LogLevelsVersion);
+        }
+
+        return doc;
+    }
+
+    /// <summary>Turns writing the app's bodies to the search index on or off; null when there is no such app.</summary>
+    public async Task<RegisteredAppDocument?> SetIncludeBodiesInSearchAsync(string appId, bool include,
+        CancellationToken ct)
+    {
+        var doc = await _collection.FindOneAndUpdateAsync<RegisteredAppDocument>(
+            a => a.AppId == appId && a.Status != AppStatuses.Deleting,
+            Builders<RegisteredAppDocument>.Update.Set(a => a.IncludeBodiesInSearch, include),
+            new FindOneAndUpdateOptions<RegisteredAppDocument> { ReturnDocument = ReturnDocument.After },
+            ct);
+
+        if (doc is not null)
+        {
+            await RefreshAsync(ct);
+            _logger.LogInformation("Bodies in search for app {AppId}: {Include}", appId, include);
+        }
+
+        return doc;
+    }
+
+    /// <summary>
+    ///     First step of deleting an app: every key is revoked at once and the app is marked
+    ///     <see cref="AppStatuses.Deleting" /> (the app-delete job then removes its data and finally the app).
+    ///     Returns the app, or null if no app has that appId.
+    /// </summary>
+    public async Task<RegisteredAppDocument?> MarkDeletingAsync(string appId, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        var doc = await _collection.FindOneAndUpdateAsync<RegisteredAppDocument>(
+            a => a.AppId == appId,
+            Builders<RegisteredAppDocument>.Update
+                .Set(a => a.Status, AppStatuses.Deleting)
+                .Set("Keys.$[k].RevokedAt", now),
+            new FindOneAndUpdateOptions<RegisteredAppDocument>
+            {
+                ReturnDocument = ReturnDocument.After,
+                ArrayFilters =
+                [
+                    new BsonDocumentArrayFilterDefinition<BsonDocument>(
+                        new BsonDocument("k.RevokedAt", BsonNull.Value))
+                ]
+            },
+            ct);
+
+        if (doc is not null)
+        {
+            await RefreshAsync(ct);
+            _logger.LogInformation("App {AppId} is being deleted; all of its keys are revoked", appId);
+        }
+
+        return doc;
+    }
+
+    /// <summary>
+    ///     Removes an app from the registry: the last step of the app-delete job, after its data is gone.
+    ///     Returns true if an app was removed.
     /// </summary>
     public async Task<bool> DeleteAsync(string appId, CancellationToken ct)
     {

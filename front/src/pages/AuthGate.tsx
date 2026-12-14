@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useAuthStatus, useLogin, useRegister } from "../lib/hooks";
 import { Icon } from "../components/Icon";
 import { ProblemBanner } from "../components/ui";
@@ -7,7 +7,7 @@ import { LIMITS } from "../lib/limits";
 type Mode = "login" | "register";
 
 export function AuthGate() {
-  const [mode, setMode] = useState<Mode>("login");
+  const [chosenMode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -19,11 +19,8 @@ export function AuthGate() {
   const registrationOpen = status.data?.registrationOpen ?? false;
   const setupRequired = status.data?.setupRequired ?? false;
 
-  // First run: start on "Create account". Once registration is closed, only sign-in is offered.
-  useEffect(() => {
-    if (setupRequired) setMode("register");
-    else if (!registrationOpen) setMode("login");
-  }, [setupRequired, registrationOpen]);
+  // First run: only "Create account". Once registration is closed, only sign-in is offered.
+  const mode: Mode = setupRequired ? "register" : registrationOpen ? chosenMode : "login";
 
   const active = mode === "login" ? login : register;
   const isRegister = mode === "register";
@@ -55,7 +52,15 @@ export function AuthGate() {
   };
 
   return (
-    <div style={{ height: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--bg)" }}>
+    <div
+      style={{
+        height: "100vh",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        background: "var(--bg)",
+      }}
+    >
       <form onSubmit={submit} className="card" style={{ width: 400, maxWidth: "92vw", padding: 28 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 11, marginBottom: 20 }}>
           <div
@@ -69,45 +74,73 @@ export function AuthGate() {
               justifyContent: "center",
             }}
           >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="#fff"
+              strokeWidth={2.2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
               <path d="M3 13h3l2 5 4-13 2 8h2" />
               <circle cx="20" cy="13" r="1.4" fill="#fff" stroke="none" />
             </svg>
           </div>
           <div style={{ lineHeight: 1.1 }}>
             <div style={{ fontWeight: "var(--fw-bold)", fontSize: "var(--fs-body)" }}>Metriquee</div>
-            <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", letterSpacing: ".06em", textTransform: "uppercase" }}>Self-hosted</div>
+            <div
+              style={{
+                fontSize: "var(--fs-caption)",
+                color: "var(--text-3)",
+                letterSpacing: ".06em",
+                textTransform: "uppercase",
+              }}
+            >
+              Self-hosted
+            </div>
           </div>
         </div>
 
         {/* mode tabs — pill-tab group; hidden once registration is closed */}
         {registrationOpen && (
-        <div style={{ display: "flex", gap: 2, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: "var(--r-full)", padding: 3, marginBottom: 18 }}>
-          {(["login", "register"] as Mode[]).map((m) => {
-            const on = mode === m;
-            return (
-              <button
-                type="button"
-                key={m}
-                onClick={() => switchMode(m)}
-                style={{
-                  flex: 1,
-                  padding: "9px 0",
-                  border: "none",
-                  borderRadius: "var(--r-full)",
-                  cursor: "pointer",
-                  font: "inherit",
-                  fontSize: "var(--fs-caption)",
-                  fontWeight: "var(--fw-bold)",
-                  background: on ? "var(--mq-ink-deep)" : "transparent",
-                  color: on ? "var(--mq-canvas)" : "var(--text-3)",
-                }}
-              >
-                {m === "login" ? "Sign in" : "Create account"}
-              </button>
-            );
-          })}
-        </div>
+          <div
+            style={{
+              display: "flex",
+              gap: 2,
+              background: "var(--surface-2)",
+              border: "1px solid var(--border)",
+              borderRadius: "var(--r-full)",
+              padding: 3,
+              marginBottom: 18,
+            }}
+          >
+            {(["login", "register"] as Mode[]).map((m) => {
+              const on = mode === m;
+              return (
+                <button
+                  type="button"
+                  key={m}
+                  onClick={() => switchMode(m)}
+                  style={{
+                    flex: 1,
+                    padding: "9px 0",
+                    border: "none",
+                    borderRadius: "var(--r-full)",
+                    cursor: "pointer",
+                    font: "inherit",
+                    fontSize: "var(--fs-caption)",
+                    fontWeight: "var(--fw-bold)",
+                    background: on ? "var(--mq-ink-deep)" : "transparent",
+                    color: on ? "var(--mq-canvas)" : "var(--text-3)",
+                  }}
+                >
+                  {m === "login" ? "Sign in" : "Create account"}
+                </button>
+              );
+            })}
+          </div>
         )}
 
         <label style={labelStyle}>Email</label>
@@ -154,7 +187,14 @@ export function AuthGate() {
           type="submit"
           className="btn btn-primary"
           disabled={!email.trim() || !password || active.isPending}
-          style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "10px 0" }}
+          style={{
+            width: "100%",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 8,
+            padding: "10px 0",
+          }}
         >
           <Icon name="arrowRight" size={15} stroke="#fff" strokeWidth={2.2} />
           {active.isPending ? (isRegister ? "Creating…" : "Signing in…") : isRegister ? "Create account" : "Sign in"}

@@ -3,21 +3,23 @@
 // driven by props and React lifecycle instead of a custom element. No chart deps.
 
 import { useEffect, useRef } from "react";
+import { niceNum, segmentPath, segments } from "../lib/chartMath";
 import { cssVar } from "../lib/format";
 
 const NS = "http://www.w3.org/2000/svg";
 
 export type ChartKind = "sparkline" | "area" | "line" | "multiline" | "bar" | "hbar";
 
+// A null value means "no data" for that point: lines break there instead of dropping to 0.
 export interface ChartSeries {
   name?: string;
   color?: string;
-  y: number[];
+  y: (number | null)[];
 }
 
 export interface ChartData {
   x?: string[];
-  y?: number[];
+  y?: (number | null)[];
   name?: string;
   series?: ChartSeries[];
   labels?: string[];
@@ -53,34 +55,6 @@ function themeColors(theme: "dark" | "light") {
   return { grid: "#1f2b32", axis: "#6d7f8d", text: "#8fa0ad", surface: "#131c21", crosshair: "#6d7f8d" };
 }
 
-function niceNum(v: number): string {
-  if (v >= 1000000) return (v / 1000000).toFixed(v % 1000000 === 0 ? 0 : 1) + "M";
-  if (v >= 1000) return (v / 1000).toFixed(v % 1000 === 0 ? 0 : 1) + "k";
-  if (v >= 100) return Math.round(v).toString();
-  if (v >= 10) return v.toFixed(0);
-  if (v >= 1) return v.toFixed(1);
-  return v.toFixed(2);
-}
-
-function pathOf(pts: number[][], smooth: boolean): string {
-  if (!pts.length) return "";
-  if (!smooth || pts.length < 3) return "M" + pts.map((p) => p[0] + "," + p[1]).join(" L");
-  let d = "M" + pts[0][0] + "," + pts[0][1];
-  for (let i = 0; i < pts.length - 1; i++) {
-    const p0 = pts[i === 0 ? 0 : i - 1],
-      p1 = pts[i],
-      p2 = pts[i + 1],
-      p3 = pts[i + 2] || p2;
-    const t = 0.18;
-    const c1x = p1[0] + (p2[0] - p0[0]) * t,
-      c1y = p1[1] + (p2[1] - p0[1]) * t;
-    const c2x = p2[0] - (p3[0] - p1[0]) * t,
-      c2y = p2[1] - (p3[1] - p1[1]) * t;
-    d += ` C${c1x},${c1y} ${c2x},${c2y} ${p2[0]},${p2[1]}`;
-  }
-  return d;
-}
-
 function text(x: number, y: number, anchor: string, fill: string, content: string): SVGElement {
   const tx = document.createElementNS(NS, "text");
   tx.setAttribute("x", String(x));
@@ -97,12 +71,13 @@ function text(x: number, y: number, anchor: string, fill: string, content: strin
 
 function drawSparkline(svg: SVGElement, W: number, H: number, data: ChartData, accent: string) {
   const y = data.y || [];
-  if (!y.length) return;
-  const min = Math.min(...y),
-    max = Math.max(...y),
+  const values = y.filter((v): v is number => v != null);
+  if (!values.length) return;
+  const min = Math.min(...values),
+    max = Math.max(...values),
     rng = max - min || 1;
   const pad = 2;
-  const pts = y.map((v, i) => [
+  const runs = segments(y, (i, v) => [
     pad + (i / Math.max(1, y.length - 1)) * (W - pad * 2),
     H - pad - ((v - min) / rng) * (H - pad * 2),
   ]);
@@ -113,18 +88,28 @@ function drawSparkline(svg: SVGElement, W: number, H: number, data: ChartData, a
   const defs = el("defs");
   defs.appendChild(grad);
   svg.appendChild(defs);
-  const line = pathOf(pts, true);
-  svg.appendChild(
-    el("path", {
-      d: line + ` L${pts[pts.length - 1][0]},${H} L${pts[0][0]},${H} Z`,
-      fill: `url(#${gid})`,
-      stroke: "none",
-    }),
-  );
-  svg.appendChild(
-    el("path", { d: line, fill: "none", stroke: accent, "stroke-width": "1.6", "stroke-linecap": "round", "stroke-linejoin": "round" }),
-  );
-  const last = pts[pts.length - 1];
+  runs.forEach((pts) => {
+    const line = segmentPath(pts, true);
+    svg.appendChild(
+      el("path", {
+        d: line + ` L${pts[pts.length - 1][0]},${H} L${pts[0][0]},${H} Z`,
+        fill: `url(#${gid})`,
+        stroke: "none",
+      }),
+    );
+    svg.appendChild(
+      el("path", {
+        d: line,
+        fill: "none",
+        stroke: accent,
+        "stroke-width": "1.6",
+        "stroke-linecap": "round",
+        "stroke-linejoin": "round",
+      }),
+    );
+  });
+  const lastRun = runs[runs.length - 1];
+  const last = lastRun[lastRun.length - 1];
   svg.appendChild(el("circle", { cx: last[0], cy: last[1], r: "2.2", fill: accent }));
 }
 
@@ -154,7 +139,17 @@ function drawSeries(
     ph = H - mT - mB;
   let max = -Infinity,
     min = Infinity;
-  series.forEach((s) => s.y.forEach((v) => { if (v > max) max = v; if (v < min) min = v; }));
+  series.forEach((s) =>
+    s.y.forEach((v) => {
+      if (v == null) return;
+      if (v > max) max = v;
+      if (v < min) min = v;
+    }),
+  );
+  if (max === -Infinity) {
+    max = 1;
+    min = 0;
+  } // no data anywhere: an empty, scaled grid
   if (data.min0 !== false) min = Math.min(min, 0);
   if (min === max) max = min + 1;
   const ticks = 4;
@@ -176,7 +171,6 @@ function drawSeries(
   });
 
   if (kind === "area" && series.length === 1) {
-    const pts = series[0].y.map((v, i) => [X(i), Y(v)]);
     const gid = "ag" + Math.random().toString(36).slice(2, 7);
     const grad = el("linearGradient", { id: gid, x1: 0, y1: 0, x2: 0, y2: 1 });
     grad.appendChild(el("stop", { offset: "0%", "stop-color": accent, "stop-opacity": "0.28" }));
@@ -184,18 +178,43 @@ function drawSeries(
     const defs = el("defs");
     defs.appendChild(grad);
     svg.appendChild(defs);
-    const lp = pathOf(pts, smooth);
-    svg.appendChild(el("path", { d: lp + ` L${X(n - 1)},${mT + ph} L${X(0)},${mT + ph} Z`, fill: `url(#${gid})`, stroke: "none" }));
+    segments(series[0].y, (i, v) => [X(i), Y(v)]).forEach((pts) => {
+      const lp = segmentPath(pts, smooth);
+      svg.appendChild(
+        el("path", {
+          d: lp + ` L${pts[pts.length - 1][0]},${mT + ph} L${pts[0][0]},${mT + ph} Z`,
+          fill: `url(#${gid})`,
+          stroke: "none",
+        }),
+      );
+    });
   }
 
   series.forEach((s) => {
-    const pts = s.y.map((v, i) => [X(i), Y(v)]);
-    svg.appendChild(
-      el("path", { d: pathOf(pts, smooth), fill: "none", stroke: s.color || accent, "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round" }),
-    );
+    segments(s.y, (i, v) => [X(i), Y(v)]).forEach((pts) => {
+      svg.appendChild(
+        el("path", {
+          d: segmentPath(pts, smooth),
+          fill: "none",
+          stroke: s.color || accent,
+          "stroke-width": "1.8",
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+        }),
+      );
+    });
   });
 
-  const cross = el("line", { x1: 0, y1: mT, x2: 0, y2: mT + ph, stroke: c.crosshair, "stroke-width": "1", "stroke-dasharray": "3 3", opacity: "0" });
+  const cross = el("line", {
+    x1: 0,
+    y1: mT,
+    x2: 0,
+    y2: mT + ph,
+    stroke: c.crosshair,
+    "stroke-width": "1",
+    "stroke-dasharray": "3 3",
+    opacity: "0",
+  });
   svg.appendChild(cross);
   const dots = series.map((s) => {
     const d = el("circle", { r: "3.2", fill: c.surface, stroke: s.color || accent, "stroke-width": "2", opacity: "0" });
@@ -214,14 +233,15 @@ function drawSeries(
     cross.setAttribute("x2", String(X(i)));
     cross.setAttribute("opacity", "1");
     dots.forEach((d, k) => {
+      const v = series![k].y[i];
       d.setAttribute("cx", String(X(i)));
-      d.setAttribute("cy", String(Y(series![k].y[i])));
-      d.setAttribute("opacity", "1");
+      d.setAttribute("cy", String(Y(v ?? min)));
+      d.setAttribute("opacity", v == null ? "0" : "1");
     });
     const rows = series!
       .map(
         (s) =>
-          `<span style="display:inline-block;width:7px;height:7px;border-radius:2px;background:${s.color || accent};margin-right:5px"></span>${s.name ? s.name + " " : ""}<b style="font-weight:600">${niceNum(s.y[i])}${unit}</b>`,
+          `<span style="display:inline-block;width:7px;height:7px;border-radius:2px;background:${s.color || accent};margin-right:5px"></span>${s.name ? s.name + " " : ""}<b style="font-weight:600">${s.y[i] == null ? "no data" : niceNum(s.y[i]!) + unit}</b>`,
       )
       .join("<br>");
     tip.innerHTML = `<div style="color:${c.axis};margin-bottom:3px">${x[i] || ""}</div>${rows}`;
@@ -229,7 +249,7 @@ function drawSeries(
     tip.style.color = "#ffffff";
     tip.style.border = "1px solid " + (theme === "light" ? "#0a1317" : "#2d3b44");
     tip.style.left = X(i) + "px";
-    tip.style.top = Y(Math.max(...series!.map((s) => s.y[i]))) + "px";
+    tip.style.top = Y(Math.max(min, ...series!.map((s) => s.y[i] ?? min))) + "px";
     tip.style.opacity = "1";
   });
   hit.addEventListener("mouseleave", () => {
@@ -248,11 +268,21 @@ function drawHbar(svg: SVGElement, W: number, H: number, data: ChartData) {
   rows.forEach((r, i) => {
     const y = i * rh + (rh - bh) / 2;
     const w = (r.value / max) * (W - 4);
-    svg.appendChild(el("rect", { x: 0, y, width: Math.max(1, w), height: bh, rx: "4", fill: r.color || cssVar("--accent") }));
+    svg.appendChild(
+      el("rect", { x: 0, y, width: Math.max(1, w), height: bh, rx: "4", fill: r.color || cssVar("--accent") }),
+    );
   });
 }
 
-function drawBar(svg: SVGElement, tip: HTMLDivElement, W: number, H: number, data: ChartData, accent: string, theme: "dark" | "light") {
+function drawBar(
+  svg: SVGElement,
+  tip: HTMLDivElement,
+  W: number,
+  H: number,
+  data: ChartData,
+  accent: string,
+  theme: "dark" | "light",
+) {
   const c = themeColors(theme);
   const labels = data.labels || [],
     values = data.values || [],

@@ -1,12 +1,14 @@
 name: CI
 
 # =============================================================================
-# Build every service image on pull requests and pushes to main — without
-# pushing anything.
+# Every pull request and push to main: .NET build and tests (Testcontainers
+# included), dashboard lint/format/types/unit tests, every service image built
+# (not pushed), compose and script checks, and the end-to-end suite with the
+# sample API. About 10–15 minutes; the jobs run in parallel.
 #
 # Release builds only run on `v*` tags, so without this a broken Dockerfile, a
 # stale package-lock, or a type error in the dashboard would not surface until
-# someone cut a release. This job fails the PR instead.
+# someone cut a release. This workflow fails the PR instead.
 #
 # It builds amd64 only. Cross-arch breakage is rare (the .NET and nginx base
 # images are multi-arch and no native dependencies are compiled), and the tag
@@ -46,6 +48,63 @@ jobs:
       - name: Test
         working-directory: infrastructure
         run: dotnet test Metriquee.sln -c Release --logger "console;verbosity=normal"
+
+  # ---------------------------------------------------------------------------
+  # The dashboard: lint (errors fail, accessibility findings are warnings until
+  # plan item 4.2), formatting, types and the Vitest unit tests.
+  # ---------------------------------------------------------------------------
+  dashboard:
+    name: dashboard lint and tests
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: front
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: front/package-lock.json
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm test
+
+  # ---------------------------------------------------------------------------
+  # The whole platform with the sample API (tests/e2e/run.mjs): stack built
+  # from this commit, the SDK and sample from their main branches, real
+  # traffic, then counts, masking, exception groups and an alert webhook are
+  # checked through the Query API.
+  # ---------------------------------------------------------------------------
+  e2e:
+    name: end-to-end (sample API)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: metriquee-self-hosted
+
+      - uses: actions/checkout@v4
+        with:
+          repository: metriquee/metriquee-netcore
+          path: metriquee-netcore
+
+      - uses: actions/checkout@v4
+        with:
+          repository: metriquee/metriquee-sample
+          path: metriquee-sample
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run
+        run: node metriquee-self-hosted/tests/e2e/run.mjs
 
   build:
     name: build ${{ matrix.service.name }}
@@ -109,13 +168,15 @@ jobs:
           docker compose -f docker-compose.yml -f docker-compose.build.yml config --quiet
           echo "All compose combinations resolve."
 
-      - name: Check the installers parse
+      - name: Check the installer and backup scripts parse
         run: |
           set -euo pipefail
-          bash -n infrastructure/install.sh
+          for f in install backup restore; do bash -n "infrastructure/$f.sh"; done
           pwsh -NoProfile -Command '
-            $errs = $null
-            [System.Management.Automation.Language.Parser]::ParseFile(
-              "infrastructure/install.ps1", [ref]$null, [ref]$errs) | Out-Null
-            if ($errs) { $errs | ForEach-Object { $_.ToString() }; exit 1 }
-            "install.ps1 parses."'
+            foreach ($f in "install", "backup", "restore") {
+              $errs = $null
+              [System.Management.Automation.Language.Parser]::ParseFile(
+                "infrastructure/$f.ps1", [ref]$null, [ref]$errs) | Out-Null
+              if ($errs) { $errs | ForEach-Object { $_.ToString() }; exit 1 }
+              "$f.ps1 parses."
+            }'

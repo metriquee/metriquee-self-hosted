@@ -50,10 +50,21 @@ x-hardened: &hardened
 networks:
   metriquee-net:
 
+# Memory: every container has a limit, sized by the resource profile the installer picked from the
+# host's RAM (small 4 GB, medium 8 GB, large 16 GB+; see instructions/05-deployment.md). Each value can
+# be changed in .env. The defaults below are the medium profile. The .NET services keep their GC heap
+# within 75 % of their container limit on their own.
+configs:
+  rabbitmq-memory:
+    content: |
+      vm_memory_high_watermark.absolute = ${RABBITMQ_WATERMARK:-300MiB}
+
 volumes:
   rabbitmq_data:
   mongo_data:
   elasticsearch_data:
+  # Snapshot repository written by backup.sh / backup.ps1 (kept apart from the data it backs up).
+  elasticsearch_backup:
 
 services:
   # -------------------------
@@ -63,14 +74,19 @@ services:
     image: docker.elastic.co/elasticsearch/elasticsearch:9.5.7
     container_name: elasticsearch
     restart: unless-stopped
+    # Heap (ES_HEAP) at most half the limit: Lucene uses the rest through the file system cache.
+    mem_limit: ${ES_MEM_LIMIT:-2g}
     networks: [metriquee-net]
     environment:
       - "discovery.type=single-node"
       - "xpack.security.enabled=true"
       - "ELASTIC_PASSWORD=${ELASTIC_PASSWORD:?set it in .env}"
-      - "ES_JAVA_OPTS=${ES_JAVA_OPTS:--Xms512m -Xmx512m}"
+      - "ES_JAVA_OPTS=-Xms${ES_HEAP:-1g} -Xmx${ES_HEAP:-1g}"
+      # Where backup.sh keeps incremental snapshots of the log-events data stream.
+      - "path.repo=/usr/share/elasticsearch/backup"
     volumes:
       - elasticsearch_data:/usr/share/elasticsearch/data
+      - elasticsearch_backup:/usr/share/elasticsearch/backup
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS -u elastic:${ELASTIC_PASSWORD:?set it in .env} http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s > /dev/null || exit 1"]
       interval: 10s
@@ -81,8 +97,10 @@ services:
   # Create the two least-privilege Elasticsearch users the services use. Only
   # this init container ever sees the `elastic` superuser password.
   #   metriquee_writer (worker):    create documents + the log-events data
-  #                                 stream, manage its index template
-  #   metriquee_reader (query API): read log-events only
+  #                                 stream, manage its index template and ILM
+  #                                 policy, delete expired documents and empty
+  #                                 backing indices (retention, app deletion)
+  #   metriquee_reader (query API): read log-events and its stats only
   # (the Kibana system user is created by docker-compose.dev.yml instead)
   # -------------------------
   elasticsearch-init:
@@ -105,8 +123,8 @@ services:
           sleep 5
         done
         put() { curl -fsS -u "$$AUTH" -X PUT "$$ES/$$1" -H 'Content-Type: application/json' -d "$$2" > /dev/null; }
-        put _security/role/metriquee_writer '{"cluster":["monitor","manage_index_templates"],"indices":[{"names":["log-events*"],"privileges":["create_doc","create_index","auto_configure","view_index_metadata"]}]}'
-        put _security/role/metriquee_reader '{"cluster":["monitor"],"indices":[{"names":["log-events*"],"privileges":["read","view_index_metadata"]}]}'
+        put _security/role/metriquee_writer '{"cluster":["monitor","manage_index_templates","manage_ilm"],"indices":[{"names":["log-events*",".ds-log-events*"],"privileges":["create_doc","create_index","auto_configure","view_index_metadata","read","delete","delete_index","maintenance","monitor"]}]}'
+        put _security/role/metriquee_reader '{"cluster":["monitor"],"indices":[{"names":["log-events*",".ds-log-events*"],"privileges":["read","view_index_metadata","monitor"]}]}'
         put _security/user/metriquee_writer '{"password":"${ES_WRITER_PASSWORD:?set it in .env}","roles":["metriquee_writer"]}'
         put _security/user/metriquee_reader '{"password":"${ES_READER_PASSWORD:?set it in .env}","roles":["metriquee_reader"]}'
         # Earlier releases gave the services one superuser account; remove it if it is still there.
@@ -124,6 +142,11 @@ services:
     # queued messages in the volume are left behind.
     hostname: rabbitmq
     restart: unless-stopped
+    # Publishers are blocked (ingest answers 503) once RabbitMQ uses RABBITMQ_WATERMARK, below the limit.
+    mem_limit: ${RABBITMQ_MEM_LIMIT:-512m}
+    configs:
+      - source: rabbitmq-memory
+        target: /etc/rabbitmq/conf.d/90-metriquee-memory.conf
     networks: [metriquee-net]
     environment:
       RABBITMQ_DEFAULT_USER: "${RABBITMQ_USER:-admin}"
@@ -140,13 +163,20 @@ services:
   # MongoDB (primary DB)
   # -------------------------
   mongo:
-    image: mongo:8.3.4
+    image: mongo:8.3.13
     container_name: mongo
     restart: unless-stopped
+    # WiredTiger's cache (MONGO_CACHE_GB) well under the limit: connections, sorts and aggregations need room too.
+    mem_limit: ${MONGO_MEM_LIMIT:-2g}
+    command: ["mongod", "--wiredTigerCacheSizeGB", "${MONGO_CACHE_GB:-1}"]
     networks: [metriquee-net]
     environment:
       MONGO_INITDB_ROOT_USERNAME: "${MONGO_USER:-root}"
       MONGO_INITDB_ROOT_PASSWORD: "${MONGO_PASSWORD:?set it in .env}"
+      # mongod refuses to start on Linux kernels 6.19 to 7.0.13 (SERVER-121912: its allocator's per-CPU
+      # caches clash with the kernel's rseq). Letting glibc own rseq makes the allocator use per-thread
+      # caches instead, so it starts on every kernel, at a small cost in allocation speed.
+      GLIBC_TUNABLES: "glibc.pthread.rseq=1"
     volumes:
       - mongo_data:/data/db
     healthcheck:
@@ -165,6 +195,7 @@ services:
     image: ${METRIQUEE_IMAGE_NAMESPACE:-ghcr.io/metriquee}/ingest-api:${METRIQUEE_VERSION:-latest}
     container_name: ingest-api
     restart: unless-stopped
+    mem_limit: ${INGEST_MEM_LIMIT:-384m}
     networks: [metriquee-net]
     depends_on:
       rabbitmq:
@@ -172,7 +203,7 @@ services:
       mongo:
         condition: service_healthy
     environment:
-      ASPNETCORE_URLS: "http://+:8080"
+      LOG_FORMAT: "${LOG_FORMAT:-text}"
       RabbitMQ__Username: "${RABBITMQ_USER:-admin}"
       RabbitMQ__Password: "${RABBITMQ_PASSWORD:?set it in .env}"
       # Requests per second each ingest key may send; above it the API answers 429 + Retry-After.
@@ -195,8 +226,9 @@ services:
   worker-service:
     <<: *hardened
     image: ${METRIQUEE_IMAGE_NAMESPACE:-ghcr.io/metriquee}/worker-service:${METRIQUEE_VERSION:-latest}
-    container_name: worker-service
+    # No container_name: more workers share the queue with `docker compose up -d --scale worker-service=N`.
     restart: unless-stopped
+    mem_limit: ${WORKER_MEM_LIMIT:-768m}
     networks: [metriquee-net]
     depends_on:
       rabbitmq:
@@ -209,6 +241,7 @@ services:
       elasticsearch-init:
         condition: service_completed_successfully
     environment:
+      LOG_FORMAT: "${LOG_FORMAT:-text}"
       RabbitMQ__Username: "${RABBITMQ_USER:-admin}"
       RabbitMQ__Password: "${RABBITMQ_PASSWORD:?set it in .env}"
       Mongo__ConnectionString: "mongodb://${MONGO_USER:-root}:${MONGO_PASSWORD:?set it in .env}@mongo:27017/?authSource=admin"
@@ -217,9 +250,16 @@ services:
       ElasticSearch__Password: "${ES_WRITER_PASSWORD:?set it in .env}"
       # Encrypts alert channel secrets at rest (AES-256-GCM).
       Secrets__EncryptionKey: "${SECRETS_ENCRYPTION_KEY:?set it in .env}"
+      # Batches processed in parallel per worker; 0 = one per CPU core.
+      Worker__Concurrency: "${WORKER_CONCURRENCY:-0}"
       # Alerting knobs (optional): disable the scheduled threshold evaluator or change its cadence.
       # Alerting__EvaluatorEnabled: "true"
       # Alerting__EvaluationIntervalSeconds: "60"
+    # The host's /proc and root file system, read-only, for the host CPU, memory, disk, load and uptime on
+    # the System status page (no Docker socket). Remove both lines to turn host metrics off.
+    volumes:
+      - /proc:/host/proc:ro
+      - /:/host/root:ro
     # Liveness only (/health/live); /health/ready also checks RabbitMQ, MongoDB, Elasticsearch and the
     # queue consumers.
     healthcheck:
@@ -240,6 +280,7 @@ services:
     image: ${METRIQUEE_IMAGE_NAMESPACE:-ghcr.io/metriquee}/query-api:${METRIQUEE_VERSION:-latest}
     container_name: query-api
     restart: unless-stopped
+    mem_limit: ${QUERY_MEM_LIMIT:-768m}
     networks: [metriquee-net]
     depends_on:
       rabbitmq:
@@ -252,7 +293,7 @@ services:
       elasticsearch-init:
         condition: service_completed_successfully
     environment:
-      ASPNETCORE_URLS: "http://+:8080"
+      LOG_FORMAT: "${LOG_FORMAT:-text}"
       RabbitMQ__Username: "${RABBITMQ_USER:-admin}"
       RabbitMQ__Password: "${RABBITMQ_PASSWORD:?set it in .env}"
       Mongo__ConnectionString: "mongodb://${MONGO_USER:-root}:${MONGO_PASSWORD:?set it in .env}@mongo:27017/?authSource=admin"
@@ -288,6 +329,7 @@ services:
     image: ${METRIQUEE_IMAGE_NAMESPACE:-ghcr.io/metriquee}/dashboard:${METRIQUEE_VERSION:-latest}
     container_name: metriquee-dashboard
     restart: unless-stopped
+    mem_limit: ${DASHBOARD_MEM_LIMIT:-64m}
     networks: [metriquee-net]
     depends_on:
       query-api:

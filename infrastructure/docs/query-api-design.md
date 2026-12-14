@@ -113,7 +113,23 @@ Database `logging` (from worker config). Collections written by the worker:
 | `exception_events` | `ApiKey, Timestamp, Type, Message, StackTrace, InnerException, TraceId, Path, Method` |
 | `metrics_events` | `ApiKey, Timestamp, CpuProcessPercent, WorkingSetBytes, ManagedHeapBytes, Gen0/1/2Collections, ThreadPool*, RequestsPerSecond` |
 | `health_events` | `ApiKey, Timestamp, Category, Status, Entries{status,description,exceptionMessage,data,duration}` |
+| `http_rollups_minute`, `http_rollups_hour` | `AppId, Environment, Release, Route, Method, StatusClass, T, Count, H{bucket:count}, B, BN`: request counts and latency histograms per minute / hour |
 | `sdk_drops` | `AppId, Timestamp, Dropped, Environment, Release, Host`: one per batch that reported events the SDK dropped (queue full) |
+| `log_events` | `AppId, Timestamp, Level, Category, Message, MessageTemplate, EventId, EventName, Properties{}, ExceptionType, Exception, TraceId, SpanId`: the app's own `ILogger` entries |
+
+**Retention.** Every telemetry document carries `ExpireAt` = its timestamp + the app's days for its
+kind (HTTP + bodies + hourly rollups, exceptions, metrics + `sdk_drops`, health, logs; an exception issue uses its
+`LastSeen`; minute rollups always 30 days), and a TTL index (`expireAfterSeconds: 0`) on `ExpireAt` in each collection removes it
+then. "Unlimited" stores no `ExpireAt`. The app's retention lives on its `app_registry` document; new
+apps start from the defaults in `platform_settings` (7 / 30 / 7 / 7 / 7 days). Changing an app's
+retention queues a `retention-apply` job (`jobs` collection) that a worker runs: it recomputes
+`ExpireAt` of everything the app stored and deletes expired search documents.
+
+Elasticsearch has no per-document TTL. All apps share the `log-events` data stream, whose ILM policy
+(`log-events`) only rolls it over daily or at 50 GB a primary shard and deletes nothing. Once a day
+after 03:00 UTC one worker (claimed through `scheduled_runs`) deletes each app's search documents
+older than its retention with `_delete_by_query` (unlimited kinds are skipped), then deletes older
+backing indices left empty.
 
 Bodies live in the Mongo `http_bodies` collection (`_id` = the http event id, `AppId`, `Timestamp`, `Request`, `Response`); list queries never touch it. ES index
 `log-events` holds the flattened `LogSearchDocument` for full-text/grouping.
@@ -129,7 +145,12 @@ exception_events:  { ApiKey:1, Timestamp:-1 }
                    { ApiKey:1, Type:1, Message:1 }                // grouping
 metrics_events:    { ApiKey:1, Timestamp:-1 }
 health_events:     { ApiKey:1, Timestamp:-1 }
+http_rollups_*:    { AppId:1, T:1 }
 sdk_drops:         { AppId:1, Timestamp:-1 }
+log_events:        { AppId:1, Timestamp:-1 }
+                   { AppId:1, TraceId:1 }
+                   { AppId:1, Level:1, Timestamp:-1 }
+                   { AppId:1, Category:1, Timestamp:-1 }
 ```
 
 **Aggregation strategy.** Overview / endpoints / metrics-series / exception-groups are computed
@@ -150,6 +171,7 @@ Common query params: `from`, `to` (UTC), `limit`, `cursor`. All responses are JS
 | Method | Path | Auth | Success | Errors |
 |---|---|---|---|---|
 | POST | `/api/logs` | `X-Api-Key` | `202 Accepted` (publishes batch) | `401` invalid key, `400` unparseable body |
+| GET | `/api/logs/config` | `X-Api-Key` | `{ version, logLevels:[{category, level}] }` with `ETag: "v<version>"`; `304` on a matching `If-None-Match` | `401` invalid key |
 
 > Note: the prompt asks ingestion to return a `{accepted,rejected}` summary and skip malformed
 > *individual* events. Today the ingest API validates the envelope and enqueues the whole batch
@@ -161,6 +183,26 @@ Common query params: `from`, `to` (UTC), `limit`, `cursor`. All responses are JS
 |---|---|---|---|---|
 | GET | `/api/apps` | — | `[{ appId, name, registered, lastSeenAt, currentHealth }]` | `401` |
 | POST | `/api/apps` | `{ name, env? }` | `201 { appId, name, env, apiKey }` (key returned once; persisted to `app_registry`, valid for ingestion immediately) | `400`, `401` |
+
+| DELETE | `/api/apps/{appId}?confirm=<name>` | — (admin) | `202` + the `app-delete` job: every key is revoked at once (`app-deleted` event), the app turns `deleting` (listed with the job's progress, no longer readable), then a worker deletes its telemetry, search documents, own alert rules and state, alert history, and finally the app | `400` name does not match, `404` |
+| GET | `/api/apps/{appId}/log-levels` | — | `{ version, isDefault, rules:[{category, level}] }` | `404` |
+| PUT | `/api/apps/{appId}/log-levels` | `{ rules:[{category, level}] }` (admin) | same as GET, `version` raised | `400` bad category/level/duplicate, `404` |
+| DELETE | `/api/apps/{appId}/log-levels` | — (admin) | back to the defaults, `version` raised | `404` |
+| GET | `/api/apps/{appId}/search-settings` | — | `{ includeBodies }` (default `true`) | `404` |
+| PUT | `/api/apps/{appId}/search-settings` | `{ includeBodies }` (admin) | same as GET; off: bodies of requests stored from now on are not written to the search index (still stored in `http_bodies` and shown in the request's details) | `400`, `404` |
+
+| GET | `/api/apps/{appId}/retention` | — | `{ retention:{http,exceptions,metrics,health,logs}, job }` (days, `null` = unlimited; `job` = the latest retention-apply job of the last hour) | `404` |
+| PUT | `/api/apps/{appId}/retention` | `{ http,exceptions,metrics,health,logs }` (admin) | same; a change queues a job and publishes `settings-changed` | `400` days outside 1–3650, `404` |
+| GET | `/api/settings/retention-defaults` | — | `{ http,exceptions,metrics,health,logs }` | — |
+| PUT | `/api/settings/retention-defaults` | same (admin) | the saved defaults | `400` |
+| GET | `/api/jobs/{jobId}` | — | `{ id,type,appId,status,stepsDone,stepsTotal,currentStep,error,createdAt,finishedAt }` | `404` |
+
+`POST /api/apps` takes an optional `retention`; without it the app gets the current defaults.
+
+Log-level rules decide which of the app's `ILogger` entries the SDK sends: the longest matching
+category prefix wins, the empty category is the default, `None` sends nothing. Defaults:
+Information, Warning for `Microsoft.*` and `System.*`. A change publishes `settings-changed` on the
+`app-registry` exchange so the ingest API serves it at once; the SDK reads `/api/logs/config` every 60 s.
 
 `currentHealth` = status of the latest `health_events` doc for the app; `lastSeenAt` = max
 `Timestamp` seen across collections (cheap via the `(ApiKey,Timestamp)` index).
@@ -189,17 +231,34 @@ Errors: `400` bad range, `401`, `404` unknown app, `503` storage.
 ### HTTP requests
 | Method | Path | Query | Success `200` |
 |---|---|---|---|
-| GET | `/api/apps/{appId}/http` | `from,to,path,method,status,minDuration,limit,cursor` | `{ items:[HttpListItem], nextCursor }` |
+| GET | `/api/apps/{appId}/http` | `from,to,path,route,method,status,minDuration,limit,cursor` | `{ items:[HttpListItem], nextCursor }` |
+| GET | `/api/apps/{appId}/http/series` | `from,to,step,route,method` | `{ step, points:[{ t, count, errors4xx, errors5xx, p50, p95, p99 }] }` |
 | GET | `/api/apps/{appId}/http/{eventId}` | — | `HttpDetail` (incl. headers + request/response bodies read from `http_bodies`) |
-| GET | `/api/apps/{appId}/endpoints` | `from,to` | `[{ path, method, count, statusClasses, errorRatePct, latencyMs{p50,p95,p99}, throughputRps, avgResponseBytes }]` |
+| GET | `/api/apps/{appId}/endpoints` | `from,to` | `[{ route, method, count, statusClasses, errorRatePct, latencyMs{p50,p95,p99}, throughputRps, avgResponseBytes }]` |
 
-- `HttpListItem`: `{ id, timestamp, path, method, statusCode, durationMs, traceId }`.
+- `HttpListItem`: `{ id, timestamp, path, route, method, statusCode, durationMs, traceId }`.
+- `route` is what Endpoints groups by: the route template the SDK sent with the raw path
+  (`/orders/{id}`), or, when no routed endpoint handled the request, the path with id-like segments
+  (numbers, GUIDs, hex of 16+ characters) replaced by `{id}` (`Metriquee.Shared.Contracts.Routes`). The
+  `route` filter is exact; the `path` filter matches the start of the raw path.
 - `HttpDetail`: list item + `headers`, `requestSizeBytes`, `responseSizeBytes`, `requestBody`,
   `responseBody` (bodies `null` when the event has no `http_bodies` document), and per side
   `requestBodyStatus` / `responseBodyStatus` (`full`, `truncated`, `binary`, `too_large`,
   `unmaskable`; `null` from older SDKs) and `requestContentType` / `responseContentType`. The size
   fields are the real body sizes the SDK counted, also when the body itself was cut or not sent.
 - `status` filter accepts an exact code (`503`) or a class (`5xx`). `eventId` is the Mongo `_id`.
+- `durationMs` and latencies are milliseconds with 0.1 ms precision.
+- Request statistics (`/overview`, `/endpoints`, `/http/series`) over more than an hour are read from
+  rollups: `http_rollups_minute` (up to 2 days back within the last 30 days, or a step under 1 h) and
+  `http_rollups_hour` (beyond). Each rollup holds a count and a log-scale latency histogram (15 % buckets)
+  per app, environment, release, route, method, status class and minute or hour; the worker adds a
+  request to both when it first stores it. Percentiles read from rollups are within about 7 % of the
+  exact value. Minute rollups are kept 30 days, hourly ones as long as the app keeps requests; app
+  deletion and retention changes cover them like the other telemetry collections.
+- Series (`/http/series`, `/metrics`) have a point for every `step` bucket of the range (`step` as for
+  metrics; at most 2000 points, a smaller step is `400`). In a bucket with no requests `count` is `0`
+  and `p50`/`p95`/`p99` are `null`: no data, drawn as a gap rather than a latency of 0. Metric values
+  are `null` in buckets without metrics.
 - Errors: `400`, `401`, `404` (unknown app or eventId), `503`.
 
 ### Exceptions (Sentry-style groups)
@@ -208,8 +267,15 @@ Errors: `400` bad range, `401`, `404` unknown app, `503` storage.
 | GET | `/api/apps/{appId}/exceptions` | `from,to,type,path,limit,cursor` | `{ items:[ExceptionGroup], nextCursor }` |
 | GET | `/api/apps/{appId}/exceptions/{groupId}` | `from,to,limit,cursor` | `{ group, occurrences:[…], nextCursor }` |
 
-- `groupId = base64url("{type}\n{message}")` (reversible → query by `Type`+`Message`).
-- `ExceptionGroup`: `{ groupId, type, message, count, firstSeen, lastSeen, affectedEndpoints:[{path,method}] }`.
+- `groupId` is the issue key: 32 hex characters, a hash of the app and the exception's fingerprint
+  (`Metriquee.Shared.Exceptions.ExceptionFingerprint`). The fingerprint is the exception type plus the
+  first 5 frames of the app's own code (method names only: no file, line or arguments; System.*,
+  Microsoft.* and SDK frames skipped, all frames used when there is no app frame). Only an exception
+  without a stack trace is told apart by its message, with numbers, GUIDs and quoted text replaced by
+  `{…}`. The worker stores the key on each occurrence (`IssueKey`) and as the `_id` of its
+  `exception_issues` row.
+- `ExceptionGroup`: `{ groupId, type, message, count, firstSeen, lastSeen, affectedEndpoints:[{route,method}] }`;
+  `type` and `message` are the latest occurrence's (messages may differ within a group).
 - Group detail `occurrences`: recent `exception_events` with full `stackTrace` + recursive
   `innerException` chain + `traceId`.
 - Errors: `400`, `401`, `404` (unknown app; malformed `groupId`), `503`.
@@ -220,6 +286,18 @@ Errors: `400` bad range, `401`, `404` unknown app, `503` storage.
 | GET | `/api/apps/{appId}/traces/{traceId}` | `{ traceId, httpEvents:[HttpListItem], exceptions:[ExceptionOccurrence] }` |
 
 Joins `http_events` + `exception_events` on `TraceId`. `404` if neither has the trace.
+
+### Logs
+| Method | Path | Query | Success `200` |
+|---|---|---|---|
+| GET | `/api/apps/{appId}/logs` | `from,to,level,minLevel,category,q,traceId,prop,env,release,limit,cursor` | `{ items:[LogEntry], nextCursor }` |
+| GET | `/api/apps/{appId}/logs/categories` | `from,to` | `[string]` (distinct categories, at most 500) |
+
+- Newest first, keyset cursor. `level` is an exact comma list (`Warning,Error`); `minLevel` keeps
+  that level and above. `category` is a prefix on whole segments (`Microsoft.AspNetCore`), `q` is a
+  case-insensitive substring of the message or exception, `prop` (repeatable) is `name=value`
+  on a structured property.
+- Log entries are also indexed in ES (`eventType: "log"`, with `level` and `category`), so Search finds them.
 
 ### Full-text search (Elasticsearch)
 | Method | Path | Query | Success `200` |
@@ -264,8 +342,28 @@ Errors: `400` (bad series/step), `401`, `404`, `503`.
 ### Admin (documented; minimal/stubbed)
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| GET | `/api/admin/retention` | operator | Returns configured per-type TTL (read-only in this pass). |
+| GET | `/api/storage` | operator | `{ defaults, apps:[{ appId, name, env, retention, mongoDocs, mongoBytes, searchDocs, searchBytes, job }], totals, searchAvailable }`: Mongo counts are exact per app, sizes are count × the collection's average document size; search counts come from a terms aggregation on `appId`. Elasticsearch down → `searchAvailable: false`. |
 | GET | `/api/admin/apps` | operator | Lists registered apps + `appId` (no raw keys). App *creation* is `POST /api/apps`; key revocation/rotation stays in the control plane (out of scope). |
+
+### System (the platform itself)
+| Method | Path | Auth | Query | Success `200` |
+|---|---|---|---|---|
+| GET | `/api/system/status` | superadmin | | `SystemStatus` (below) |
+| GET | `/api/system/logs` | superadmin | `from,to,service,minLevel,q,limit,cursor` | `{ items:[SystemLogEntry], nextCursor }` |
+| GET | `/api/system/dead-letters` | admin | | `[{ queue, source, messages }]`; `503` without RabbitMQ |
+| POST | `/api/system/dead-letters/{queue}/requeue` | admin | | `{ requeued }` |
+
+- `/api/system/status`: `{ checkedAt, status, problems:[{ key, component, status, message }], services:[{ name,
+  status, instances:[{ instance, status, latencyMs, version, uptimeSeconds, cpuPercent, memoryBytes,
+  lastProcessedAt, failingChecks, message }] }], mongo, elasticsearch, rabbitMq, jobs, host:{ status, now,
+  history } }`. Levels are `ok`, `warning`, `critical`, `unknown`. Checks run in parallel (2 s each), the result
+  is cached 10 s. The same JSON is served without sign-in at `/status/system` on the internal port 9090 for the
+  worker's platform alerts, and every service answers `/status` there with its own version, uptime, CPU and memory.
+- `/api/system/logs` reads `system_logs`: the entries ingest-api, query-api and worker-service write
+  about themselves (7-day TTL). Newest first, keyset cursor; `service` is one of the three (else `400`),
+  `minLevel` keeps that level and above, `q` is a case-insensitive substring of the message, category or
+  exception. `SystemLogEntry`: `{ id, timestamp, service, instance, level, category, message,
+  exceptionType?, exception?, eventId?, traceId? }`.
 
 ---
 

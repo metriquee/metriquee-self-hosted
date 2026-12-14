@@ -1,8 +1,8 @@
 # =============================================================================
 # Metriquee installer (Windows / PowerShell)
 #
-# One-liner (PowerShell):
-#   irm https://raw.githubusercontent.com/metriquee/metriquee-self-hosted/main/infrastructure/install.ps1 | iex
+# One-liner (PowerShell; newest release, or download/v1.2.3 for a given one):
+#   irm https://github.com/metriquee/metriquee-self-hosted/releases/latest/download/install.ps1 | iex
 #
 # Or download and run:
 #   ./install.ps1
@@ -14,7 +14,8 @@
 # no Node.
 #
 # Environment overrides:
-#   $env:METRIQUEE_VERSION   release to install (e.g. 1.4.2). Default: newest release.
+#   $env:METRIQUEE_VERSION   release to install (e.g. 1.4.2). Default: the release this
+#                            script is attached to; from the repository, the newest release.
 #   $env:METRIQUEE_DIR       install directory. Default: ./metriquee
 #   $env:METRIQUEE_BUILD=1   build the images from source instead of pulling them.
 #                            Requires a full source checkout; run from infrastructure/.
@@ -24,6 +25,10 @@ $ErrorActionPreference = 'Stop'
 $RepoSlug = 'metriquee/metriquee-self-hosted'
 $RawBase  = "https://raw.githubusercontent.com/$RepoSlug"
 $ApiBase  = "https://api.github.com/repos/$RepoSlug"
+
+# The release workflow writes the version into the copy attached to each GitHub
+# Release, so that installer always installs the images of its own release.
+$ReleaseVersion = ''
 
 function Info($m) { Write-Host "==> $m" -ForegroundColor Cyan }
 function Ok($m)   { Write-Host "OK  $m" -ForegroundColor Green }
@@ -72,7 +77,7 @@ function Invoke-Compose([string[]]$ComposeArgs) {
 # --- 2. pick the release ----------------------------------------------------
 # A pinned version is the whole point: it makes the install reproducible, makes
 # support answerable ("which version?"), and makes rollback a one-line edit.
-$version = $env:METRIQUEE_VERSION
+$version = if ($env:METRIQUEE_VERSION) { $env:METRIQUEE_VERSION } else { $ReleaseVersion }
 if ([string]::IsNullOrWhiteSpace($version)) {
   Info 'Looking up the newest release...'
   try {
@@ -80,13 +85,11 @@ if ([string]::IsNullOrWhiteSpace($version)) {
     $version = $rel.tag_name
   }
   catch {
-    Warn 'Could not reach the GitHub API - falling back to the ''latest'' image tag.'
-    Warn 'Set $env:METRIQUEE_VERSION="x.y.z" to pin a specific release instead.'
-    $version = 'latest'
+    Die 'Could not reach the GitHub API to find the newest release. Set $env:METRIQUEE_VERSION="x.y.z" and re-run.'
   }
 }
 $version = $version -replace '^v', ''
-if ($version -eq 'latest') { $ref = 'main' } else { $ref = "v$version" }
+$ref = "v$version"
 Ok "Installing Metriquee $version"
 
 # --- 3. locate or download the compose files --------------------------------
@@ -99,7 +102,7 @@ else {
   $target = if ($env:METRIQUEE_DIR) { $env:METRIQUEE_DIR } else { 'metriquee' }
   Info "Downloading compose files into $target/ ..."
   New-Item -ItemType Directory -Force -Path $target | Out-Null
-  foreach ($f in @('docker-compose.yml', 'docker-compose.dev.yml', 'docker-compose.build.yml', '.env.example')) {
+  foreach ($f in @('docker-compose.yml', 'docker-compose.dev.yml', 'docker-compose.build.yml', '.env.example', 'backup.ps1', 'restore.ps1')) {
     $dest = Join-Path $target ($f -replace '/', '\')
     try {
       Invoke-WebRequest -Uri "$RawBase/$ref/infrastructure/$f" -OutFile $dest -UseBasicParsing
@@ -139,6 +142,31 @@ if ($env:METRIQUEE_BUILD -eq '1') {
   }
 }
 Ok "Mode: $mode"
+
+# --- 4b. resource profile -----------------------------------------------------
+# Memory limits sized to what Docker can use: small (about 4 GB), medium (8 GB),
+# large (16 GB or more). $env:METRIQUEE_PROFILE = small|medium|large overrides the guess.
+$dockerMem = 0
+try { $dockerMem = [int64](& docker info --format '{{.MemTotal}}' 2>$null) } catch { $dockerMem = 0 }
+$dockerMemGb = [math]::Floor($dockerMem / 1GB)
+if ($env:METRIQUEE_PROFILE) { $profileName = $env:METRIQUEE_PROFILE }
+elseif ($dockerMemGb -ge 14) { $profileName = 'large' }
+elseif ($dockerMemGb -ge 7 -or $dockerMemGb -eq 0) { $profileName = 'medium' }
+else { $profileName = 'small' }
+$profiles = @{
+  small  = [ordered]@{ ES_HEAP = '512m'; ES_MEM_LIMIT = '1280m'; MONGO_CACHE_GB = '0.25'; MONGO_MEM_LIMIT = '768m'
+                       RABBITMQ_MEM_LIMIT = '384m'; RABBITMQ_WATERMARK = '200MiB'
+                       INGEST_MEM_LIMIT = '256m'; WORKER_MEM_LIMIT = '384m'; QUERY_MEM_LIMIT = '384m'; DASHBOARD_MEM_LIMIT = '64m' }
+  medium = [ordered]@{ ES_HEAP = '1g'; ES_MEM_LIMIT = '2g'; MONGO_CACHE_GB = '1'; MONGO_MEM_LIMIT = '2g'
+                       RABBITMQ_MEM_LIMIT = '512m'; RABBITMQ_WATERMARK = '300MiB'
+                       INGEST_MEM_LIMIT = '384m'; WORKER_MEM_LIMIT = '768m'; QUERY_MEM_LIMIT = '768m'; DASHBOARD_MEM_LIMIT = '64m' }
+  large  = [ordered]@{ ES_HEAP = '3g'; ES_MEM_LIMIT = '5g'; MONGO_CACHE_GB = '2.5'; MONGO_MEM_LIMIT = '4g'
+                       RABBITMQ_MEM_LIMIT = '1g'; RABBITMQ_WATERMARK = '600MiB'
+                       INGEST_MEM_LIMIT = '512m'; WORKER_MEM_LIMIT = '1g'; QUERY_MEM_LIMIT = '1g'; DASHBOARD_MEM_LIMIT = '128m' }
+}
+if (-not $profiles.ContainsKey($profileName)) { Die 'METRIQUEE_PROFILE must be small, medium or large.' }
+$resources = $profiles[$profileName]
+Ok "Resource profile: $profileName (Docker can use $dockerMemGb GB)"
 
 # --- 5. credentials ---------------------------------------------------------
 Write-Host ''
@@ -215,7 +243,12 @@ if ($writeEnv) {
     "ES_READER_PASSWORD=$($cfg.ES_READER_PASSWORD)"
     "# Encrypts stored alert secrets. Back it up with the data: without it they cannot be read."
     "SECRETS_ENCRYPTION_KEY=$($cfg.SECRETS_ENCRYPTION_KEY)"
-    "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+    ""
+    "# Memory: the $profileName profile (see .env.example for the others). Change any value, then"
+    "#   docker compose up -d"
+    ($resources.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" })
+    "# Batches one worker processes in parallel (0 = one per CPU core)."
+    "WORKER_CONCURRENCY=0"
     ""
     '# The one published port: dashboard at /, Query API at /api, ingest at /ingest.'
     "METRIQUEE_PORT=$($ports.METRIQUEE_PORT)"
@@ -248,8 +281,7 @@ else {
   # images without a word, so say so rather than fixing it behind their back.
   $existing = (Select-String -Path '.env' -Pattern '^METRIQUEE_VERSION=(.*)$' | Select-Object -First 1)
   if ($null -eq $existing) {
-    Warn "Existing .env has no METRIQUEE_VERSION - the stack will run the 'latest' images."
-    Warn "Add 'METRIQUEE_VERSION=$version' to .env to pin this release."
+    Warn "Existing .env has no METRIQUEE_VERSION; add 'METRIQUEE_VERSION=$version' to run this release."
   }
   elseif ($existing.Matches[0].Groups[1].Value.Trim() -ne $version) {
     $pinned = $existing.Matches[0].Groups[1].Value.Trim()
@@ -292,6 +324,7 @@ Info "Installed in: $((Get-Location).Path)"
 $composeArgsText = ($composeFiles -join ' ')
 Info "Upgrade:  edit METRIQUEE_VERSION in .env, then  docker compose $composeArgsText pull; docker compose $composeArgsText up -d"
 Info "Stop:     docker compose $composeArgsText down"
+Info "Backup:   .\backup.ps1  (restore: .\restore.ps1 .\backups\<archive>; nightly task in instructions/05-deployment.md)"
 
 # Plain HTTP: session cookies and ingest keys cross the network unencrypted.
 if ($publicHost -notin @('localhost', '127.0.0.1', '::1')) {

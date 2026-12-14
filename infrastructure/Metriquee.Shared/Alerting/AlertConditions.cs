@@ -13,6 +13,12 @@ public static class AlertConditions
     public const string ExceptionRegression = "exception-regression";
     public const string HealthDegraded = "health-degraded";
 
+    /// <summary>
+    ///     Metriquee itself: a service, MongoDB, Elasticsearch or RabbitMQ down for over 2 minutes, or the host
+    ///     disk over 90% (System status). Not tied to an app; the worker's <c>PlatformAlertMonitor</c> fires it.
+    /// </summary>
+    public const string Platform = "platform";
+
     // Window / threshold-based.
     public const string ErrorRate = "error-rate";   // 5xx % over the window
     public const string LatencyP95 = "latency-p95"; // p95 latency (ms) over the window
@@ -21,7 +27,7 @@ public static class AlertConditions
     public const string Memory = "memory";          // working-set bytes over the window
 
     public static bool IsValid(string? type) => type is
-        NewExceptionIssue or ExceptionRegression or HealthDegraded or
+        NewExceptionIssue or ExceptionRegression or HealthDegraded or Platform or
         ErrorRate or LatencyP95 or NoData or Cpu or Memory;
 
     /// <summary>True for conditions evaluated over a time window (so they carry <c>WindowSeconds</c>).</summary>

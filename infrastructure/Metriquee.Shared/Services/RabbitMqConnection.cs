@@ -41,6 +41,7 @@ public sealed class RabbitMqConnection(IOptions<RabbitMqSettings> options, ILogg
         var factory = new ConnectionFactory
         {
             HostName = settings.Host,
+            Port = settings.Port,
             UserName = settings.Username,
             Password = settings.Password,
             VirtualHost = settings.VirtualHost,

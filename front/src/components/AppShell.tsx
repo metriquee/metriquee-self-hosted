@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Outlet, useParams } from "react-router-dom";
 import { useApps } from "../lib/hooks";
 import { Sidebar } from "./Sidebar";
+import { SystemBanner } from "./SystemBanner";
 import { TopBar } from "./TopBar";
 import { ProblemBanner, Spinner } from "./ui";
 
@@ -20,9 +21,20 @@ export function AppShell() {
   const resolvedAppId = appId ?? localStorage.getItem(LAST_APP_KEY) ?? apps?.[0]?.appId;
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "244px 1fr", height: "100vh", width: "100%", background: "var(--bg)", color: "var(--text)", overflow: "hidden" }}>
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: "244px 1fr",
+        height: "100vh",
+        width: "100%",
+        background: "var(--bg)",
+        color: "var(--text)",
+        overflow: "hidden",
+      }}
+    >
       <Sidebar appId={resolvedAppId} />
       <main style={{ display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0 }}>
+        <SystemBanner />
         <TopBar apps={apps ?? []} appId={resolvedAppId} />
         <div style={{ flex: 1, overflow: "auto", minHeight: 0, position: "relative" }}>
           {isLoading ? (

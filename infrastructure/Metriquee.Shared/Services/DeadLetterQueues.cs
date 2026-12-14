@@ -1,6 +1,5 @@
 using Microsoft.Extensions.Logging;
 using RabbitMQ.Client;
-using RabbitMQ.Client.Exceptions;
 
 namespace Metriquee.Shared.Services;
 
@@ -20,7 +19,7 @@ public sealed class DeadLetterQueues(RabbitMqConnection rabbit, ILogger<DeadLett
         var result = new List<DeadLetterQueueInfo>();
         foreach (var work in RabbitMqTopology.WorkQueues)
             result.Add(new DeadLetterQueueInfo(work.DeadLetterQueue, work.Queue,
-                await CountAsync(connection, work.DeadLetterQueue, ct)));
+                await RabbitMqTopology.MessageCountAsync(connection, work.DeadLetterQueue, ct)));
         return result;
     }
 
@@ -34,7 +33,7 @@ public sealed class DeadLetterQueues(RabbitMqConnection rabbit, ILogger<DeadLett
         if (RabbitMqTopology.ForDeadLetterQueue(deadLetterQueue) is not { } work) return null;
 
         var connection = Connected();
-        var waiting = await CountAsync(connection, deadLetterQueue, ct);
+        var waiting = await RabbitMqTopology.MessageCountAsync(connection, deadLetterQueue, ct);
         if (waiting == 0) return 0;
 
         var moved = await RabbitMqTopology.MoveAsync(connection, deadLetterQueue, work.Exchange, null, ct,
@@ -48,17 +47,4 @@ public sealed class DeadLetterQueues(RabbitMqConnection rabbit, ILogger<DeadLett
         rabbit is { IsConnected: true, Current: { } connection }
             ? connection
             : throw new BrokerUnavailableException("Not connected to RabbitMQ.");
-
-    private static async Task<long> CountAsync(IConnection connection, string queue, CancellationToken ct)
-    {
-        await using var channel = await connection.CreateChannelAsync(cancellationToken: ct);
-        try
-        {
-            return (await channel.QueueDeclarePassiveAsync(queue, ct)).MessageCount;
-        }
-        catch (OperationInterruptedException ex) when (ex.ShutdownReason?.ReplyCode == 404)
-        {
-            return 0; // Not declared yet: the worker has not run, so nothing was dead-lettered.
-        }
-    }
 }

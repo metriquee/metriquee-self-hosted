@@ -1,9 +1,13 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Elastic.Clients.Elasticsearch;
+using Metriquee.Shared.Apps;
 using Metriquee.Shared.Contracts;
 using Metriquee.Shared.Exceptions;
+using Metriquee.Shared.Retention;
+using Metriquee.Shared.Rollups;
 using Metriquee.WorkerService.Alerting;
 using Metriquee.WorkerService.Configuration;
 using Metriquee.WorkerService.Diagnostics;
@@ -18,16 +22,21 @@ public sealed class BatchLogReceivedConsumer(
     IMongoDatabase database,
     ElasticsearchClient elasticClient,
     AlertDetector alertDetector,
+    RegisteredAppStore registry,
     WorkerStats stats,
     ILogger<BatchLogReceivedConsumer> logger)
 {
-    private const string HttpEventsCollection = "http_events";
-    private const string HttpBodiesCollection = "http_bodies";
-    private const string ExceptionEventsCollection = "exception_events";
-    private const string ExceptionIssuesCollection = "exception_issues";
-    private const string MetricsEventsCollection = "metrics_events";
-    private const string HealthEventsCollection = "health_events";
-    private const string SdkDropsCollection = "sdk_drops";
+    private const string HttpEventsCollection = TelemetryCollections.HttpEvents;
+    private const string HttpBodiesCollection = TelemetryCollections.HttpBodies;
+    private const string ExceptionEventsCollection = TelemetryCollections.ExceptionEvents;
+    private const string ExceptionIssuesCollection = TelemetryCollections.ExceptionIssues;
+    private const string MetricsEventsCollection = TelemetryCollections.MetricsEvents;
+    private const string HealthEventsCollection = TelemetryCollections.HealthEvents;
+    private const string SdkDropsCollection = TelemetryCollections.SdkDrops;
+    private const string LogEventsCollection = TelemetryCollections.LogEvents;
+
+    // Text a log entry contributes to full-text search: message, properties and the exception, capped.
+    private const int MaxLogSearchText = 16 * 1024;
 
     // Hard cap on a stored body, matching the SDK's MaxBodyBytes ceiling. Enforced here as well so a
     // misconfigured or foreign client cannot store more.
@@ -38,39 +47,71 @@ public sealed class BatchLogReceivedConsumer(
     // plus the event's position, which is stable across redeliveries of one message. Writes insert only
     // documents that are not stored yet (an existing one is left as it is), and Elasticsearch "create"
     // answers 409 for a document already there, so processing a batch twice stores everything once.
-    public async Task ProcessAsync(BatchLogReceived batch, string messageKey, CancellationToken ct)
+    // True when the batch was stored, false when it was skipped (its app is deleted or being deleted).
+    public async Task<bool> ProcessAsync(BatchLogReceived batch, string messageKey, CancellationToken ct)
     {
         var appId = batch.AppId;
-        logger.LogInformation(
-            "Processing batch from app {AppId}: {Http} http, {Exception} exception, {Metrics} metrics, {Health} health",
+        // Per batch, so Debug: at Information they would fill the console and system_logs under load.
+        logger.LogDebug(
+            "Processing batch from app {AppId}: {Http} http, {Exception} exception, {Metrics} metrics, {Health} health, {Logs} log",
             appId,
             batch.HttpEvents.Count,
             batch.ExceptionEvents.Count,
             batch.MetricsEvents.Count,
-            batch.HealthEvents.Count);
+            batch.HealthEvents.Count,
+            batch.LogEvents.Count);
 
-        var searchDocs = new List<LogSearchDocument>();
-        var tags = new ResourceTags(batch.Environment, batch.Release, batch.Host);
-        var issueTransitions = new List<IssueTransition>();
-        var healthSignals = new List<HealthSignal>();
+        // The batch is stored under the app's retention. A batch of an app that is deleted or being deleted
+        // (its batches were still queued) is dropped, or it would outlive the deletion.
+        var app = registry.ByAppId(appId);
+        if (app is null)
+        {
+            await registry.RefreshAsync(ct);
+            app = registry.ByAppId(appId);
+        }
 
-        if (batch.HttpEvents.Count > 0)
-            await ProcessHttpEvents(appId, tags, messageKey, batch.HttpEvents, searchDocs, ct);
+        if (app is null || app.IsDeleting)
+        {
+            logger.LogWarning("Batch from app {AppId} skipped: the app is deleted or being deleted", appId);
+            return false;
+        }
 
-        if (batch.ExceptionEvents.Count > 0)
-            issueTransitions = await ProcessExceptionEvents(appId, tags, messageKey, batch.ExceptionEvents, searchDocs, ct);
+        var retention = app.Retention;
+        var tags = new ResourceTags(batch.Environment, batch.Release, batch.Host, retention, app.IncludeBodiesInSearch);
 
-        if (batch.MetricsEvents.Count > 0)
-            await ProcessMetricsEvents(appId, tags, messageKey, batch.MetricsEvents, searchDocs, ct);
+        // The kinds are stored side by side, each kind's search documents while its Mongo documents are
+        // written. A failure in any of them fails the batch, which is then redelivered (writes are idempotent).
+        var search = new SearchWrites(docs => IndexSearchDocuments(docs, ct));
+        var http = batch.HttpEvents.Count > 0
+            ? ProcessHttpEvents(appId, tags, messageKey, batch.HttpEvents, search, ct)
+            : Task.CompletedTask;
+        var exceptions = batch.ExceptionEvents.Count > 0
+            ? ProcessExceptionEvents(appId, tags, messageKey, batch.ExceptionEvents, search, ct)
+            : Task.FromResult(new List<IssueTransition>());
+        var metrics = batch.MetricsEvents.Count > 0
+            ? ProcessMetricsEvents(appId, tags, messageKey, batch.MetricsEvents, search, ct)
+            : Task.CompletedTask;
+        var health = batch.HealthEvents.Count > 0
+            ? ProcessHealthEvents(appId, tags, messageKey, batch.HealthEvents, search, ct)
+            : Task.FromResult(new List<HealthSignal>());
+        var logs = batch.LogEvents.Count > 0
+            ? ProcessLogEvents(appId, tags, messageKey, batch.LogEvents, search, ct)
+            : Task.CompletedTask;
+        var drops = batch.DroppedEvents is > 0
+            ? RecordDroppedEvents(batch, messageKey, retention, ct)
+            : Task.CompletedTask;
+        try
+        {
+            await Task.WhenAll(http, exceptions, metrics, health, logs, drops);
+        }
+        finally
+        {
+            // Also after a failed Mongo write: no indexing is left running unobserved.
+            await search.CompleteAsync();
+        }
 
-        if (batch.HealthEvents.Count > 0)
-            healthSignals = await ProcessHealthEvents(appId, tags, messageKey, batch.HealthEvents, searchDocs, ct);
-
-        if (batch.DroppedEvents is > 0)
-            await RecordDroppedEvents(batch, messageKey, ct);
-
-        if (searchDocs.Count > 0)
-            await IndexSearchDocuments(searchDocs, ct);
+        var issueTransitions = await exceptions;
+        var healthSignals = await health;
 
         // Inline (event-driven) alert detection runs after persistence so a fired alert always corresponds to
         // stored data. Best-effort: alerting must never fail or re-drive an already-persisted batch.
@@ -85,12 +126,14 @@ public sealed class BatchLogReceivedConsumer(
                 appId);
         }
 
-        logger.LogInformation("Batch from app {AppId} processed successfully", appId);
+        logger.LogDebug("Batch from app {AppId} processed successfully", appId);
+        return true;
     }
 
     private async Task ProcessHttpEvents(string appId, ResourceTags tags, string messageKey,
-        List<HttpEventDto> events, List<LogSearchDocument> searchDocs, CancellationToken ct)
+        List<HttpEventDto> events, SearchWrites search, CancellationToken ct)
     {
+        var searchDocs = new List<LogSearchDocument>();
         var documents = new List<HttpEventDocument>();
         var bodies = new List<HttpBodyDocument>();
 
@@ -110,6 +153,7 @@ public sealed class BatchLogReceivedConsumer(
                 {
                     Id = docId,
                     AppId = appId,
+                    ExpireAt = tags.Retention.ExpireAt(RetentionKind.Http, e.Timestamp),
                     Timestamp = e.Timestamp,
                     Request = e.RequestBody,
                     Response = e.ResponseBody
@@ -119,11 +163,13 @@ public sealed class BatchLogReceivedConsumer(
             {
                 Id = docId,
                 AppId = appId,
+                ExpireAt = tags.Retention.ExpireAt(RetentionKind.Http, e.Timestamp),
                 Environment = tags.Environment,
                 Release = tags.Release,
                 Host = tags.Host,
                 Timestamp = e.Timestamp,
                 Path = e.Path,
+                Route = Routes.Of(e.Route, e.Path),
                 Method = e.Method,
                 StatusCode = e.StatusCode,
                 DurationMs = e.DurationMs,
@@ -153,21 +199,98 @@ public sealed class BatchLogReceivedConsumer(
                 Method = e.Method,
                 StatusCode = e.StatusCode,
                 DurationMs = e.DurationMs,
-                SearchText = $"headers: {headersNormalized} request: {e.RequestBody} response: {e.ResponseBody}"
+                // Bodies go to the search index only while the app allows it; they are stored in http_bodies either way.
+                SearchText = tags.IncludeBodiesInSearch
+                    ? $"headers: {headersNormalized} request: {e.RequestBody} response: {e.ResponseBody}"
+                    : $"headers: {headersNormalized}"
             });
         }
 
-        await InsertNewAsync(HttpBodiesCollection, bodies, d => d.Id, ct);
-        await InsertNewAsync(HttpEventsCollection, documents, d => d.Id, ct);
+        search.Start(searchDocs); // indexed while the Mongo writes below run
+        await Task.WhenAll(
+            InsertNewAsync(HttpBodiesCollection, bodies, d => d.Id, ct),
+            InsertNewAsync(HttpEventsCollection, documents, d => d.Id, ct));
+        await RollUpAsync(appId, tags, documents, ct);
+    }
+
+    // Adds requests not counted before to the minute and hour rollups. Like the issue counts, a redelivered
+    // or resent batch (also one processed at the same time elsewhere) finds its requests claimed and adds nothing.
+    private async Task RollUpAsync(string appId, ResourceTags tags, List<HttpEventDocument> documents,
+        CancellationToken ct)
+    {
+        if (documents.Count == 0) return;
+        var claimed = await ClaimAsync(HttpEventsCollection, nameof(HttpEventDocument.RolledUp),
+            documents.Select(d => d.Id), ct);
+        if (claimed.Count == 0) return;
+
+        var (minute, hour) = HttpRollups.Upserts(appId,
+            documents.Where(d => claimed.Contains(d.Id)).Select(d => new RollupInput(d.Environment, d.Release,
+                d.Route, d.Method, d.StatusCode, d.Timestamp.UtcDateTime, d.DurationMs, d.ResponseSizeBytes)),
+            tags.Retention);
+        try
+        {
+            var unordered = new BulkWriteOptions { IsOrdered = false };
+            var started = Stopwatch.GetTimestamp();
+            await Task.WhenAll(
+                database.GetCollection<BsonDocument>(HttpRollups.Minute).BulkWriteAsync(minute, unordered, ct),
+                database.GetCollection<BsonDocument>(HttpRollups.Hour).BulkWriteAsync(hour, unordered, ct));
+            stats.MongoWrite("http_rollups", started);
+        }
+        catch
+        {
+            // Counted in neither or one of them: the redelivery counts these again. A partial write can count
+            // a request twice in one rollup, which is better than never.
+            await ReleaseAsync(HttpEventsCollection, nameof(HttpEventDocument.RolledUp), claimed);
+            throw;
+        }
+    }
+
+    /// <summary>
+    ///     Sets <paramref name="flag" /> on the documents that do not have it yet and returns their ids. Each
+    ///     document is updated atomically, so of several processings of one batch at the same time exactly one
+    ///     claims a document: it is the one whose claim id (<c>{flag}By</c>) the document carries.
+    /// </summary>
+    private async Task<HashSet<ObjectId>> ClaimAsync(string collectionName, string flag, IEnumerable<ObjectId> ids,
+        CancellationToken ct)
+    {
+        var claim = ObjectId.GenerateNewId();
+        var collection = database.GetCollection<BsonDocument>(collectionName);
+        var inIds = new BsonDocument("$in", new BsonArray(ids));
+        await collection.UpdateManyAsync(
+            new BsonDocument { { "_id", inIds }, { flag, new BsonDocument("$ne", true) } },
+            new BsonDocument("$set", new BsonDocument { { flag, true }, { flag + "By", claim } }),
+            cancellationToken: ct);
+        var claimed = await collection
+            .Find(new BsonDocument { { "_id", inIds }, { flag + "By", claim } })
+            .Project(new BsonDocument("_id", 1))
+            .ToListAsync(ct);
+        return claimed.Select(d => d["_id"].AsObjectId).ToHashSet();
+    }
+
+    /// <summary>Gives claimed documents back after the counting failed, so the batch's redelivery counts them.</summary>
+    private async Task ReleaseAsync(string collectionName, string flag, IEnumerable<ObjectId> ids)
+    {
+        try
+        {
+            await database.GetCollection<BsonDocument>(collectionName).UpdateManyAsync(
+                new BsonDocument("_id", new BsonDocument("$in", new BsonArray(ids))),
+                new BsonDocument { { "$set", new BsonDocument(flag, false) }, { "$unset", new BsonDocument(flag + "By", "") } });
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not release {Count} claimed {Collection} document(s)", ids.Count(),
+                collectionName);
+        }
     }
 
     private async Task<List<IssueTransition>> ProcessExceptionEvents(string appId, ResourceTags tags, string messageKey,
-        List<ExceptionEventDto> events, List<LogSearchDocument> searchDocs, CancellationToken ct)
+        List<ExceptionEventDto> events, SearchWrites search, CancellationToken ct)
     {
+        var searchDocs = new List<LogSearchDocument>();
         var documents = events.Select((e, i) =>
         {
             var docId = EventId(appId, messageKey, "exception", i, e.Id);
-            var issueKey = IssueKey.Compute(appId, e.Type, e.Message);
+            var issueKey = IssueKey.Compute(appId, e.Type, e.Message, e.StackTrace);
 
             searchDocs.Add(new LogSearchDocument
             {
@@ -190,6 +313,7 @@ public sealed class BatchLogReceivedConsumer(
             {
                 Id = docId,
                 AppId = appId,
+                ExpireAt = tags.Retention.ExpireAt(RetentionKind.Exceptions, e.Timestamp),
                 Environment = tags.Environment,
                 Release = tags.Release,
                 Host = tags.Host,
@@ -200,47 +324,51 @@ public sealed class BatchLogReceivedConsumer(
                 InnerException = MapInnerException(e.InnerException),
                 TraceId = e.TraceId,
                 Path = e.Path,
+                Route = e.Path is null ? null : Routes.Of(e.Route, e.Path),
                 Method = e.Method,
                 IssueKey = issueKey
             };
         }).ToList();
 
+        search.Start(searchDocs); // indexed while the Mongo writes below run
         await InsertNewAsync(ExceptionEventsCollection, documents, d => d.Id, ct);
 
-        // Only occurrences not yet added to their issue count: a redelivered or resent batch must not
-        // count (or alert on) the same exception twice.
-        var collection = database.GetCollection<ExceptionEventDocument>(ExceptionEventsCollection);
-        var ids = documents.Select(d => d.Id).ToList();
-        var uncounted = (await collection
-                .Find(Builders<ExceptionEventDocument>.Filter.In(d => d.Id, ids)
-                      & Builders<ExceptionEventDocument>.Filter.Ne(d => d.IssueCounted, true))
-                .Project(d => d.Id)
-                .ToListAsync(ct))
-            .ToHashSet();
-        if (uncounted.Count == 0) return [];
+        // Only occurrences not yet added to their issue count: a redelivered or resent batch, even one
+        // processed at the same time by another worker, must not count (or alert on) the same exception twice.
+        var claimed = await ClaimAsync(ExceptionEventsCollection, nameof(ExceptionEventDocument.IssueCounted),
+            documents.Select(d => d.Id), ct);
+        if (claimed.Count == 0) return [];
 
-        var toCount = events.Where((_, i) => uncounted.Contains(documents[i].Id)).ToList();
-        var transitions = await UpsertIssues(appId, tags, toCount, ct);
+        List<IssueTransition> transitions;
+        try
+        {
+            transitions = await UpsertIssues(appId, tags, documents.Where(d => claimed.Contains(d.Id)).ToList(), ct);
+        }
+        catch
+        {
+            await ReleaseAsync(ExceptionEventsCollection, nameof(ExceptionEventDocument.IssueCounted), claimed);
+            throw;
+        }
 
-        await collection.UpdateManyAsync(Builders<ExceptionEventDocument>.Filter.In(d => d.Id, uncounted),
-            Builders<ExceptionEventDocument>.Update.Set(d => d.IssueCounted, true), cancellationToken: ct);
         return transitions;
     }
 
-    // Maintains the persistent exception_issues row per (type, message): adds the new occurrences to Count,
+    // Maintains the persistent exception_issues row per issue key (see ExceptionFingerprint): adds the new
+    // occurrences to Count, keeps the latest occurrence's message,
     // widens FirstSeen / LastSeen, and flips a *resolved* issue back to *regressed* when it recurs. The
     // pipeline adds to Count, so it is not idempotent by itself: the caller passes only occurrences not
     // counted before. Release and environment are batch-level constants in the agent, so every event here
     // shares one Release.
     private async Task<List<IssueTransition>> UpsertIssues(string appId, ResourceTags tags,
-        List<ExceptionEventDto> events, CancellationToken ct)
+        List<ExceptionEventDocument> events, CancellationToken ct)
     {
         var groups = events
-            .GroupBy(e => (e.Type, e.Message))
+            .GroupBy(e => e.IssueKey!)
             .Select(g => new
             {
-                g.Key.Type,
-                g.Key.Message,
+                IssueKey = g.Key,
+                g.MaxBy(e => e.Timestamp)!.Type,
+                g.MaxBy(e => e.Timestamp)!.Message,
                 Count = (long)g.Count(),
                 FirstTs = new BsonDateTime(g.Min(e => e.Timestamp).UtcDateTime),
                 LastTs = new BsonDateTime(g.Max(e => e.Timestamp).UtcDateTime)
@@ -250,11 +378,17 @@ public sealed class BatchLogReceivedConsumer(
         var now = new BsonDateTime(DateTime.UtcNow);
         BsonValue release = tags.Release is null ? BsonNull.Value : tags.Release;
         var epoch = new BsonDateTime(0L); // floor for a missing ResolvedAt in the regression comparison
+        BsonValue issueExpireAt = tags.Retention.ExceptionDays is { } exceptionDays
+            ? new BsonDocument("$dateAdd", new BsonDocument
+            {
+                { "startDate", "$LastSeen" }, { "unit", "day" }, { "amount", exceptionDays }
+            })
+            : "$$REMOVE";
         var transitions = new List<IssueTransition>();
 
         foreach (var g in groups)
         {
-            var issueKey = IssueKey.Compute(appId, g.Type, g.Message);
+            var issueKey = g.IssueKey;
 
             // A resolved issue regresses when it recurs in a different release than it was resolved in,
             // when it was resolved without a release, or when the new occurrence post-dates the fix.
@@ -275,7 +409,12 @@ public sealed class BatchLogReceivedConsumer(
                 {
                     { "AppId", appId },
                     { "Type", g.Type },
-                    { "Message", g.Message },
+                    // The latest occurrence's message: messages may differ within an issue (ids, values).
+                    { "Message", new BsonDocument("$cond", new BsonArray
+                    {
+                        new BsonDocument("$gte", new BsonArray { g.LastTs, new BsonDocument("$ifNull", new BsonArray { "$LastSeen", epoch }) }),
+                        g.Message, "$Message"
+                    }) },
                     { "FirstSeen", new BsonDocument("$min", new BsonArray { new BsonDocument("$ifNull", new BsonArray { "$FirstSeen", g.FirstTs }), g.FirstTs }) },
                     { "LastSeen", new BsonDocument("$max", new BsonArray { new BsonDocument("$ifNull", new BsonArray { "$LastSeen", g.LastTs }), g.LastTs }) },
                     { "Count", new BsonDocument("$add", new BsonArray { new BsonDocument("$ifNull", new BsonArray { "$Count", 0L }), g.Count }) },
@@ -285,6 +424,8 @@ public sealed class BatchLogReceivedConsumer(
                 }),
                 new("$set", new BsonDocument
                 {
+                    // An issue lives as long as its latest occurrence.
+                    { TelemetryCollections.ExpireAtField, issueExpireAt },
                     { "Status", new BsonDocument("$cond", new BsonArray { "$_regress", "regressed", "$Status" }) },
                     { "RegressedAt", new BsonDocument("$cond", new BsonArray { "$_regress", now, "$RegressedAt" }) },
                     { "RegressedInRelease", new BsonDocument("$cond", new BsonArray { "$_regress", release, "$RegressedInRelease" }) }
@@ -323,8 +464,9 @@ public sealed class BatchLogReceivedConsumer(
     }
 
     private async Task ProcessMetricsEvents(string appId, ResourceTags tags, string messageKey,
-        List<MetricsEventDto> events, List<LogSearchDocument> searchDocs, CancellationToken ct)
+        List<MetricsEventDto> events, SearchWrites search, CancellationToken ct)
     {
+        var searchDocs = new List<LogSearchDocument>();
         var documents = events.Select((e, i) =>
         {
             var docId = EventId(appId, messageKey, "metrics", i, e.Id);
@@ -347,6 +489,7 @@ public sealed class BatchLogReceivedConsumer(
             {
                 Id = docId,
                 AppId = appId,
+                ExpireAt = tags.Retention.ExpireAt(RetentionKind.Metrics, e.Timestamp),
                 Environment = tags.Environment,
                 Release = tags.Release,
                 Host = tags.Host,
@@ -365,12 +508,14 @@ public sealed class BatchLogReceivedConsumer(
             };
         }).ToList();
 
+        search.Start(searchDocs); // indexed while the Mongo writes below run
         await InsertNewAsync(MetricsEventsCollection, documents, d => d.Id, ct);
     }
 
     private async Task<List<HealthSignal>> ProcessHealthEvents(string appId, ResourceTags tags, string messageKey,
-        List<HealthEventDto> events, List<LogSearchDocument> searchDocs, CancellationToken ct)
+        List<HealthEventDto> events, SearchWrites search, CancellationToken ct)
     {
+        var searchDocs = new List<LogSearchDocument>();
         var documents = events.Select((e, i) =>
         {
             var docId = EventId(appId, messageKey, "health", i, e.Id);
@@ -395,6 +540,7 @@ public sealed class BatchLogReceivedConsumer(
             {
                 Id = docId,
                 AppId = appId,
+                ExpireAt = tags.Retention.ExpireAt(RetentionKind.Health, e.Timestamp),
                 Environment = tags.Environment,
                 Release = tags.Release,
                 Host = tags.Host,
@@ -418,6 +564,7 @@ public sealed class BatchLogReceivedConsumer(
             };
         }).ToList();
 
+        search.Start(searchDocs); // indexed while the Mongo writes below run
         await InsertNewAsync(HealthEventsCollection, documents, d => d.Id, ct);
 
         // Surface distinct non-Healthy (category, status) pairs for the health-degraded alert condition.
@@ -428,8 +575,70 @@ public sealed class BatchLogReceivedConsumer(
             .ToList();
     }
 
+    private async Task ProcessLogEvents(string appId, ResourceTags tags, string messageKey,
+        List<LogEventDto> events, SearchWrites search, CancellationToken ct)
+    {
+        var searchDocs = new List<LogSearchDocument>();
+        var documents = events.Select((e, i) =>
+        {
+            var docId = EventId(appId, messageKey, "log", i, e.Id);
+            var level = LogLevels.Normalize(e.Level) ?? "Information";
+            var properties = e.Properties?
+                .Where(p => IsSafeFieldName(p.Key))
+                .Take(64)
+                .ToDictionary(p => p.Key, p => p.Value);
+
+            var text = $"{e.Message} {string.Join(" ", properties?.Select(p => $"{p.Key}:{p.Value}") ?? [])} {e.Exception}";
+            searchDocs.Add(new LogSearchDocument
+            {
+                Id = docId.ToString(),
+                AppId = appId,
+                Environment = tags.Environment,
+                Release = tags.Release,
+                Host = tags.Host,
+                Timestamp = e.Timestamp,
+                EventType = "log",
+                TraceId = e.TraceId,
+                Level = level,
+                Category = Short(e.Category),
+                ExceptionType = e.ExceptionType,
+                SearchText = text.Length > MaxLogSearchText ? text[..MaxLogSearchText] : text
+            });
+
+            return new LogEventDocument
+            {
+                Id = docId,
+                AppId = appId,
+                ExpireAt = tags.Retention.ExpireAt(RetentionKind.Logs, e.Timestamp),
+                Environment = tags.Environment,
+                Release = tags.Release,
+                Host = tags.Host,
+                Timestamp = e.Timestamp,
+                Level = level,
+                Category = e.Category.Length > 512 ? e.Category[..512] : e.Category,
+                Message = e.Message,
+                MessageTemplate = e.MessageTemplate,
+                EventId = e.EventId,
+                EventName = e.EventName,
+                Properties = properties is { Count: > 0 } ? properties : null,
+                ExceptionType = e.ExceptionType,
+                Exception = e.Exception,
+                TraceId = e.TraceId,
+                SpanId = e.SpanId
+            };
+        }).ToList();
+
+        search.Start(searchDocs); // indexed while the Mongo writes below run
+        await InsertNewAsync(LogEventsCollection, documents, d => d.Id, ct);
+    }
+
+    // Property names become Mongo field names: no empty names, '$' prefixes or dots.
+    private static bool IsSafeFieldName(string name) =>
+        name.Length is > 0 and <= 128 && name[0] != '$' && !name.Contains('.') && !name.Contains('\0');
+
     // The SDK reports events it had to drop (queue full) with its next batch; shown on the app's overview.
-    private async Task RecordDroppedEvents(BatchLogReceived batch, string messageKey, CancellationToken ct)
+    private async Task RecordDroppedEvents(BatchLogReceived batch, string messageKey, RetentionPolicy retention,
+        CancellationToken ct)
     {
         logger.LogWarning("App {AppId} reports {Dropped} dropped event(s) (SDK queue was full)", batch.AppId,
             batch.DroppedEvents);
@@ -439,6 +648,7 @@ public sealed class BatchLogReceivedConsumer(
             {
                 Id = EventId(batch.AppId, messageKey, "dropped", 0, batch.BatchId),
                 AppId = batch.AppId,
+                ExpireAt = retention.ExpireAt(RetentionKind.Metrics, batch.FlushedAt),
                 Environment = batch.Environment,
                 Release = batch.Release,
                 Host = batch.Host,
@@ -456,14 +666,17 @@ public sealed class BatchLogReceivedConsumer(
     {
         if (documents.Count == 0) return;
 
+        var started = Stopwatch.GetTimestamp();
         try
         {
             await database.GetCollection<T>(collectionName)
                 .InsertManyAsync(documents, new InsertManyOptions { IsOrdered = false }, ct);
+            stats.MongoWrite(collectionName, started);
         }
         catch (MongoBulkWriteException<T> ex) when (ex.WriteErrors.All(e => e.Category == ServerErrorCategory.DuplicateKey)
                                                    && ex.WriteConcernError is null)
         {
+            stats.MongoWrite(collectionName, started);
             logger.LogDebug("{Count} {Collection} document(s) were already stored", ex.WriteErrors.Count,
                 collectionName);
         }
@@ -509,9 +722,11 @@ public sealed class BatchLogReceivedConsumer(
         var pending = docs;
         for (var attempt = 1;; attempt++)
         {
+            var started = Stopwatch.GetTimestamp();
             var response = await elasticClient.BulkAsync(b => b
                 .Index(ElasticIndexInitializer.DataStream)
                 .CreateMany(pending, (op, d) => op.Id(d.Id)), ct);
+            stats.SearchWrite(started);
 
             List<LogSearchDocument> retry;
             string reason;
@@ -598,5 +813,26 @@ public sealed class BatchLogReceivedConsumer(
     }
 
     // Process-wide resource tags lifted off the batch and stamped onto every event document.
-    private readonly record struct ResourceTags(string? Environment, string? Release, string? Host);
+    // Also carries the app's retention, which every stored document's ExpireAt comes from, and whether its
+    // bodies may be written to the search index.
+    /// <summary>The batch's search indexing requests, started as each kind's documents are ready.</summary>
+    private sealed class SearchWrites(Func<List<LogSearchDocument>, Task> index)
+    {
+        private readonly List<Task> _writes = [];
+
+        public void Start(List<LogSearchDocument> docs)
+        {
+            if (docs.Count == 0) return;
+            var write = index(docs);
+            lock (_writes) _writes.Add(write);
+        }
+
+        public Task CompleteAsync()
+        {
+            lock (_writes) return Task.WhenAll(_writes);
+        }
+    }
+
+    private readonly record struct ResourceTags(string? Environment, string? Release, string? Host,
+        RetentionPolicy Retention, bool IncludeBodiesInSearch);
 }

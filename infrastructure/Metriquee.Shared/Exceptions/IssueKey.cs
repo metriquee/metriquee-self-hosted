@@ -4,17 +4,22 @@ using System.Text;
 namespace Metriquee.Shared.Exceptions;
 
 /// <summary>
-///     Derives the stable identity of an exception <em>issue</em> — the persistent, app-scoped grouping
-///     of all occurrences sharing the same exception <c>type</c> + <c>message</c>. Used as the
-///     <c>_id</c> of the <c>exception_issues</c> collection. The worker computes it when upserting issue
-///     state on ingest; the query API computes the same value to look up / mutate an issue from its
-///     public group id. Both sides must agree on the hash, hence this shared helper.
+///     The stable identity of an exception <em>issue</em>: all occurrences in one app with the same
+///     <see cref="ExceptionFingerprint" />. It is the <c>_id</c> of <c>exception_issues</c>, the
+///     <c>IssueKey</c> of each occurrence, and the group id the query API and the dashboard use.
 /// </summary>
 public static class IssueKey
 {
-    public static string Compute(string appId, string type, string message)
+    public static string Compute(string appId, string type, string message, string? stackTrace) =>
+        Compute(appId, ExceptionFingerprint.Compute(type, message, stackTrace));
+
+    public static string Compute(string appId, string fingerprint)
     {
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{appId}\n{type}\n{message}"));
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{appId}\n{fingerprint}"));
         return Convert.ToHexString(hash)[..32].ToLowerInvariant();
     }
+
+    /// <summary>True for a value shaped like a key (32 lowercase hex characters).</summary>
+    public static bool IsWellFormed(string? value) =>
+        value is { Length: 32 } && value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
 }

@@ -30,6 +30,7 @@ public sealed record BatchLogReceived
     public List<ExceptionEventDto> ExceptionEvents { get; init; } = [];
     public List<MetricsEventDto> MetricsEvents { get; init; } = [];
     public List<HealthEventDto> HealthEvents { get; init; } = [];
+    public List<LogEventDto> LogEvents { get; init; } = [];
 }
 
 public sealed record HttpEventDto
@@ -39,9 +40,14 @@ public sealed record HttpEventDto
 
     public required DateTimeOffset Timestamp { get; init; }
     public required string Path { get; init; }
+
+    /// <summary>The route template that handled the request ("/orders/{id}"); null when no routed endpoint ran.</summary>
+    public string? Route { get; init; }
+
     public required string Method { get; init; }
     public required int StatusCode { get; init; }
-    public required long DurationMs { get; init; }
+    /// <summary>Milliseconds, 0.1 ms precision.</summary>
+    public required double DurationMs { get; init; }
     public required IReadOnlyDictionary<string, string?[]> Headers { get; init; }
     /// <summary>Real size of the request / response body in bytes (counted, not only Content-Length).</summary>
     public long? RequestSizeBytes { get; init; }
@@ -96,6 +102,7 @@ public sealed record ExceptionEventDto
     public InnerExceptionInfoDto? InnerException { get; init; }
     public required string TraceId { get; init; }
     public string? Path { get; init; }
+    public string? Route { get; init; }
     public string? Method { get; init; }
 }
 
@@ -148,4 +155,44 @@ public sealed record HealthEntryDto
     // Custom-check metadata: how often the check runs and when it last ran.
     public int? IntervalSeconds { get; init; }
     public DateTimeOffset? LastCheckedAt { get; init; }
+}
+/// <summary>One ILogger entry of the app (SDK <c>MetriqueeLoggerProvider</c>).</summary>
+public sealed record LogEventDto
+{
+    /// <summary>Stable id the SDK gives the event; a resend of the same event carries the same id.</summary>
+    public Guid? Id { get; init; }
+
+    public required DateTimeOffset Timestamp { get; init; }
+
+    /// <summary>Trace, Debug, Information, Warning, Error or Critical.</summary>
+    public required string Level { get; init; }
+
+    public required string Category { get; init; }
+    public required string Message { get; init; }
+    public string? MessageTemplate { get; init; }
+    public int? EventId { get; init; }
+    public string? EventName { get; init; }
+    public IReadOnlyDictionary<string, string?>? Properties { get; init; }
+    public string? ExceptionType { get; init; }
+    public string? Exception { get; init; }
+    public string? TraceId { get; init; }
+    public string? SpanId { get; init; }
+}
+
+/// <summary>Log levels as the SDK sends them, in increasing severity.</summary>
+public static class LogLevels
+{
+    public static readonly IReadOnlyList<string> All =
+        ["Trace", "Debug", "Information", "Warning", "Error", "Critical"];
+
+    /// <summary>The canonical spelling of a level name (any case), or null when unknown.</summary>
+    public static string? Normalize(string? level) =>
+        All.FirstOrDefault(l => string.Equals(l, level?.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The given level and every more severe one.</summary>
+    public static IReadOnlyList<string> AtLeast(string level)
+    {
+        var index = All.ToList().FindIndex(l => string.Equals(l, level, StringComparison.OrdinalIgnoreCase));
+        return index < 0 ? All : All.Skip(index).ToList();
+    }
 }

@@ -24,4 +24,5 @@ public sealed record BatchPayload
     public List<ExceptionEventDto> ExceptionEvents { get; init; } = [];
     public List<MetricsEventDto> MetricsEvents { get; init; } = [];
     public List<HealthEventDto> HealthEvents { get; init; } = [];
+    public List<LogEventDto> LogEvents { get; init; } = [];
 }

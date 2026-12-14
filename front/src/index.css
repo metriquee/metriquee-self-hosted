@@ -16,7 +16,7 @@
    Colour
    ============================================================ */
 :root,
-[data-theme='light'] {
+[data-theme="light"] {
   /* Meta palette */
   --mq-primary: #0064e0;
   --mq-primary-deep: #0457cb;
@@ -72,7 +72,7 @@
 /* Derived dark ramp — DESIGN-meta.md lists dark-mode tokens as a Known
    Gap, so these are extrapolated: ink-deep becomes the canvas, the text
    ramp inverts, and fills lift just enough to hold contrast. */
-[data-theme='dark'] {
+[data-theme="dark"] {
   --mq-primary: #2b82f0;
   --mq-primary-deep: #0064e0;
   --mq-primary-soft: #6cb2ff;
@@ -123,10 +123,10 @@
 :root {
   /* Optimistic VF is Meta-proprietary; Montserrat is the documented
      fallback and is what ships (see fonts.css). */
-  --font-sans: 'Optimistic VF', 'Montserrat', Helvetica, Arial, 'Noto Sans', system-ui, sans-serif;
-  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-sans: "Optimistic VF", "Montserrat", Helvetica, Arial, "Noto Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   /* ss01 + ss02 always travel together; inert under Montserrat. */
-  --ff-heading: 'ss01', 'ss02';
+  --ff-heading: "ss01", "ss02";
 
   --fs-h1: 36px;
   --fs-h2: 28px;
@@ -306,7 +306,9 @@ a {
   background: transparent;
   color: var(--text);
   padding: 8px 18px;
-  transition: background 0.12s, border-color 0.12s;
+  transition:
+    background 0.12s,
+    border-color 0.12s;
   white-space: nowrap;
 }
 .btn:hover {
@@ -365,7 +367,7 @@ a {
 
 /* text-input — 8px rounding, hairline rule, 44px box to match the
    pill buttons' effective height. */
-input:not([type='checkbox']):not([type='radio']),
+input:not([type="checkbox"]):not([type="radio"]),
 textarea,
 select {
   font: inherit;
@@ -376,7 +378,7 @@ select {
   outline: none;
 }
 /* text-input-focused — the 2px Facebook-blue activation rule. */
-input:not([type='checkbox']):not([type='radio']):focus,
+input:not([type="checkbox"]):not([type="radio"]):focus,
 textarea:focus,
 select:focus {
   border: 2px solid var(--mq-fb-blue);
@@ -386,8 +388,8 @@ textarea::placeholder {
   color: var(--mq-stone);
 }
 /* Checkboxes and radios keep the cobalt selection signal. */
-input[type='checkbox'],
-input[type='radio'] {
+input[type="checkbox"],
+input[type="radio"] {
   accent-color: var(--accent);
 }
 

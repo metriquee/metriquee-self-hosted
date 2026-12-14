@@ -8,8 +8,8 @@ namespace Metriquee.QueryApi.Reads;
 /// <summary>
 ///     Operator-driven workflow writes on the <c>exception_issues</c> collection (status / assignee /
 ///     resolution / comments). Reads of issue state are merged into the group views by
-///     <see cref="ExceptionReads" />; this type owns the mutations. Each write upserts by the
-///     shared <see cref="IssueKey" /> so it works even before the worker has created the row, and stamps
+///     <see cref="ExceptionReads" />; this type owns the mutations. Each write upserts by the issue key
+///     (the group id), so it works even before the worker has created the row, and stamps
 ///     <c>UpdatedBy</c> from the authenticated operator (see <c>OperatorAuthFilter</c> / M0).
 /// </summary>
 public sealed class ExceptionIssueStore(MongoCollections collections)
@@ -21,11 +21,21 @@ public sealed class ExceptionIssueStore(MongoCollections collections)
         return OperatorStatuses.Contains(status.Trim().ToLowerInvariant());
     }
 
+    /// <summary>The type and message of an app's issue, from its row or its latest occurrence; null when the app has no such issue.</summary>
+    public async Task<(string Type, string Message)?> DescribeAsync(string appId, string issueKey, CancellationToken ct)
+    {
+        if (!IssueKey.IsWellFormed(issueKey)) return null;
+        var issue = await collections.Issues.Find(x => x.IssueKey == issueKey && x.AppId == appId).FirstOrDefaultAsync(ct);
+        if (issue is not null) return (issue.Type, issue.Message);
+        var latest = await collections.Exceptions.Find(x => x.AppId == appId && x.IssueKey == issueKey)
+            .SortByDescending(x => x.Timestamp).Limit(1).FirstOrDefaultAsync(ct);
+        return latest is null ? null : (latest.Type, latest.Message);
+    }
+
     public async Task<ExceptionIssueReadModel> ApplyAsync(
-        string appId, string type, string message, UpdateIssueRequest req, string operatorEmail,
+        string appId, string issueKey, string type, string message, UpdateIssueRequest req, string operatorEmail,
         CancellationToken ct)
     {
-        var issueKey = IssueKey.Compute(appId, type, message);
         var now = DateTimeOffset.UtcNow;
         var b = Builders<ExceptionIssueReadModel>.Update;
 
@@ -85,9 +95,9 @@ public sealed class ExceptionIssueStore(MongoCollections collections)
     }
 
     public async Task<ExceptionIssueReadModel> AddCommentAsync(
-        string appId, string type, string message, string text, string operatorEmail, CancellationToken ct)
+        string appId, string issueKey, string type, string message, string text, string operatorEmail,
+        CancellationToken ct)
     {
-        var issueKey = IssueKey.Compute(appId, type, message);
         var now = DateTimeOffset.UtcNow;
         var b = Builders<ExceptionIssueReadModel>.Update;
 

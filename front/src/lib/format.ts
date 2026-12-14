@@ -16,10 +16,13 @@ export function fmtPct(n: number, dp = 1): string {
   return n.toFixed(dp) + "%";
 }
 
-export function fmtMs(ms: number): string {
+// Durations arrive with 0.1 ms precision: "<0.1 ms", "0.4 ms", "12 ms", "1.20 s"; "—" when there is no value.
+export function fmtMs(ms: number | null | undefined): string {
   if (ms == null || !isFinite(ms)) return "—";
-  if (ms >= 1000) return (ms / 1000).toFixed(2) + "s";
-  return Math.round(ms) + "ms";
+  if (ms >= 1000) return (ms / 1000).toFixed(2) + " s";
+  if (ms < 0.1) return "<0.1 ms";
+  if (ms < 10) return ms.toFixed(1) + " ms";
+  return Math.round(ms) + " ms";
 }
 
 export function fmtBytes(bytes: number | null | undefined): string {
@@ -93,15 +96,19 @@ export function healthMeta(status: HealthStatus | null | undefined): HealthMeta 
       icon: "M12 8v5M12 16h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z",
       label: "Unhealthy",
     };
-  return { color: "var(--text-3)", soft: "var(--surface-3)", icon: "M12 8v5M12 16h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z", label: status || "Unknown" };
+  return {
+    color: "var(--text-3)",
+    soft: "var(--surface-3)",
+    icon: "M12 8v5M12 16h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z",
+    label: status || "Unknown",
+  };
 }
 
 // Exceptions carry no severity in the API; classify heuristically so validation /
 // cancellation noise reads as "warn" and everything else as "error".
 export function exceptionLevelColor(type: string): string {
   const t = type.toLowerCase();
-  if (t.includes("validation") || t.includes("taskcanceled") || t.includes("operationcanceled"))
-    return "var(--warn)";
+  if (t.includes("validation") || t.includes("taskcanceled") || t.includes("operationcanceled")) return "var(--warn)";
   return "var(--err)";
 }
 
@@ -192,4 +199,46 @@ export function resolvePalette(): Palette {
     text2: cssVar("--text-2"),
     text3: cssVar("--text-3"),
   };
+}
+
+// .NET log levels, lowest first.
+export const LOG_LEVELS = ["Trace", "Debug", "Information", "Warning", "Error", "Critical"];
+
+export function logLevelColor(level: string): { color: string; soft: string } {
+  switch (level) {
+    case "Critical":
+    case "Error":
+      return { color: "var(--err)", soft: "var(--err-soft)" };
+    case "Warning":
+      return { color: "var(--warn)", soft: "var(--warn-soft)" };
+    case "Information":
+      return { color: "var(--info)", soft: "var(--info-soft)" };
+    default:
+      return { color: "var(--text-3)", soft: "var(--surface-3)" };
+  }
+}
+
+// System status levels: ok, warning (degraded), critical (down), unknown.
+export function systemLevelColor(level: string): string {
+  switch (level) {
+    case "ok":
+      return "var(--ok)";
+    case "warning":
+      return "var(--warn)";
+    case "critical":
+      return "var(--err)";
+    default:
+      return "var(--text-3)";
+  }
+}
+
+// "3d 4h", "5h 12m", "12m"; "—" when unknown.
+export function fmtUptime(seconds: number | null | undefined): string {
+  if (seconds == null) return "—";
+  const d = Math.floor(seconds / 86400);
+  const h = Math.floor((seconds % 86400) / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  if (d > 0) return `${d}d ${h}h`;
+  if (h > 0) return `${h}h ${m}m`;
+  return `${m}m`;
 }

@@ -14,21 +14,54 @@ export function DeadLettersCard() {
 
   return (
     <Card style={{ padding: "6px 18px", marginBottom: 14 }}>
-      <div style={{ padding: "14px 0", fontSize: "var(--fs-sm)", fontWeight: "var(--fw-bold)", borderBottom: "1px solid var(--border)" }}>Failed messages</div>
+      <div
+        style={{
+          padding: "14px 0",
+          fontSize: "var(--fs-sm)",
+          fontWeight: "var(--fw-bold)",
+          borderBottom: "1px solid var(--border)",
+        }}
+      >
+        Failed messages
+      </div>
       {isLoading ? (
-        <div style={{ padding: "14px 0" }}><Skeleton height={48} /></div>
+        <div style={{ padding: "14px 0" }}>
+          <Skeleton height={48} />
+        </div>
       ) : error ? (
-        <div style={{ padding: "14px 0" }}><ProblemBanner error={error} onRetry={() => refetch()} /></div>
+        <div style={{ padding: "14px 0" }}>
+          <ProblemBanner error={error} onRetry={() => refetch()} />
+        </div>
       ) : (
         <>
           {data!.map((q) => (
-            <div key={q.queue} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "13px 0", borderBottom: "1px solid var(--border)", gap: 16 }}>
+            <div
+              key={q.queue}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                padding: "13px 0",
+                borderBottom: "1px solid var(--border)",
+                gap: 16,
+              }}
+            >
               <div>
-                <div style={{ fontSize: "var(--fs-sm)", fontWeight: "var(--fw-medium)" }}>{LABELS[q.source] ?? q.source}</div>
-                <div className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>{q.queue}</div>
+                <div style={{ fontSize: "var(--fs-sm)", fontWeight: "var(--fw-medium)" }}>
+                  {LABELS[q.source] ?? q.source}
+                </div>
+                <div className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>
+                  {q.queue}
+                </div>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", color: q.messages > 0 ? "var(--warn)" : "var(--text-2)" }}>
+                <span
+                  style={{
+                    fontSize: "var(--fs-caption)",
+                    fontWeight: "var(--fw-bold)",
+                    color: q.messages > 0 ? "var(--warn)" : "var(--text-2)",
+                  }}
+                >
                   {q.messages.toLocaleString()} waiting
                 </span>
                 <button
@@ -42,15 +75,19 @@ export function DeadLettersCard() {
               </div>
             </div>
           ))}
-          {requeue.error && <div style={{ paddingTop: 10 }}><ProblemBanner error={requeue.error} /></div>}
+          {requeue.error && (
+            <div style={{ paddingTop: 10 }}>
+              <ProblemBanner error={requeue.error} />
+            </div>
+          )}
           {requeue.data && (
             <div style={{ paddingTop: 10, fontSize: "var(--fs-caption)", color: "var(--ok)" }}>
               Sent {requeue.data.requeued.toLocaleString()} message(s) back for processing.
             </div>
           )}
           <div style={{ padding: "13px 0", fontSize: "var(--fs-caption)", color: "var(--text-3)", lineHeight: 1.5 }}>
-            The worker tries each message 5 times. After that it waits here instead of being lost. Fix the cause
-            (for example Elasticsearch being down), then send the messages back.
+            The worker tries each message 5 times. After that it waits here instead of being lost. Fix the cause (for
+            example Elasticsearch being down), then send the messages back.
           </div>
         </>
       )}

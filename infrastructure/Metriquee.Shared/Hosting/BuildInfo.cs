@@ -1,6 +1,7 @@
 using System.Reflection;
+using Microsoft.Extensions.Configuration;
 
-namespace Metriquee.QueryApi.Configuration;
+namespace Metriquee.Shared.Hosting;
 
 /// <summary>
 /// Which build of Metriquee this container is actually running.

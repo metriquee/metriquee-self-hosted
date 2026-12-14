@@ -7,8 +7,12 @@ using Metriquee.QueryApi.Common;
 using Metriquee.QueryApi.Models;
 using Metriquee.QueryApi.Storage;
 using Metriquee.Shared.Apps;
+using Metriquee.Shared.Diagnostics;
+using Metriquee.Shared.Exceptions;
+using Metriquee.Shared.Rollups;
 using Metriquee.Shared.Configuration;
 using Metriquee.Shared.Contracts;
+using Metriquee.Shared.Jobs;
 using Microsoft.Extensions.DependencyInjection;
 using MongoDB.Bson;
 using MongoDB.Driver;
@@ -65,12 +69,104 @@ public class QueryApiTests(MongoFixture mongo)
         resp.EnsureSuccessStatusCode();
 
         var aggregates = await resp.Content.ReadFromJsonAsync<List<EndpointAggregate>>(Json);
-        var a = Assert.Single(aggregates!, x => x.Path == "/a" && x.Method == "GET");
+        var a = Assert.Single(aggregates!, x => x.Route == "/a" && x.Method == "GET");
 
         Assert.Equal(10L, a.Count);
         Assert.Equal(2L, a.StatusClasses.FiveXx);
         Assert.Equal(8L, a.StatusClasses.TwoXx);
         Assert.Equal(20.0, a.ErrorRatePct, 3);
+    }
+
+    [SkippableFact]
+    public async Task Requests_group_by_route_and_filter_by_route_or_path_prefix()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var now = DateTimeOffset.UtcNow;
+        var templated = Http("/orders/41", "GET", 200, 5, now, "a");
+        templated.Route = "/orders/{orderId}";
+        await ctx.Http().InsertManyAsync(new[]
+        {
+            templated, Http("/files/6f1c2a6e0b8a4c559a51", "GET", 200, 5, now, "b"),
+            Http("/files/7a1c2a6e0b8a4c559a52", "GET", 404, 5, now, "c")
+        });
+
+        var client = await AuthedAsync(ctx);
+        var endpoints = await client.GetFromJsonAsync<List<EndpointAggregate>>($"/api/apps/{AppId}/endpoints{Window()}", Json);
+        Assert.Equal(["/files/{id}", "/orders/{orderId}"], endpoints!.Select(e => e.Route).Order());
+
+        var byRoute = await client.GetFromJsonAsync<Paged<HttpListItem>>(
+            $"/api/apps/{AppId}/http{Window()}&route={Uri.EscapeDataString("/files/{id}")}", Json);
+        Assert.Equal(2, byRoute!.Items.Count);
+        var byPath = await client.GetFromJsonAsync<Paged<HttpListItem>>($"/api/apps/{AppId}/http{Window()}&path=/ord", Json);
+        Assert.Equal("/orders/41", Assert.Single(byPath!.Items).Path);
+    }
+
+    [SkippableFact]
+    public async Task Http_series_has_a_point_per_bucket_and_no_latency_where_there_were_no_requests()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var to = new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
+        var from = to.AddMinutes(-10);
+        await ctx.Http().InsertManyAsync(new[]
+        {
+            Http("/a", "GET", 200, 0.4, from.AddMinutes(1).AddSeconds(5), "a"),
+            Http("/a", "GET", 500, 12.5, from.AddMinutes(1).AddSeconds(20), "b"),
+            Http("/a", "GET", 200, 3, from.AddMinutes(7), "c")
+        });
+
+        var client = await AuthedAsync(ctx);
+        var series = await client.GetFromJsonAsync<HttpSeriesResponse>(
+            $"/api/apps/{AppId}/http/series?from={Uri.EscapeDataString(from.ToString("o"))}&to={Uri.EscapeDataString(to.ToString("o"))}&step=1m", Json);
+
+        Assert.Equal(11, series!.Points.Count);
+        var busy = series.Points.Single(p => p.T == from.AddMinutes(1));
+        Assert.Equal(2, busy.Count);
+        Assert.Equal(1, busy.Errors5xx);
+        Assert.NotNull(busy.P50);
+        var empty = series.Points.Single(p => p.T == from.AddMinutes(3));
+        Assert.Equal(0, empty.Count);
+        Assert.Null(empty.P95);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(
+            $"/api/apps/{AppId}/http/series?from={Uri.EscapeDataString(to.AddDays(-30).ToString("o"))}&to={Uri.EscapeDataString(to.ToString("o"))}&step=1s")).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Ranges_over_an_hour_are_read_from_the_rollups()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var to = DateTimeOffset.UtcNow;
+        var from = to.AddHours(-6);
+        var t = from.AddHours(2).UtcDateTime;
+        var requests = Enumerable.Range(0, 100)
+            .Select(i => new RollupInput("prod", "1.0", "/orders/{id}", "GET", i < 10 ? 500 : 200, t.AddSeconds(i), i + 1, 200))
+            .Append(new RollupInput("prod", "1.0", "/health", "GET", 200, t, 0.05, null))
+            .ToList();
+        var (minute, hour) = HttpRollups.Upserts(AppId, requests, Metriquee.Shared.Retention.RetentionPolicy.Defaults);
+        await ctx.Raw(HttpRollups.Minute).BulkWriteAsync(minute);
+        await ctx.Raw(HttpRollups.Hour).BulkWriteAsync(hour);
+
+        var client = await AuthedAsync(ctx);
+        var window = $"?from={Uri.EscapeDataString(from.ToString("o"))}&to={Uri.EscapeDataString(to.ToString("o"))}";
+        var overview = await client.GetFromJsonAsync<OverviewResponse>($"/api/apps/{AppId}/overview{window}", Json);
+        Assert.Equal(101, overview!.Http.Count);
+        Assert.Equal(10 / 101.0, overview.Http.ErrorRate5xx, 6);
+        Assert.InRange(overview.Http.LatencyMs.P50, 50 * 0.92, 50 * 1.08);
+        Assert.InRange(overview.Http.LatencyMs.P99, 99 * 0.92, 100 * 1.08);
+
+        var endpoints = await client.GetFromJsonAsync<List<EndpointAggregate>>($"/api/apps/{AppId}/endpoints{window}", Json);
+        var orders = Assert.Single(endpoints!, e => e.Route == "/orders/{id}");
+        Assert.Equal(100, orders.Count);
+        Assert.Equal(10, orders.StatusClasses.FiveXx);
+        Assert.Equal(200, orders.AvgResponseBytes);
+        Assert.Null(Assert.Single(endpoints!, e => e.Route == "/health").AvgResponseBytes);
+
+        var series = await client.GetFromJsonAsync<HttpSeriesResponse>($"/api/apps/{AppId}/http/series{window}&step=1h", Json);
+        Assert.Equal(101, series!.Points.Sum(p => p.Count));
+        Assert.Contains(series.Points, p => p is { Count: 0, P95: null });
     }
 
     [SkippableFact]
@@ -107,6 +203,48 @@ public class QueryApiTests(MongoFixture mongo)
     }
 
     [SkippableFact]
+    public async Task Exceptions_group_by_type_and_app_frames_not_by_message()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var now = DateTimeOffset.UtcNow;
+        const string stack = """
+               at Shop.Orders.OrderService.Load(Int32 id) in /src/OrderService.cs:line 41
+               at Shop.Orders.OrdersController.Get(Int32 id) in /src/OrdersController.cs:line 12
+               at Microsoft.AspNetCore.Mvc.Infrastructure.ActionMethodExecutor.Execute()
+            """;
+        ExceptionEventReadModel Occurrence(string message, string stackTrace, int ageSeconds) => new()
+        {
+            Id = ObjectId.GenerateNewId(), AppId = AppId, Timestamp = now.AddSeconds(-ageSeconds),
+            Type = "System.InvalidOperationException", Message = message, StackTrace = stackTrace, TraceId = "t",
+            IssueKey = IssueKey.Compute(AppId, "System.InvalidOperationException", message, stackTrace)
+        };
+        await ctx.Exceptions().InsertManyAsync(new[]
+        {
+            Occurrence("Order 41 not found", stack, 30),
+            Occurrence("Order 42 not found", stack.Replace("line 41", "line 57"), 10),
+            Occurrence("Order 43 not found", "", 5)
+        });
+
+        var client = await AuthedAsync(ctx);
+        var page = await client.GetFromJsonAsync<Paged<ExceptionGroup>>($"/api/apps/{AppId}/exceptions{Window()}", Json);
+        Assert.Equal(2, page!.Items.Count);
+        var grouped = page.Items.Single(g => g.Count == 2);
+        Assert.Equal("Order 42 not found", grouped.Message); // the latest occurrence's message
+        Assert.True(IssueKey.IsWellFormed(grouped.GroupId));
+
+        var detail = await client.GetFromJsonAsync<ExceptionGroupDetail>(
+            $"/api/apps/{AppId}/exceptions/{grouped.GroupId}{Window()}", Json);
+        Assert.Equal(2, detail!.Occurrences.Count);
+
+        var patched = await client.PatchAsJsonAsync($"/api/apps/{AppId}/exceptions/{grouped.GroupId}",
+            new { status = "resolved" });
+        Assert.Equal(HttpStatusCode.OK, patched.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PatchAsJsonAsync(
+            $"/api/apps/{AppId}/exceptions/{new string('0', 32)}", new { status = "resolved" })).StatusCode);
+    }
+
+    [SkippableFact]
     public async Task Http_list_returns_seeded_events()
     {
         Skip.IfNot(mongo.Available, "Docker is not available.");
@@ -125,6 +263,48 @@ public class QueryApiTests(MongoFixture mongo)
         var page = await resp.Content.ReadFromJsonAsync<Paged<HttpListItem>>(Json);
         Assert.Equal(2, page!.Items.Count);
         Assert.Null(page.NextCursor);
+    }
+
+    [SkippableFact]
+    public async Task Logs_filter_by_level_category_text_trace_and_property()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var now = DateTimeOffset.UtcNow;
+        LogEventReadModel Log(string level, string category, string message, string? trace = null,
+            Dictionary<string, string?>? props = null, int ageSeconds = 0) => new()
+        {
+            Id = ObjectId.GenerateNewId(), AppId = AppId, Timestamp = now.AddSeconds(-ageSeconds), Level = level,
+            Category = category, Message = message, TraceId = trace, Properties = props
+        };
+
+        await ctx.Logs().InsertManyAsync([
+            Log("Information", "Orders.Service", "Order 42 placed", "t-1", new() { ["OrderId"] = "42" }, 3),
+            Log("Warning", "Orders.Service", "Order 43 is late", "t-2", new() { ["OrderId"] = "43" }, 2),
+            Log("Error", "Billing.Gateway", "Payment GATEWAY timeout", "t-2", null, 1),
+            Log("Debug", "Orders.Cache", "cache miss")
+        ]);
+
+        var client = await AuthedAsync(ctx);
+        async Task<List<string>> Messages(string query)
+        {
+            var resp = await client.GetAsync($"/api/apps/{AppId}/logs{Window()}&{query}");
+            resp.EnsureSuccessStatusCode();
+            var page = await resp.Content.ReadFromJsonAsync<Paged<LogEntry>>(Json);
+            return page!.Items.Select(i => i.Message).ToList();
+        }
+
+        Assert.Equal(["Payment GATEWAY timeout", "Order 43 is late"], await Messages("minLevel=warning"));
+        Assert.Equal(["cache miss"], await Messages("level=Debug"));
+        Assert.Equal(["Order 43 is late", "Order 42 placed"], await Messages("category=Orders.Service"));
+        Assert.Equal(["Payment GATEWAY timeout"], await Messages("q=gateway"));
+        Assert.Equal(["Payment GATEWAY timeout", "Order 43 is late"], await Messages("traceId=t-2"));
+        Assert.Equal(["Order 42 placed"], await Messages("prop=OrderId%3D42"));
+
+        var bad = await client.GetAsync($"/api/apps/{AppId}/logs{Window()}&prop=a.b%3D1");
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        var badLevel = await client.GetAsync($"/api/apps/{AppId}/logs{Window()}&minLevel=loud");
+        Assert.Equal(HttpStatusCode.BadRequest, badLevel.StatusCode);
     }
 
     [SkippableFact]
@@ -199,7 +379,7 @@ public class QueryApiTests(MongoFixture mongo)
     }
 
     [SkippableFact]
-    public async Task Creating_and_deleting_an_app_announces_the_key_change()
+    public async Task Deleting_an_app_revokes_its_keys_at_once_and_queues_the_cleanup()
     {
         Skip.IfNot(mongo.Available, "Docker is not available.");
         await using var ctx = NewContext();
@@ -209,11 +389,30 @@ public class QueryApiTests(MongoFixture mongo)
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var appId = (await created.Content.ReadFromJsonAsync<JsonElement>(Json)).GetProperty("appId").GetString()!;
 
-        var deleted = await client.DeleteAsync($"/api/apps/{appId}");
-        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        // The operator has to type the app's name.
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.DeleteAsync($"/api/apps/{appId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.DeleteAsync($"/api/apps/{appId}?confirm=order")).StatusCode);
+
+        var deleted = await client.DeleteAsync($"/api/apps/{appId}?confirm=orders");
+        Assert.Equal(HttpStatusCode.Accepted, deleted.StatusCode);
+        var job = await deleted.Content.ReadFromJsonAsync<JobView>(Json);
+        Assert.Equal(JobTypes.AppDelete, job!.Type);
+
+        // Its keys stop working at once; the app stays listed as deleting until the worker job finishes,
+        // and its data is no longer readable. Asking again returns the same job.
+        var store = ctx.Factory.Services.GetRequiredService<RegisteredAppStore>();
+        Assert.True(store.ByAppId(appId)!.IsDeleting);
+        Assert.All(store.ByAppId(appId)!.Keys, k => Assert.False(k.IsActive));
+        var listed = await client.GetFromJsonAsync<List<AppSummary>>("/api/apps", Json);
+        Assert.Equal(AppStatuses.Deleting, listed!.Single(a => a.AppId == appId).Status);
+        Assert.Equal(job.Id, listed!.Single(a => a.AppId == appId).DeleteJob!.Id);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/apps/{appId}/overview")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync($"/api/apps/{appId}/keys", null)).StatusCode);
+        var again = await (await client.DeleteAsync($"/api/apps/{appId}?confirm=orders")).Content.ReadFromJsonAsync<JobView>(Json);
+        Assert.Equal(job.Id, again!.Id);
 
         // Deleting an unknown app changes nothing, so nothing is announced.
-        Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync("/api/apps/unknown")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync("/api/apps/unknown?confirm=x")).StatusCode);
 
         var events = ctx.Factory.Published.Messages
             .Where(m => m.Exchange == RabbitMqSettings.AppRegistryExchangeName)
@@ -265,6 +464,136 @@ public class QueryApiTests(MongoFixture mongo)
             (await client.DeleteAsync($"/api/apps/{created.AppId}/keys/unknown")).StatusCode);
         Assert.Contains(ctx.Factory.Published.Messages, m =>
             m.Message is AppRegistryChanged { Change: AppRegistryChanges.KeyRevoked });
+    }
+
+    [SkippableFact]
+    public async Task Bodies_in_search_default_on_and_can_be_turned_off()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var client = await AuthedAsync(ctx);
+        var appId = (await (await client.PostAsJsonAsync("/api/apps", new { name = "orders", env = "prod" }))
+            .Content.ReadFromJsonAsync<RegisterAppResponse>(Json))!.AppId;
+
+        Assert.True((await client.GetFromJsonAsync<SearchSettings>($"/api/apps/{appId}/search-settings", Json))!.IncludeBodies);
+        var off = await client.PutAsJsonAsync($"/api/apps/{appId}/search-settings", new { includeBodies = false });
+        Assert.False((await off.Content.ReadFromJsonAsync<SearchSettings>(Json))!.IncludeBodies);
+        Assert.False(ctx.Factory.Services.GetRequiredService<RegisteredAppStore>().ByAppId(appId)!.IncludeBodiesInSearch);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await client.PutAsJsonAsync("/api/apps/nope/search-settings", new { includeBodies = true })).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Log_level_rules_are_validated_versioned_and_announced()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var client = await AuthedAsync(ctx);
+        var appId = (await (await client.PostAsJsonAsync("/api/apps", new { name = "orders", env = "prod" }))
+            .Content.ReadFromJsonAsync<RegisterAppResponse>(Json))!.AppId;
+
+        var initial = await client.GetFromJsonAsync<LogLevelsResponse>($"/api/apps/{appId}/log-levels", Json);
+        Assert.True(initial!.IsDefault);
+        Assert.Equal(0, initial.Version);
+        Assert.Contains(initial.Rules, r => r is { Category: "Microsoft", Level: "Warning" });
+
+        // A trailing ".*" is dropped, levels are case-insensitive, and a missing default is added.
+        var saved = await client.PutAsJsonAsync($"/api/apps/{appId}/log-levels",
+            new { rules = new[] { new { category = "MyApp.Orders.*", level = "debug" }, new { category = "Microsoft", level = "None" } } });
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        var view = await saved.Content.ReadFromJsonAsync<LogLevelsResponse>(Json);
+        Assert.False(view!.IsDefault);
+        Assert.Equal(1, view.Version);
+        Assert.Equal([("", "Information"), ("Microsoft", "None"), ("MyApp.Orders", "Debug")],
+            view.Rules.Select(r => (r.Category, r.Level)));
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"/api/apps/{appId}/log-levels",
+            new { rules = new[] { new { category = "My App", level = "Debug" } } })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"/api/apps/{appId}/log-levels",
+            new { rules = new[] { new { category = "A", level = "Loud" } } })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"/api/apps/{appId}/log-levels",
+            new { rules = new[] { new { category = "A", level = "Debug" }, new { category = "A.*", level = "Error" } } })).StatusCode);
+
+        // The registry snapshot the ingest API serves to the SDK has the new rules.
+        var store = ctx.Factory.Services.GetRequiredService<RegisteredAppStore>();
+        Assert.Equal(1, store.ByAppId(appId)!.LogLevelsVersion);
+
+        var reset = await (await client.DeleteAsync($"/api/apps/{appId}/log-levels"))
+            .Content.ReadFromJsonAsync<LogLevelsResponse>(Json);
+        Assert.True(reset!.IsDefault);
+        Assert.Equal(2, reset.Version);
+
+        Assert.Equal(2, ctx.Factory.Published.Messages.Count(m =>
+            m.Message is AppRegistryChanged { Change: AppRegistryChanges.SettingsChanged }));
+    }
+
+    [SkippableFact]
+    public async Task Retention_starts_from_the_defaults_and_a_change_queues_a_job()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var client = await AuthedAsync(ctx);
+
+        var defaults = await client.GetFromJsonAsync<RetentionView>("/api/settings/retention-defaults", Json);
+        Assert.Equal(new RetentionView(7, 30, 7, 7, 7), defaults);
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync("/api/settings/retention-defaults",
+            new RetentionView(14, 60, 7, 3, null))).StatusCode);
+
+        // A new app without a retention of its own gets the (changed) defaults; one with its own keeps it.
+        var plain = (await (await client.PostAsJsonAsync("/api/apps", new { name = "orders" }))
+            .Content.ReadFromJsonAsync<RegisterAppResponse>(Json))!.AppId;
+        var own = (await (await client.PostAsJsonAsync("/api/apps",
+                new { name = "billing", retention = new RetentionView(1, 2, 3, 4, 5) }))
+            .Content.ReadFromJsonAsync<RegisterAppResponse>(Json))!.AppId;
+        Assert.Equal(new RetentionView(14, 60, 7, 3, null),
+            (await client.GetFromJsonAsync<AppRetentionResponse>($"/api/apps/{plain}/retention", Json))!.Retention);
+        Assert.Equal(new RetentionView(1, 2, 3, 4, 5),
+            (await client.GetFromJsonAsync<AppRetentionResponse>($"/api/apps/{own}/retention", Json))!.Retention);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"/api/apps/{own}/retention",
+            new RetentionView(0, 2, 3, 4, 5))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/apps",
+            new { name = "x", retention = new RetentionView(1, 2, 3, 4, 99999) })).StatusCode);
+
+        // A change queues a job for the stored data and tells the worker; the same retention again does not.
+        var changed = await (await client.PutAsJsonAsync($"/api/apps/{own}/retention", new RetentionView(1, null, 3, 4, 5)))
+            .Content.ReadFromJsonAsync<AppRetentionResponse>(Json);
+        Assert.Equal(new RetentionView(1, null, 3, 4, 5), changed!.Retention);
+        Assert.Equal(JobTypes.RetentionApply, changed.Job!.Type);
+        Assert.Equal(JobStatuses.Queued, changed.Job.Status);
+        Assert.Equal(JobStatuses.Queued,
+            (await client.GetFromJsonAsync<JobView>($"/api/jobs/{changed.Job.Id}", Json))!.Status);
+        var store = ctx.Factory.Services.GetRequiredService<RegisteredAppStore>();
+        Assert.Null(store.ByAppId(own)!.Retention.ExceptionDays);
+
+        var same = await (await client.PutAsJsonAsync($"/api/apps/{own}/retention", new RetentionView(1, null, 3, 4, 5)))
+            .Content.ReadFromJsonAsync<AppRetentionResponse>(Json);
+        Assert.Null(same!.Job);
+        Assert.Single(ctx.Factory.Published.Messages, m =>
+            m.Message is AppRegistryChanged { Change: AppRegistryChanges.SettingsChanged } e && e.AppId == own);
+    }
+
+    [SkippableFact]
+    public async Task Storage_lists_each_app_with_its_retention_and_document_counts()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var now = DateTimeOffset.UtcNow;
+        await ctx.Http().InsertManyAsync([Http("/a", "GET", 200, 5, now, "t1"), Http("/b", "GET", 200, 5, now, "t2")]);
+        await ctx.Logs().InsertOneAsync(new LogEventReadModel
+        {
+            Id = ObjectId.GenerateNewId(), AppId = AppId, Timestamp = now, Level = "Information", Category = "A", Message = "m"
+        });
+
+        var client = await AuthedAsync(ctx);
+        var storage = await client.GetFromJsonAsync<StorageResponse>("/api/storage", Json);
+
+        var row = Assert.Single(storage!.Apps, a => a.AppId == AppId);
+        Assert.Equal(3, row.MongoDocs);
+        Assert.True(row.MongoBytes > 0);
+        Assert.Equal(new RetentionView(7, 30, 7, 7, 7), storage.Defaults);
+        Assert.False(storage.SearchAvailable); // no Elasticsearch in this test: the Mongo side still shows
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/admin/retention")).StatusCode);
     }
 
     [SkippableFact]
@@ -568,6 +897,92 @@ public class QueryApiTests(MongoFixture mongo)
             (await viewer.PostAsync("/api/system/dead-letters/batch-logs.dlq/requeue", null)).StatusCode);
     }
 
+    [SkippableFact]
+    public async Task System_logs_hold_the_services_own_entries_for_superadmins()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext(allowRegistration: true);
+        var superadmin = await RegisterOperatorAsync(ctx);
+        (await superadmin.PostAsJsonAsync("/api/apps", new { name = "orders", env = "prod" })).EnsureSuccessStatusCode();
+
+        var window = $"from={DateTimeOffset.UtcNow.AddMinutes(-5):O}&to={DateTimeOffset.UtcNow.AddMinutes(1):O}";
+        JsonElement entry = default;
+        for (var i = 0; i < 50 && entry.ValueKind == JsonValueKind.Undefined; i++)
+        {
+            var page = await superadmin.GetFromJsonAsync<JsonElement>(
+                $"/api/system/logs?{window.Replace("+", "%2B")}&service=query-api&minLevel=Information&q=registered%20app");
+            var items = page.GetProperty("items");
+            if (items.GetArrayLength() > 0) entry = items[0];
+            else await Task.Delay(200);
+        }
+
+        Assert.NotEqual(JsonValueKind.Undefined, entry.ValueKind);
+        Assert.Equal("query-api", entry.GetProperty("service").GetString());
+        Assert.Equal("Information", entry.GetProperty("level").GetString());
+        Assert.Contains("orders", entry.GetProperty("message").GetString());
+
+        var errorsOnly = await superadmin.GetFromJsonAsync<JsonElement>(
+            $"/api/system/logs?{window.Replace("+", "%2B")}&minLevel=Error&q=registered%20app");
+        Assert.Equal(0, errorsOnly.GetProperty("items").GetArrayLength());
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await superadmin.GetAsync($"/api/system/logs?{window.Replace("+", "%2B")}&service=kibana")).StatusCode);
+
+        var viewer = ctx.Factory.CreateClient();
+        (await viewer.PostAsJsonAsync("/api/auth/register", new AuthRequest("viewer@test.local", "test-password")))
+            .EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync($"/api/system/logs?{window}")).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task System_status_reports_services_dependencies_and_the_host_disk()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext(allowRegistration: true);
+        var superadmin = await RegisterOperatorAsync(ctx);
+
+        // A worker's latest host reading: the disk is 95% full.
+        var now = DateTime.UtcNow;
+        await ctx.Collection<HostSampleDocument>(HostSamples.Collection).InsertOneAsync(new HostSampleDocument
+            {
+                Timestamp = now.AddSeconds(-10), CpuPercent = 12.5, CpuCount = 4, MemoryTotalBytes = 8L << 30,
+                MemoryUsedBytes = 2L << 30, DiskTotalBytes = 100L << 30, DiskUsedBytes = 95L << 30, Load1 = 0.5,
+                Load5 = 0.4, Load15 = 0.3, UptimeSeconds = 3600, ExpireAt = now.AddDays(1)
+            });
+
+        var status = await superadmin.GetFromJsonAsync<JsonElement>("/api/system/status");
+        Assert.Equal("critical", status.GetProperty("status").GetString());
+        Assert.Equal("ok", status.GetProperty("mongo").GetProperty("status").GetString());
+
+        var host = status.GetProperty("host");
+        Assert.Equal("critical", host.GetProperty("status").GetString());
+        Assert.Equal(95, host.GetProperty("now").GetProperty("diskPercent").GetDouble());
+        Assert.Single(host.GetProperty("history").EnumerateArray());
+
+        var services = status.GetProperty("services").EnumerateArray()
+            .ToDictionary(s => s.GetProperty("name").GetString()!, s => s.GetProperty("status").GetString());
+        Assert.Equal(["ingest-api", "query-api", "worker-service", "dashboard"], services.Keys);
+        // Only this process runs in the test: the others are unreachable.
+        Assert.Equal("critical", services["ingest-api"]);
+        var problems = status.GetProperty("problems").EnumerateArray()
+            .Select(p => p.GetProperty("key").GetString()).ToList();
+        Assert.Contains("host-disk", problems);
+        Assert.Contains("service:ingest-api", problems);
+        Assert.DoesNotContain("mongo", problems);
+
+        // The worker's alert monitor reads the same on the internal port, without sign-in.
+        var anonymous = ctx.Factory.CreateClient();
+        Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync("/status/system")).StatusCode);
+        var internalRequest = new HttpRequestMessage(HttpMethod.Get, "/status/system");
+        internalRequest.Headers.Host = $"localhost:{PlatformMetrics.DefaultPort}";
+        var internalStatus = await anonymous.SendAsync(internalRequest);
+        Assert.Equal(HttpStatusCode.OK, internalStatus.StatusCode);
+
+        var viewer = ctx.Factory.CreateClient();
+        (await viewer.PostAsJsonAsync("/api/auth/register", new AuthRequest("viewer@test.local", "test-password")))
+            .EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/api/system/status")).StatusCode);
+    }
+
     // ---- helpers ----
 
     private TestContext NewContext(bool allowRegistration = false)
@@ -598,12 +1013,12 @@ public class QueryApiTests(MongoFixture mongo)
 
     private static string Window()
     {
-        var from = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddHours(-1).ToString("o"));
-        var to = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddHours(1).ToString("o"));
+        var from = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddMinutes(-30).ToString("o"));
+        var to = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddMinutes(30).ToString("o"));
         return $"?from={from}&to={to}";
     }
 
-    private static HttpEventReadModel Http(string path, string method, int status, long durationMs,
+    private static HttpEventReadModel Http(string path, string method, int status, double durationMs,
         DateTimeOffset ts, string traceId)
     {
         return new HttpEventReadModel
@@ -612,6 +1027,7 @@ public class QueryApiTests(MongoFixture mongo)
             AppId = AppId,
             Timestamp = ts,
             Path = path,
+            Route = Metriquee.Shared.Contracts.Routes.NormalizePath(path),
             Method = method,
             StatusCode = status,
             DurationMs = durationMs,
@@ -635,6 +1051,8 @@ public class QueryApiTests(MongoFixture mongo)
         {
             return Db.GetCollection<HttpEventReadModel>(MongoCollections.HttpEvents);
         }
+
+        public IMongoCollection<T> Collection<T>(string name) => Db.GetCollection<T>(name);
 
         public IMongoCollection<BsonDocument> Raw(string collection)
         {
@@ -660,6 +1078,11 @@ public class QueryApiTests(MongoFixture mongo)
         public IMongoCollection<HttpBodyReadModel> Bodies()
         {
             return Db.GetCollection<HttpBodyReadModel>(MongoCollections.HttpBodies);
+        }
+
+        public IMongoCollection<LogEventReadModel> Logs()
+        {
+            return Db.GetCollection<LogEventReadModel>(MongoCollections.LogEvents);
         }
 
         public IMongoCollection<ExceptionEventReadModel> Exceptions()
