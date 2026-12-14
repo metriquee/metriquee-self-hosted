@@ -1,9 +1,9 @@
 import { useParams, useNavigate } from "react-router-dom";
 import { useApp, usePalette } from "../lib/appContext";
 import { useApps, useExceptions, useHttpSeries, useMetrics, useOverview } from "../lib/hooks";
-import { rangePreset } from "../lib/time";
-import { fmtNum, fmtPct, fmtMs, healthMeta, relTime, exceptionLevelColor, bytesToMb } from "../lib/format";
-import { httpCounts, httpLatency, multiSeries, sparkY } from "../lib/series";
+import { rangePreset, stepSeconds } from "../lib/time";
+import { fmtNum, fmtPct, fmtMs, fmtRps, healthMeta, relTime, exceptionLevelColor, bytesToMb } from "../lib/format";
+import { httpCounts, httpLatency, multiSeries } from "../lib/series";
 import { Chart } from "../components/Chart";
 import { Icon } from "../components/Icon";
 import { KpiTile } from "../components/KpiTile";
@@ -16,7 +16,7 @@ export function OverviewPage() {
   const pal = usePalette();
 
   const overview = useOverview(appId);
-  const metrics = useMetrics(appId, ["rps", "cpu", "memory"]);
+  const metrics = useMetrics(appId, ["cpu", "memory"]);
   const httpSeries = useHttpSeries(appId);
   const exceptions = useExceptions(appId);
   const { data: apps } = useApps();
@@ -36,6 +36,9 @@ export function OverviewPage() {
   const recent = exceptions.data?.pages[0]?.items.slice(0, 4) ?? [];
 
   const requests = httpCounts(httpSeries.data?.points);
+  // Requests per second in each step of the range: the throughput trend.
+  const step = stepSeconds(httpSeries.data?.step);
+  const rpsTrend = step ? requests.y?.map((n) => (n == null ? null : n / step)) : undefined;
   const latency = httpLatency(httpSeries.data?.points, { p50: pal.info, p95: pal.warn, p99: pal.err });
   const noRequests = o.http.count === 0;
   const cpuMem = multiSeries(metrics.data?.series.cpu, [
@@ -111,9 +114,10 @@ export function OverviewPage() {
         />
         <KpiTile
           label="Throughput"
-          value={o.http.rps.toFixed(2)}
-          unit="req/s"
-          spark={sparkY(metrics.data?.series.rps)}
+          value={fmtRps(o.http.rpsLastMinute)}
+          unit="req/s · last min"
+          sub={`peak ${fmtRps(o.http.rpsPeak)} req/s`}
+          spark={rpsTrend}
           sparkColor={pal.info}
         />
         <KpiTile

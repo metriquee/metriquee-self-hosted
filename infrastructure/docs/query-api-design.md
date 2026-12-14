@@ -226,7 +226,7 @@ Information, Warning for `Microsoft.*` and `System.*`. A change publishes `setti
 ```jsonc
 {
   "appId": "…", "from": "…", "to": "…",
-  "http": { "count": 1234, "rps": 0.34,
+  "http": { "count": 1234, "rpsLastMinute": 0.5, "rpsPeak": 2.1,
             "errorRate5xx": 0.012, "errorRate4xx": 0.05,
             "latencyMs": { "p50": 12, "p95": 88, "p99": 210 },
             "statusClasses": { "2xx": 1100, "3xx": 20, "4xx": 90, "5xx": 24 } },
@@ -245,7 +245,7 @@ Errors: `400` bad range, `401`, `404` unknown app, `503` storage.
 | GET | `/api/apps/{appId}/http` | `from,to,path,route,method,status,minDuration,user,tag,limit,cursor` (`user` = id or email set with `IMetriquee.SetUser`, `tag` = `key:value`) | `{ items:[HttpListItem], nextCursor }` |
 | GET | `/api/apps/{appId}/http/series` | `from,to,step,route,method` | `{ step, points:[{ t, count, errors4xx, errors5xx, p50, p95, p99 }] }` |
 | GET | `/api/apps/{appId}/http/{eventId}` | — | `HttpDetail` (incl. headers + request/response bodies read from `http_bodies`) |
-| GET | `/api/apps/{appId}/endpoints` | `from,to` | `[{ route, method, count, statusClasses, clientErrorPct, serverErrorPct, latencyMs{p50,p95,p99}, throughputRps, avgResponseBytes }]` |
+| GET | `/api/apps/{appId}/endpoints` | `from,to` | `[{ route, method, count, statusClasses, clientErrorPct, serverErrorPct, latencyMs{p50,p95,p99}, activeRps, avgResponseBytes }]` (`activeRps`: requests per second averaged over the minutes that had requests) |
 
 - `HttpListItem`: `{ id, timestamp, path, route, method, statusCode, durationMs, traceId }`.
 - `route` is what Endpoints groups by: the route template the SDK sent with the raw path

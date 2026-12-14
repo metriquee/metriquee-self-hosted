@@ -144,7 +144,8 @@ export interface StatusClasses {
 // ---- Overview ----
 export interface HttpOverview {
   count: number;
-  rps: number;
+  rpsLastMinute: number; // over the range's last minute
+  rpsPeak: number; // the range's busiest minute
   errorRate5xx: number;
   errorRate4xx: number;
   latencyMs: Percentiles;
@@ -223,7 +224,7 @@ export interface EndpointAggregate {
   clientErrorPct: number; // share of 4xx answers, in percent
   serverErrorPct: number; // share of 5xx answers, in percent
   latencyMs: Percentiles;
-  throughputRps: number;
+  activeRps: number | null; // average over the minutes with requests; null once those minutes are no longer kept
   // Mean response body size in bytes; null when no request in the range reported one.
   avgResponseBytes?: number | null;
 }

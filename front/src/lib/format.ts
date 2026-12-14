@@ -16,6 +16,14 @@ export function fmtPct(n: number, dp = 1): string {
   return n.toFixed(dp) + "%";
 }
 
+// Requests per second: two decimals below 10 (0.05, 3.40), one below 100, whole numbers above.
+export function fmtRps(n: number | null | undefined): string {
+  if (n == null || !isFinite(n)) return "—";
+  if (n < 10) return n.toFixed(2);
+  if (n < 100) return n.toFixed(1);
+  return fmtNum(Math.round(n));
+}
+
 // Durations arrive with 0.1 ms precision: "<0.1 ms", "0.4 ms", "12 ms", "1.20 s"; "—" when there is no value.
 export function fmtMs(ms: number | null | undefined): string {
   if (ms == null || !isFinite(ms)) return "—";

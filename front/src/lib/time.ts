@@ -37,6 +37,13 @@ export function rangeToFromTo(key: RangeKey, nowMs: number = Date.now()): FromTo
   return { from: from.toISOString(), to: to.toISOString() };
 }
 
+// The length of a step such as "30s", "5m", "1h" or "1d" in seconds; null when it is not one.
+export function stepSeconds(step: string | undefined): number | null {
+  const m = /^(\d+)([smhd])$/.exec(step ?? "");
+  if (!m) return null;
+  return Number(m[1]) * { s: 1, m: 60, h: 3600, d: 86400 }[m[2] as "s" | "m" | "h" | "d"];
+}
+
 // Suggest a bucket step for /metrics so a chart has ~40-80 points across the range.
 export function suggestStep(key: RangeKey): string {
   switch (key) {

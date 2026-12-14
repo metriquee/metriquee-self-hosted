@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RANGES, rangeToFromTo, suggestStep } from "./time";
+import { RANGES, rangeToFromTo, stepSeconds, suggestStep } from "./time";
 
 describe("time ranges", () => {
   it("end at the given moment and span the preset", () => {
@@ -17,5 +17,14 @@ describe("time ranges", () => {
       expect(points).toBeGreaterThanOrEqual(24);
       expect(points).toBeLessThanOrEqual(2000);
     }
+  });
+
+  it("read a step's length in seconds", () => {
+    expect(stepSeconds("30s")).toBe(30);
+    expect(stepSeconds("5m")).toBe(300);
+    expect(stepSeconds("1h")).toBe(3600);
+    expect(stepSeconds("1d")).toBe(86400);
+    expect(stepSeconds("—")).toBeNull();
+    expect(stepSeconds(undefined)).toBeNull();
   });
 });

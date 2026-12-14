@@ -7,11 +7,13 @@ interface KpiTileProps {
   unit?: string;
   delta?: string;
   deltaColor?: string;
+  // A line under the value, e.g. the range's peak.
+  sub?: string;
   spark?: (number | null)[];
   sparkColor?: string;
 }
 
-export function KpiTile({ label, value, unit, delta, deltaColor, spark, sparkColor }: KpiTileProps) {
+export function KpiTile({ label, value, unit, delta, deltaColor, sub, spark, sparkColor }: KpiTileProps) {
   const { theme } = useApp();
   // Charts paint into SVG attributes, which are not var()-substituted, so the
   // accent has to arrive as a resolved colour rather than a token reference.
@@ -53,6 +55,11 @@ export function KpiTile({ label, value, unit, delta, deltaColor, spark, sparkCol
           </span>
         )}
       </div>
+      {sub && (
+        <div className="mono" style={{ marginTop: 4, fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>
+          {sub}
+        </div>
+      )}
       {spark && spark.length > 1 && (
         <div style={{ marginTop: 8, height: 30 }}>
           <Chart kind="sparkline" height={30} line={sparkColor ?? palette.accent} theme={theme} data={{ y: spark }} />

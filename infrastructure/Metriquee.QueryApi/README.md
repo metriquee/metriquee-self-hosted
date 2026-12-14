@@ -42,7 +42,7 @@ app reports as resource tags — see `GET .../dimensions`).
 | GET | `/api/apps/{appId}/overview` | Volume, RPS, 4xx/5xx rate, latency p50/p95/p99, health, CPU/mem. |
 | GET | `/api/apps/{appId}/http` | Filterable request list (`path,route,method,status,minDuration,user,tag,cursor,limit`); sampled requests carry a `weight` and every count sums it. |
 | GET | `/api/apps/{appId}/http/{eventId}` | Full request detail incl. headers + bodies. |
-| GET | `/api/apps/{appId}/endpoints` | Per route template + `method`: count, 4xx % and 5xx %, latency percentiles, throughput. |
+| GET | `/api/apps/{appId}/endpoints` | Per route template + `method`: count, 4xx % and 5xx %, latency percentiles, average RPS over the minutes with traffic. |
 | GET | `/api/apps/{appId}/exceptions` | Groups by `type`+`message` with workflow state (`type,path,status,assignee,cursor`). `status` = `open\|resolved\|ignored\|regressed\|unresolved`. |
 | GET | `/api/apps/{appId}/exceptions/{groupId}` | Group header + workflow + recent occurrences + inner chain + comments. |
 | PATCH | `/api/apps/{appId}/exceptions/{groupId}` | Update issue workflow: `{ status?, assignee?, resolvedInRelease?, ignoredUntil?, linkedIssueUrl? }` (`status` ∈ open/resolved/ignored; `assignee` `""`=clear). |

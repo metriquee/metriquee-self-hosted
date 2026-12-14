@@ -83,6 +83,33 @@ public class QueryApiTests(MongoFixture mongo)
     }
 
     [SkippableFact]
+    public async Task Throughput_is_the_last_minute_the_peak_minute_and_the_average_over_busy_minutes()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var now = DateTimeOffset.UtcNow;
+        var to = new DateTimeOffset(now.Ticks - now.Ticks % TimeSpan.TicksPerMinute, TimeSpan.Zero);
+        var from = to.AddMinutes(-30);
+
+        // 2 requests 20 minutes ago, 6 ten minutes ago, 3 in the last minute; nothing in the other minutes.
+        var events = new List<HttpEventReadModel>();
+        for (var i = 0; i < 2; i++) events.Add(Http("/r", "GET", 200, 5, to.AddMinutes(-20).AddSeconds(5 + i), $"a{i}"));
+        for (var i = 0; i < 6; i++) events.Add(Http("/r", "GET", 200, 5, to.AddMinutes(-10).AddSeconds(5 + i), $"b{i}"));
+        for (var i = 0; i < 3; i++) events.Add(Http("/r", "GET", 200, 5, to.AddSeconds(-40 + i * 10), $"c{i}"));
+        await ctx.Http().InsertManyAsync(events);
+
+        var client = await AuthedAsync(ctx);
+        var window = $"?from={Uri.EscapeDataString(from.ToString("o"))}&to={Uri.EscapeDataString(to.ToString("o"))}";
+        var overview = await client.GetFromJsonAsync<OverviewResponse>($"/api/apps/{AppId}/overview{window}", Json);
+        Assert.Equal(11, overview!.Http.Count);
+        Assert.Equal(3 / 60.0, overview.Http.RpsLastMinute, 6);
+        Assert.Equal(6 / 60.0, overview.Http.RpsPeak, 6);
+
+        var endpoints = await client.GetFromJsonAsync<List<EndpointAggregate>>($"/api/apps/{AppId}/endpoints{window}", Json);
+        Assert.Equal(11 / 180.0, Assert.Single(endpoints!).ActiveRps!.Value, 6);
+    }
+
+    [SkippableFact]
     public async Task Requests_group_by_route_and_filter_by_route_or_path_prefix()
     {
         Skip.IfNot(mongo.Available, "Docker is not available.");

@@ -3,13 +3,13 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useApp } from "../lib/appContext";
 import { useEndpoints } from "../lib/hooks";
 import { rangePreset } from "../lib/time";
-import { fmtBytes, fmtMs, fmtNum, fmtPct, methodColor } from "../lib/format";
+import { fmtBytes, fmtMs, fmtNum, fmtPct, fmtRps, methodColor } from "../lib/format";
 import type { EndpointAggregate } from "../lib/types";
 import { Icon } from "../components/Icon";
 import { Card, EmptyState, ProblemBanner, Skeleton } from "../components/ui";
 
-const GRID = "minmax(180px,1fr) 84px 64px 64px 60px 60px 66px 80px 90px";
-type SortCol = "count" | "pct4xx" | "pct5xx" | "p50" | "p95" | "p99" | "size";
+const GRID = "minmax(180px,1fr) 84px 70px 64px 64px 60px 60px 66px 80px 90px";
+type SortCol = "count" | "rps" | "pct4xx" | "pct5xx" | "p50" | "p95" | "p99" | "size";
 
 export function EndpointsPage() {
   const { appId = "" } = useParams();
@@ -25,13 +25,15 @@ export function EndpointsPage() {
     const val = (e: EndpointAggregate) =>
       sortCol === "count"
         ? e.count
-        : sortCol === "pct4xx"
-          ? e.clientErrorPct
-          : sortCol === "pct5xx"
-            ? e.serverErrorPct
-            : sortCol === "size"
-              ? (e.avgResponseBytes ?? -1)
-              : e.latencyMs[sortCol];
+        : sortCol === "rps"
+          ? (e.activeRps ?? -1)
+          : sortCol === "pct4xx"
+            ? e.clientErrorPct
+            : sortCol === "pct5xx"
+              ? e.serverErrorPct
+              : sortCol === "size"
+                ? (e.avgResponseBytes ?? -1)
+                : e.latencyMs[sortCol];
     arr.sort((a, b) => (dir === "desc" ? val(b) - val(a) : val(a) - val(b)));
     return arr;
   }, [data, sortCol, dir]);
@@ -79,6 +81,9 @@ export function EndpointsPage() {
           <span>Route</span>
           <HeadSort align="right" onClick={() => toggle("count")}>
             Requests {arrow("count")}
+          </HeadSort>
+          <HeadSort align="right" onClick={() => toggle("rps")}>
+            Avg RPS {arrow("rps")}
           </HeadSort>
           <HeadSort align="right" onClick={() => toggle("pct4xx")}>
             4xx % {arrow("pct4xx")}
@@ -166,6 +171,13 @@ export function EndpointsPage() {
                 style={{ textAlign: "right", fontSize: "var(--fs-caption)", fontWeight: "var(--fw-medium)" }}
               >
                 {fmtNum(e.count)}
+              </span>
+              <span
+                className="mono"
+                title="Requests per second, averaged over the minutes that had requests"
+                style={{ textAlign: "right", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}
+              >
+                {fmtRps(e.activeRps)}
               </span>
               <span
                 className="mono"
