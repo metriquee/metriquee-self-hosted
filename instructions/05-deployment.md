@@ -283,6 +283,21 @@ questions. Restore onto the same `METRIQUEE_VERSION` the backup was taken with.
 To move Metriquee to a new machine: install the same version there, copy an archive over and run
 restore.
 
+## Throughput: worker concurrency and scaling
+
+The worker stores telemetry batches from the `batch-logs` queue. One worker processes
+`WORKER_CONCURRENCY` batches in parallel (`.env`; `0`, the default, means one per CPU core it sees),
+and within a batch it writes each kind of telemetry to MongoDB and its search documents to
+Elasticsearch side by side. Batches are idempotent, so several workers can share the queue:
+
+```bash
+docker compose up -d --scale worker-service=3
+```
+
+The ingest API publishes over a pool of up to 8 RabbitMQ channels. Watch the queue depth in the
+RabbitMQ management UI (or on the System page); a queue that keeps growing needs more workers or
+more MongoDB/Elasticsearch capacity, not more ingest instances.
+
 ## Restart behaviour
 
 Every long-running service carries `restart: unless-stopped`, so the stack comes back after a crash or

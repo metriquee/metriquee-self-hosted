@@ -74,31 +74,41 @@ public sealed class BatchLogReceivedConsumer(
         }
 
         var retention = app.Retention;
-        var searchDocs = new List<LogSearchDocument>();
         var tags = new ResourceTags(batch.Environment, batch.Release, batch.Host, retention, app.IncludeBodiesInSearch);
-        var issueTransitions = new List<IssueTransition>();
-        var healthSignals = new List<HealthSignal>();
 
-        if (batch.HttpEvents.Count > 0)
-            await ProcessHttpEvents(appId, tags, messageKey, batch.HttpEvents, searchDocs, ct);
+        // The kinds are stored side by side, each kind's search documents while its Mongo documents are
+        // written. A failure in any of them fails the batch, which is then redelivered (writes are idempotent).
+        var search = new SearchWrites(docs => IndexSearchDocuments(docs, ct));
+        var http = batch.HttpEvents.Count > 0
+            ? ProcessHttpEvents(appId, tags, messageKey, batch.HttpEvents, search, ct)
+            : Task.CompletedTask;
+        var exceptions = batch.ExceptionEvents.Count > 0
+            ? ProcessExceptionEvents(appId, tags, messageKey, batch.ExceptionEvents, search, ct)
+            : Task.FromResult(new List<IssueTransition>());
+        var metrics = batch.MetricsEvents.Count > 0
+            ? ProcessMetricsEvents(appId, tags, messageKey, batch.MetricsEvents, search, ct)
+            : Task.CompletedTask;
+        var health = batch.HealthEvents.Count > 0
+            ? ProcessHealthEvents(appId, tags, messageKey, batch.HealthEvents, search, ct)
+            : Task.FromResult(new List<HealthSignal>());
+        var logs = batch.LogEvents.Count > 0
+            ? ProcessLogEvents(appId, tags, messageKey, batch.LogEvents, search, ct)
+            : Task.CompletedTask;
+        var drops = batch.DroppedEvents is > 0
+            ? RecordDroppedEvents(batch, messageKey, retention, ct)
+            : Task.CompletedTask;
+        try
+        {
+            await Task.WhenAll(http, exceptions, metrics, health, logs, drops);
+        }
+        finally
+        {
+            // Also after a failed Mongo write: no indexing is left running unobserved.
+            await search.CompleteAsync();
+        }
 
-        if (batch.ExceptionEvents.Count > 0)
-            issueTransitions = await ProcessExceptionEvents(appId, tags, messageKey, batch.ExceptionEvents, searchDocs, ct);
-
-        if (batch.MetricsEvents.Count > 0)
-            await ProcessMetricsEvents(appId, tags, messageKey, batch.MetricsEvents, searchDocs, ct);
-
-        if (batch.HealthEvents.Count > 0)
-            healthSignals = await ProcessHealthEvents(appId, tags, messageKey, batch.HealthEvents, searchDocs, ct);
-
-        if (batch.LogEvents.Count > 0)
-            await ProcessLogEvents(appId, tags, messageKey, batch.LogEvents, searchDocs, ct);
-
-        if (batch.DroppedEvents is > 0)
-            await RecordDroppedEvents(batch, messageKey, retention, ct);
-
-        if (searchDocs.Count > 0)
-            await IndexSearchDocuments(searchDocs, ct);
+        var issueTransitions = await exceptions;
+        var healthSignals = await health;
 
         // Inline (event-driven) alert detection runs after persistence so a fired alert always corresponds to
         // stored data. Best-effort: alerting must never fail or re-drive an already-persisted batch.
@@ -117,8 +127,9 @@ public sealed class BatchLogReceivedConsumer(
     }
 
     private async Task ProcessHttpEvents(string appId, ResourceTags tags, string messageKey,
-        List<HttpEventDto> events, List<LogSearchDocument> searchDocs, CancellationToken ct)
+        List<HttpEventDto> events, SearchWrites search, CancellationToken ct)
     {
+        var searchDocs = new List<LogSearchDocument>();
         var documents = new List<HttpEventDocument>();
         var bodies = new List<HttpBodyDocument>();
 
@@ -191,8 +202,10 @@ public sealed class BatchLogReceivedConsumer(
             });
         }
 
-        await InsertNewAsync(HttpBodiesCollection, bodies, d => d.Id, ct);
-        await InsertNewAsync(HttpEventsCollection, documents, d => d.Id, ct);
+        search.Start(searchDocs); // indexed while the Mongo writes below run
+        await Task.WhenAll(
+            InsertNewAsync(HttpBodiesCollection, bodies, d => d.Id, ct),
+            InsertNewAsync(HttpEventsCollection, documents, d => d.Id, ct));
         await RollUpAsync(appId, tags, documents, ct);
     }
 
@@ -224,8 +237,9 @@ public sealed class BatchLogReceivedConsumer(
     }
 
     private async Task<List<IssueTransition>> ProcessExceptionEvents(string appId, ResourceTags tags, string messageKey,
-        List<ExceptionEventDto> events, List<LogSearchDocument> searchDocs, CancellationToken ct)
+        List<ExceptionEventDto> events, SearchWrites search, CancellationToken ct)
     {
+        var searchDocs = new List<LogSearchDocument>();
         var documents = events.Select((e, i) =>
         {
             var docId = EventId(appId, messageKey, "exception", i, e.Id);
@@ -269,6 +283,7 @@ public sealed class BatchLogReceivedConsumer(
             };
         }).ToList();
 
+        search.Start(searchDocs); // indexed while the Mongo writes below run
         await InsertNewAsync(ExceptionEventsCollection, documents, d => d.Id, ct);
 
         // Only occurrences not yet added to their issue count: a redelivered or resent batch must not
@@ -402,8 +417,9 @@ public sealed class BatchLogReceivedConsumer(
     }
 
     private async Task ProcessMetricsEvents(string appId, ResourceTags tags, string messageKey,
-        List<MetricsEventDto> events, List<LogSearchDocument> searchDocs, CancellationToken ct)
+        List<MetricsEventDto> events, SearchWrites search, CancellationToken ct)
     {
+        var searchDocs = new List<LogSearchDocument>();
         var documents = events.Select((e, i) =>
         {
             var docId = EventId(appId, messageKey, "metrics", i, e.Id);
@@ -445,12 +461,14 @@ public sealed class BatchLogReceivedConsumer(
             };
         }).ToList();
 
+        search.Start(searchDocs); // indexed while the Mongo writes below run
         await InsertNewAsync(MetricsEventsCollection, documents, d => d.Id, ct);
     }
 
     private async Task<List<HealthSignal>> ProcessHealthEvents(string appId, ResourceTags tags, string messageKey,
-        List<HealthEventDto> events, List<LogSearchDocument> searchDocs, CancellationToken ct)
+        List<HealthEventDto> events, SearchWrites search, CancellationToken ct)
     {
+        var searchDocs = new List<LogSearchDocument>();
         var documents = events.Select((e, i) =>
         {
             var docId = EventId(appId, messageKey, "health", i, e.Id);
@@ -499,6 +517,7 @@ public sealed class BatchLogReceivedConsumer(
             };
         }).ToList();
 
+        search.Start(searchDocs); // indexed while the Mongo writes below run
         await InsertNewAsync(HealthEventsCollection, documents, d => d.Id, ct);
 
         // Surface distinct non-Healthy (category, status) pairs for the health-degraded alert condition.
@@ -510,8 +529,9 @@ public sealed class BatchLogReceivedConsumer(
     }
 
     private async Task ProcessLogEvents(string appId, ResourceTags tags, string messageKey,
-        List<LogEventDto> events, List<LogSearchDocument> searchDocs, CancellationToken ct)
+        List<LogEventDto> events, SearchWrites search, CancellationToken ct)
     {
+        var searchDocs = new List<LogSearchDocument>();
         var documents = events.Select((e, i) =>
         {
             var docId = EventId(appId, messageKey, "log", i, e.Id);
@@ -561,6 +581,7 @@ public sealed class BatchLogReceivedConsumer(
             };
         }).ToList();
 
+        search.Start(searchDocs); // indexed while the Mongo writes below run
         await InsertNewAsync(LogEventsCollection, documents, d => d.Id, ct);
     }
 
@@ -742,6 +763,24 @@ public sealed class BatchLogReceivedConsumer(
     // Process-wide resource tags lifted off the batch and stamped onto every event document.
     // Also carries the app's retention, which every stored document's ExpireAt comes from, and whether its
     // bodies may be written to the search index.
+    /// <summary>The batch's search indexing requests, started as each kind's documents are ready.</summary>
+    private sealed class SearchWrites(Func<List<LogSearchDocument>, Task> index)
+    {
+        private readonly List<Task> _writes = [];
+
+        public void Start(List<LogSearchDocument> docs)
+        {
+            if (docs.Count == 0) return;
+            var write = index(docs);
+            lock (_writes) _writes.Add(write);
+        }
+
+        public Task CompleteAsync()
+        {
+            lock (_writes) return Task.WhenAll(_writes);
+        }
+    }
+
     private readonly record struct ResourceTags(string? Environment, string? Release, string? Host,
         RetentionPolicy Retention, bool IncludeBodiesInSearch);
 }

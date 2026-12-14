@@ -202,7 +202,7 @@ services:
   worker-service:
     <<: *hardened
     image: ${METRIQUEE_IMAGE_NAMESPACE:-ghcr.io/metriquee}/worker-service:${METRIQUEE_VERSION:-latest}
-    container_name: worker-service
+    # No container_name: more workers share the queue with `docker compose up -d --scale worker-service=N`.
     restart: unless-stopped
     networks: [metriquee-net]
     depends_on:
@@ -224,6 +224,8 @@ services:
       ElasticSearch__Password: "${ES_WRITER_PASSWORD:?set it in .env}"
       # Encrypts alert channel secrets at rest (AES-256-GCM).
       Secrets__EncryptionKey: "${SECRETS_ENCRYPTION_KEY:?set it in .env}"
+      # Batches processed in parallel per worker; 0 = one per CPU core.
+      Worker__Concurrency: "${WORKER_CONCURRENCY:-0}"
       # Alerting knobs (optional): disable the scheduled threshold evaluator or change its cadence.
       # Alerting__EvaluatorEnabled: "true"
       # Alerting__EvaluationIntervalSeconds: "60"

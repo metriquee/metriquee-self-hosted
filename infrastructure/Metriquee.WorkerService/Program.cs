@@ -31,6 +31,7 @@ builder.Services.AddSingleton<IAlertPublisher, AlertPublisher>();
 builder.Services.AddSingleton<AlertSink>();
 builder.Services.AddSingleton<AlertDetector>();
 
+builder.Services.Configure<WorkerSettings>(builder.Configuration.GetSection(WorkerSettings.SectionName));
 builder.Services.AddSingleton<WorkerStats>();
 builder.Services.AddScoped<BatchLogReceivedConsumer>();
 // Ensure the search index template exists before the consumer begins indexing.
