@@ -308,6 +308,12 @@ half its limit and the MongoDB cache about half its limit or less. The .NET serv
 from their container limit. When RabbitMQ reaches its watermark it stops taking messages and the
 ingest API answers `503`, which the SDK retries: the queue backs up instead of the host swapping.
 
+`tests/load/run.mjs` checks a profile under load (see [tests/README.md](../tests/README.md)). The small
+profile took 1,000 http events/s (20 batches/s of 50, plus an exception and five log lines each) for
+two minutes with no failed batch, a batch p95 of 6 ms, every event stored as it arrived, and no
+container near its limit except Elasticsearch (about 80% of 1280m). That was measured on a workstation;
+a slower disk or CPU lowers it, so run the test on the target host before relying on a number.
+
 ## Throughput: worker concurrency and scaling
 
 The worker stores telemetry batches from the `batch-logs` queue. One worker processes

@@ -66,6 +66,9 @@ dotnet run   --project Metriquee.IngestApi
 dotnet run   --project Metriquee.QueryApi
 ```
 
+The end-to-end test with the sample API and the k6 load test run a whole stack: see
+[tests/README.md](../tests/README.md).
+
 ## Ports (compose defaults)
 
 | URL | Service | Stack |

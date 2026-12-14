@@ -33,8 +33,13 @@ SelfHosted/
 │  ├─ nginx/ · docs/query-api-design.md
 │  └─ README.md · structure.md
 │
+├─ tests/                    # whole-stack tests (see tests/README.md)
+│  ├─ e2e/run.mjs             # end to end with metriquee-sample: counts, masking, exceptions, alerts
+│  ├─ load/run.mjs · ingest.js# k6 load test of a resource profile
+│  └─ lib/stack.mjs           # throwaway stack + Query API client shared by both
+│
 ├─ instructions/             # this documentation set
-├─ .github/workflows/        # release.yml — builds + publishes the four images to GHCR on v* tags
+├─ .github/workflows/        # ci.yml (every PR), load.yml (nightly k6), release.yml (v* tags: images + release)
 ├─ README.md                 # umbrella readme
 └─ .gitignore
 ```
