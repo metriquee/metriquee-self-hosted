@@ -34,6 +34,7 @@ public static class QueryEndpoints
         AlertEndpoints.Map(api);
         DeadLetterEndpoints.Map(api);
         SystemEndpoints.Map(api);
+        ClientErrorEndpoints.Map(api);
         MapAdmin(api);
 
         return app;

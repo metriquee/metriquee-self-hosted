@@ -1339,6 +1339,55 @@ public class QueryApiTests(MongoFixture mongo)
     }
 
     [SkippableFact]
+    public async Task A_dashboard_error_reported_by_any_operator_lands_in_system_logs()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext(allowRegistration: true);
+        var superadmin = await RegisterOperatorAsync(ctx);
+        var viewer = ctx.Factory.CreateClient();
+        (await viewer.PostAsJsonAsync("/api/auth/register", new AuthRequest("viewer@test.local", "test-password")))
+            .EnsureSuccessStatusCode();
+
+        var reported = await viewer.PostAsJsonAsync("/api/client-errors", new
+        {
+            message = "Cannot read properties of undefined (reading 'p95')",
+            name = "TypeError",
+            stack = "TypeError: Cannot read properties of undefined\n    at OverviewPage (OverviewPage.tsx:42)",
+            componentStack = "\n    at OverviewPage\n    at ErrorBoundary",
+            path = "/apps/orders/overview",
+            release = "1.4.0"
+        });
+        Assert.Equal(HttpStatusCode.Accepted, reported.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await viewer.PostAsJsonAsync("/api/client-errors", new { message = " " })).StatusCode);
+
+        var window = $"from={DateTimeOffset.UtcNow.AddMinutes(-5):O}&to={DateTimeOffset.UtcNow.AddMinutes(1):O}"
+            .Replace("+", "%2B");
+        JsonElement entry = default;
+        for (var i = 0; i < 50 && entry.ValueKind == JsonValueKind.Undefined; i++)
+        {
+            var page = await superadmin.GetFromJsonAsync<JsonElement>($"/api/system/logs?{window}&service=dashboard");
+            var items = page.GetProperty("items");
+            if (items.GetArrayLength() > 0) entry = items[0];
+            else await Task.Delay(200);
+        }
+
+        Assert.NotEqual(JsonValueKind.Undefined, entry.ValueKind);
+        Assert.Equal("Error", entry.GetProperty("level").GetString());
+        Assert.Equal("viewer@test.local", entry.GetProperty("instance").GetString());
+        Assert.Equal("/apps/orders/overview", entry.GetProperty("category").GetString());
+        Assert.Equal("TypeError", entry.GetProperty("exceptionType").GetString());
+        Assert.Contains("OverviewPage.tsx:42", entry.GetProperty("exception").GetString());
+        Assert.Contains("Dashboard version: 1.4.0", entry.GetProperty("exception").GetString());
+
+        // A page failing in a loop is cut off after the per-minute limit.
+        var codes = new List<HttpStatusCode>();
+        for (var i = 0; i < ClientErrorEndpoints.PerMinute; i++)
+            codes.Add((await viewer.PostAsJsonAsync("/api/client-errors", new { message = "again" })).StatusCode);
+        Assert.Contains(HttpStatusCode.TooManyRequests, codes);
+    }
+
+    [SkippableFact]
     public async Task System_status_reports_services_dependencies_and_the_host_disk()
     {
         Skip.IfNot(mongo.Available, "Docker is not available.");

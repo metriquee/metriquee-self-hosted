@@ -38,6 +38,9 @@ public static class SystemLogs
     public const string Collection = "system_logs";
     public const int Days = 7;
     public const string ProviderAlias = "SystemLogs";
+
+    /// <summary>The service name of errors the dashboard reports from the browser.</summary>
+    public const string Dashboard = "dashboard";
 }
 
 /// <summary>Entries waiting to be written. Bounded: when Mongo is unreachable the oldest are dropped.</summary>
@@ -47,6 +50,9 @@ public sealed class SystemLogQueue
 
     internal Channel<SystemLogDocument> Channel { get; } = System.Threading.Channels.Channel.CreateBounded<SystemLogDocument>(
         new BoundedChannelOptions(Capacity) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true });
+
+    /// <summary>Queues an entry that does not come from an <see cref="ILogger" />, such as a dashboard error.</summary>
+    public void Write(SystemLogDocument entry) => Channel.Writer.TryWrite(entry);
 }
 
 /// <summary>

@@ -29,7 +29,8 @@ public sealed record SystemLogEntry(
 /// </summary>
 public sealed class SystemLogReads(MongoCollections collections)
 {
-    public static readonly IReadOnlyList<string> Services = ["ingest-api", "query-api", "worker-service"];
+    public static readonly IReadOnlyList<string> Services =
+        ["ingest-api", "query-api", "worker-service", SystemLogs.Dashboard];
 
     public async Task<Paged<SystemLogEntry>> ListAsync(TimeRange range, string? service, string? minLevel,
         string? text, Cursor? cursor, int limit, CancellationToken ct)

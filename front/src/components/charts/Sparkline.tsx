@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import uPlot from "uplot";
 import { useApp } from "../../lib/appContext";
 import { isolatedPoints, withAlpha } from "../../lib/chartMath";
+import { ErrorBoundary } from "../ErrorBoundary";
 import { UPlot, type PlotOptions } from "./UPlot";
 
 interface SparklineProps {
@@ -13,7 +14,15 @@ interface SparklineProps {
   label: string;
 }
 
-export function Sparkline({ values, color, height, label }: SparklineProps) {
+export function Sparkline(props: SparklineProps) {
+  return (
+    <ErrorBoundary level="quiet" height={props.height}>
+      <Line {...props} />
+    </ErrorBoundary>
+  );
+}
+
+function Line({ values, color, height, label }: SparklineProps) {
   const { theme } = useApp();
   const options = useMemo<PlotOptions>(
     () => ({

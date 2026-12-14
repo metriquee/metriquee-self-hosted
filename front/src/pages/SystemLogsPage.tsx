@@ -7,7 +7,8 @@ import type { SystemLogEntry } from "../lib/types";
 import { Icon, SearchIcon } from "../components/Icon";
 import { Card, EmptyState, ProblemBanner, Segmented, Skeleton, StatusDot } from "../components/ui";
 
-const SERVICES = ["All", "ingest-api", "query-api", "worker-service"];
+// "dashboard" is errors the dashboard caught in operators' browsers.
+const SERVICES = ["All", "ingest-api", "query-api", "worker-service", "dashboard"];
 const LEVELS = LOG_LEVELS.slice(2); // the services keep Information and up
 const GRID = "150px 120px 92px 220px 1fr 22px";
 
@@ -223,8 +224,9 @@ function SystemLogRow({ r, open, onToggle }: { r: SystemLogEntry; open: boolean;
           </pre>
           <dl style={{ display: "grid", gridTemplateColumns: "140px 1fr", gap: "4px 12px", margin: 0 }}>
             <Meta k="Service" v={r.service} />
-            <Meta k="Container" v={r.instance} />
-            <Meta k="Category" v={r.category} />
+            {/* A dashboard error names the operator who saw it and the page it happened on. */}
+            <Meta k={r.service === "dashboard" ? "Operator" : "Container"} v={r.instance} />
+            <Meta k={r.service === "dashboard" ? "Page" : "Category"} v={r.category} />
             {r.eventId != null && <Meta k="Event" v={String(r.eventId)} />}
             {r.traceId && <Meta k="Trace" v={r.traceId} />}
           </dl>

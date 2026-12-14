@@ -1,0 +1,80 @@
+/* Fallbacks shown when a part of the dashboard fails to draw. */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-xs);
+  padding: var(--sp-base);
+  border: 1px dashed var(--border-2);
+  border-radius: var(--r-lg);
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  text-align: center;
+}
+
+.page {
+  margin: var(--sp-lg) 22px;
+  padding: var(--sp-xxl) var(--sp-xl);
+}
+
+.title {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-bold);
+}
+
+.retry {
+  font-size: var(--fs-caption);
+  padding: 4px 14px;
+}
+
+.full {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-xl);
+  background: var(--bg);
+  color: var(--text);
+}
+
+.fullBox {
+  max-width: 640px;
+  width: 100%;
+}
+
+.fullBox h1 {
+  margin: 0 0 var(--sp-xs);
+  font-size: var(--fs-h3);
+}
+
+.fullBox p {
+  margin: 0 0 var(--sp-base);
+  color: var(--text-2);
+}
+
+.details {
+  margin-top: var(--sp-lg);
+  color: var(--text-2);
+}
+
+.details summary {
+  cursor: pointer;
+  font-weight: var(--fw-bold);
+}
+
+.details pre {
+  margin: var(--sp-xs) 0 0;
+  max-height: 320px;
+  overflow: auto;
+  padding: var(--sp-md);
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-caption);
+  white-space: pre-wrap;
+  word-break: break-word;
+}

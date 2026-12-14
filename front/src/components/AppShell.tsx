@@ -1,15 +1,17 @@
 import { useEffect } from "react";
-import { Outlet, useParams } from "react-router-dom";
+import { Outlet, useLocation, useParams } from "react-router-dom";
 import { useApps } from "../lib/hooks";
 import { Sidebar } from "./Sidebar";
 import { SystemBanner } from "./SystemBanner";
 import { TopBar } from "./TopBar";
+import { ErrorBoundary } from "./ErrorBoundary";
 import { ProblemBanner, Spinner } from "./ui";
 
 const LAST_APP_KEY = "metriquee.lastApp";
 
 export function AppShell() {
   const { appId } = useParams();
+  const { pathname } = useLocation();
   const { data: apps, isLoading, error, refetch } = useApps();
 
   // Remember the last app we drilled into so the sidebar/topbar stay anchored
@@ -46,7 +48,10 @@ export function AppShell() {
               <ProblemBanner error={error} onRetry={() => refetch()} />
             </div>
           ) : (
-            <Outlet />
+            // A page that throws shows its own fallback; moving to another page clears it.
+            <ErrorBoundary level="page" resetKey={pathname}>
+              <Outlet />
+            </ErrorBoundary>
           )}
         </div>
       </main>

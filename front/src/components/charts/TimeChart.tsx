@@ -7,6 +7,7 @@ import { useApp } from "../../lib/appContext";
 import { describeSeries, isolatedPoints, niceNum, withAlpha, xRange, yRange } from "../../lib/chartMath";
 import { cssVar } from "../../lib/format";
 import type { TimeSeries } from "../../lib/series";
+import { ErrorBoundary } from "../ErrorBoundary";
 import { UPlot, type PlotOptions } from "./UPlot";
 import css from "./charts.module.css";
 
@@ -27,7 +28,16 @@ interface TimeChartProps {
   min0?: boolean;
 }
 
-export function TimeChart({ data, height, title, unit = "", area = false, min0 = true }: TimeChartProps) {
+// A chart that fails to draw shows its own fallback; the rest of the page stays.
+export function TimeChart(props: TimeChartProps) {
+  return (
+    <ErrorBoundary level="section" height={props.height}>
+      <Chart {...props} />
+    </ErrorBoundary>
+  );
+}
+
+function Chart({ data, height, title, unit = "", area = false, min0 = true }: TimeChartProps) {
   const { theme } = useApp();
   const look = data.lines.map((l) => `${l.name}:${l.color}`).join("|");
 

@@ -62,6 +62,7 @@ builder.Services.AddHttpClient(Metriquee.QueryApi.Auth.Sso.OidcClient.HttpClient
     http => http.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddSingleton<OperatorInviteStore>();
 builder.Services.AddSingleton<LoginThrottle>();
+builder.Services.AddSingleton<ClientErrorThrottle>();
 // Audit log: sign-ins, accounts, apps, keys, retention and secret reveals, kept one year.
 builder.Services.AddSingleton<AuditLog>();
 

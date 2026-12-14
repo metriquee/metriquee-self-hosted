@@ -397,6 +397,7 @@ both the last hour and the last 5 minutes burn that fast.
 | GET | `/api/system/status` | superadmin | | `SystemStatus` (below) |
 | GET | `/api/system/logs` | superadmin | `from,to,service,minLevel,q,limit,cursor` | `{ items:[SystemLogEntry], nextCursor }` |
 | GET | `/api/system/audit` | superadmin | `from,to,actor,action,target,limit,cursor` | `{ items:[AuditEntry], nextCursor }` |
+| POST | `/api/client-errors` | operator | body `{ message, name?, stack?, componentStack?, path?, release? }` | `202`; `429` over 20 a minute |
 | GET | `/api/system/audit/actions` | superadmin | | `[string]` |
 | GET | `/api/system/dead-letters` | admin | | `[{ queue, source, messages }]`; `503` without RabbitMQ |
 | POST | `/api/system/dead-letters/{queue}/requeue` | admin | | `{ requeued }` |
@@ -408,10 +409,15 @@ both the last hour and the last 5 minutes burn that fast.
   is cached 10 s. The same JSON is served without sign-in at `/status/system` on the internal port 9090 for the
   worker's platform alerts, and every service answers `/status` there with its own version, uptime, CPU and memory.
 - `/api/system/logs` reads `system_logs`: the entries ingest-api, query-api and worker-service write
-  about themselves (7-day TTL). Newest first, keyset cursor; `service` is one of the three (else `400`),
+  about themselves, and the errors the dashboard reports (service `dashboard`), all with a 7-day TTL. Newest
+  first, keyset cursor; `service` is one of those four (else `400`),
   `minLevel` keeps that level and above, `q` is a case-insensitive substring of the message, category or
   exception. `SystemLogEntry`: `{ id, timestamp, service, instance, level, category, message,
   exceptionType?, exception?, eventId?, traceId? }`.
+- `POST /api/client-errors`: a page or chart that failed to draw in an operator's browser (the dashboard's error
+  boundaries send it). Stored as an `Error` entry of service `dashboard`: instance is the operator's email,
+  category the page path, `exception` the error, its stack and the React component stack (clipped to 16 000
+  characters each). Any signed-in operator may send; at most 20 a minute per operator (per replica).
 - `/api/system/audit` reads `audit_log`: who did what, kept one year (TTL). Recorded: sign-ins (with failures and
   their reason), sign-outs, registration, invite accept, password reset and change, session revokes, user invites,
   role changes, (de/re)activation and deletion, app create/delete, key create/revoke, retention changes (per app and
