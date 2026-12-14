@@ -355,10 +355,19 @@ Any other value stops the services at start with a message naming the setting. A
 
 ## Continuous integration
 
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) builds all four images on every pull request
-and push to `main` (amd64, no push), validates all three compose overlay combinations, and parses both
-installers. Release builds only run on tags, so without this a broken Dockerfile or compose typo would
-not surface until someone cut a release.
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every pull request and push to `main`,
+its jobs in parallel (about 10–15 minutes):
+
+| Job | What |
+|---|---|
+| build and test | `dotnet test Metriquee.sln`, Testcontainers integration tests included |
+| dashboard | `npm run lint`, `format:check`, `typecheck`, `test` (Vitest) |
+| build (×4) | every service image (amd64, not pushed) |
+| compose | every overlay combination resolves; installers and backup scripts parse |
+| e2e | `tests/e2e/run.mjs`: the stack from this commit with the SDK and sample from their `main` |
+
+Release builds only run on tags, so without this a broken Dockerfile or compose typo would not surface
+until someone cut a release. [`load.yml`](../.github/workflows/load.yml) runs the k6 load test nightly.
 
 ## Data at rest
 
