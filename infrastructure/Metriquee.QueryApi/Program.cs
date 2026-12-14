@@ -1,4 +1,5 @@
 using Metriquee.QueryApi.Apps;
+using Metriquee.QueryApi.Audit;
 using Metriquee.QueryApi.Auth;
 using Metriquee.QueryApi.Configuration;
 using Metriquee.QueryApi.Endpoints;
@@ -53,6 +54,8 @@ builder.Services.AddSingleton<BodyStore>();
 builder.Services.AddSingleton<OperatorSessionStore>();
 builder.Services.AddSingleton<OperatorInviteStore>();
 builder.Services.AddSingleton<LoginThrottle>();
+// Audit log: sign-ins, accounts, apps, keys, retention and secret reveals, kept one year.
+builder.Services.AddSingleton<AuditLog>();
 
 // No CORS policy: the dashboard reaches this API same-origin, through its own
 // nginx in Docker and through the Vite proxy in dev. Browsers therefore never

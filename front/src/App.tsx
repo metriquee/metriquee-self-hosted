@@ -21,6 +21,7 @@ import { AppsPage } from "./pages/AppsPage";
 import { AlertsPage } from "./pages/AlertsPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { SystemLogsPage } from "./pages/SystemLogsPage";
+import { AuditLogPage } from "./pages/AuditLogPage";
 import { SystemStatusPage } from "./pages/SystemStatusPage";
 import { LinkPage, linkTokenFromLocation } from "./pages/LinkPage";
 
@@ -62,6 +63,7 @@ export function App() {
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/system" element={<SystemStatusPage />} />
           <Route path="/system/logs" element={<SystemLogsPage />} />
+          <Route path="/system/audit" element={<AuditLogPage />} />
           <Route path="/apps/:appId/overview" element={<OverviewPage />} />
           <Route path="/apps/:appId/requests" element={<RequestsPage />} />
           <Route path="/apps/:appId/endpoints" element={<EndpointsPage />} />

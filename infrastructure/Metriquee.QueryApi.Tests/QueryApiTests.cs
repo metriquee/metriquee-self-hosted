@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Metriquee.QueryApi.Apps;
+using Metriquee.QueryApi.Audit;
 using Metriquee.QueryApi.Auth;
 using Metriquee.QueryApi.Common;
 using Metriquee.QueryApi.Models;
@@ -654,6 +655,65 @@ public class QueryApiTests(MongoFixture mongo)
         Assert.Equal(HttpStatusCode.Forbidden, (await viewer.DeleteAsync("/api/alerts/rules/x")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await viewer.DeleteAsync("/api/alerts/channels/x")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await viewer.GetAsync($"/api/apps/{AppId}/alerts/rules")).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Audit_log_records_sign_ins_accounts_apps_keys_retention_and_secret_reveals_for_superadmins()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var admin = await AuthedAsync(ctx); // operator@test.local registers: auth.registered
+
+        var anon = ctx.Factory.CreateClient();
+        await anon.PostAsJsonAsync("/api/auth/login", new AuthRequest("operator@test.local", "wrong-password"));
+        await anon.PostAsJsonAsync("/api/auth/login", new AuthRequest("nobody@test.local", "wrong-password"));
+        (await anon.PostAsJsonAsync("/api/auth/login", new AuthRequest("operator@test.local", "test-password")))
+            .EnsureSuccessStatusCode();
+        await anon.PostAsync("/api/auth/logout", null);
+
+        var link = (await (await admin.PostAsJsonAsync("/api/users/invites", new { email = "v@test.local", role = "viewer" }))
+            .Content.ReadFromJsonAsync<CreatedLinkResponse>(Json))!;
+        var viewer = ctx.Factory.CreateClient();
+        (await viewer.PostAsJsonAsync($"/api/auth/invites/{link.Token}/accept", new { password = "viewer-password" }))
+            .EnsureSuccessStatusCode();
+        await admin.PatchAsJsonAsync("/api/users/v@test.local", new { role = "admin" });
+        await admin.PatchAsJsonAsync("/api/users/v@test.local", new { role = "viewer" });
+
+        var app = (await (await admin.PostAsJsonAsync("/api/apps", new { name = "audited", env = "prod" }))
+            .Content.ReadFromJsonAsync<RegisterAppResponse>(Json))!;
+        await admin.DeleteAsync($"/api/apps/{app.AppId}/keys/{app.Key.KeyId}");
+        await admin.PutAsJsonAsync($"/api/apps/{app.AppId}/retention", new RetentionView(14, 30, 7, 7, 7));
+
+        var all = await admin.GetFromJsonAsync<Paged<AuditEntryView>>($"/api/system/audit{Window()}&limit=100", Json);
+        var actions = all!.Items.Select(e => e.Action).ToList();
+        foreach (var expected in new[]
+                 {
+                     AuditActions.Registered, AuditActions.LoginFailed, AuditActions.Login, AuditActions.Logout,
+                     AuditActions.UserInvited, AuditActions.InviteAccepted, AuditActions.RoleChanged,
+                     AuditActions.AppCreated, AuditActions.KeyRevoked, AuditActions.RetentionChanged
+                 })
+            Assert.Contains(expected, actions);
+
+        var failures = all.Items.Where(e => e.Action == AuditActions.LoginFailed).ToList();
+        Assert.Contains(failures, f => f.Actor == "operator@test.local" && f.Details!["reason"] == "wrong password");
+        Assert.Contains(failures, f => f.Actor == null && f.Target == "nobody@test.local");
+        var retention = Assert.Single(all.Items, e => e.Action == AuditActions.RetentionChanged);
+        Assert.Equal("7 days → 14 days", retention.Details!["Http"]);
+        Assert.Equal("operator@test.local", retention.Actor);
+
+        var roleChanges = await admin.GetFromJsonAsync<Paged<AuditEntryView>>(
+            $"/api/system/audit{Window()}&action=user.role_changed", Json);
+        Assert.Equal(2, roleChanges!.Items.Count);
+        Assert.Equal("admin", roleChanges.Items[0].Details!["from"]); // newest first
+        var byViewer = await admin.GetFromJsonAsync<Paged<AuditEntryView>>($"/api/system/audit{Window()}&actor=v@test.local", Json);
+        Assert.Equal(AuditActions.InviteAccepted, Assert.Single(byViewer!.Items).Action);
+        var userGroup = await admin.GetFromJsonAsync<Paged<AuditEntryView>>($"/api/system/audit{Window()}&action=user", Json);
+        Assert.All(userGroup!.Items, e => Assert.StartsWith("user.", e.Action));
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync($"/api/system/audit{Window()}")).StatusCode);
+
+        var stored = await ctx.Raw(AuditLog.CollectionName).Find(FilterDefinition<BsonDocument>.Empty).FirstAsync();
+        Assert.Equal(stored["At"].ToUniversalTime().AddDays(365), stored["ExpireAt"].ToUniversalTime());
     }
 
     [SkippableFact]

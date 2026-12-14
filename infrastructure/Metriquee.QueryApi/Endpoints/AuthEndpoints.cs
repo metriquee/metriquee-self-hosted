@@ -1,4 +1,5 @@
 using System.Net.Mail;
+using Metriquee.QueryApi.Audit;
 using Metriquee.QueryApi.Auth;
 using Metriquee.QueryApi.Common;
 using Metriquee.QueryApi.Configuration;
@@ -35,7 +36,7 @@ public static class AuthEndpoints
         // is closed unless AllowRegistration re-opens it.
         auth.MapPost("/register", async Task<IResult> (
             AuthRequest? request, HttpContext http, OperatorUserStore users, OperatorSessionStore sessions,
-            IOptions<OperatorAuthSettings> settings, CancellationToken ct) =>
+            IOptions<OperatorAuthSettings> settings, AuditLog audit, CancellationToken ct) =>
         {
             if (!TryNormalize(request, out var email, out var password, out var error))
                 return error;
@@ -52,6 +53,8 @@ public static class AuthEndpoints
 
                 var role = isFirst ? OperatorRoles.SuperAdmin : OperatorRoles.Viewer;
                 await users.CreateAsync(email, PasswordHasher.Hash(password), role, ct);
+                await audit.WriteAsync(http, AuditActions.Registered, email, new Dictionary<string, string?> { ["role"] = role },
+                    actor: email);
             }
             finally
             {
@@ -63,7 +66,7 @@ public static class AuthEndpoints
 
         auth.MapPost("/login", async Task<IResult> (
             AuthRequest? request, HttpContext http, OperatorUserStore users, OperatorSessionStore sessions,
-            LoginThrottle throttle, CancellationToken ct) =>
+            LoginThrottle throttle, AuditLog audit, CancellationToken ct) =>
         {
             if (request is null || string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
                 return ApiResults.Unauthorized("Invalid email or password.");
@@ -73,21 +76,32 @@ public static class AuthEndpoints
                 return TooManyAttempts(http, wait, "Too many sign-in attempts. Wait a minute and try again.");
 
             var user = await users.FindAsync(email, ct);
+            Task Failed(string reason) => audit.WriteAsync(http, AuditActions.LoginFailed, email,
+                new Dictionary<string, string?> { ["reason"] = reason }, actor: user is null ? null : email);
             if (user?.LockedUntil is { } lockedUntil && lockedUntil > DateTime.UtcNow)
+            {
+                await Failed("account locked");
                 return Locked(http, lockedUntil);
+            }
 
             // A generic message avoids leaking which emails exist, the main enumeration concern.
             if (user is null || !PasswordHasher.Verify(request.Password, user.PasswordHash))
             {
+                await Failed(user is null ? "no such account" : "wrong password");
                 if (user is not null && await users.RecordFailedLoginAsync(email, LoginThrottle.MaxFailures,
                         DateTime.UtcNow + LoginThrottle.LockDuration, ct) is { } lockEnd)
                     return Locked(http, lockEnd);
                 return ApiResults.Unauthorized("Invalid email or password.");
             }
             if (user.Disabled)
+            {
+                await Failed("account deactivated");
                 return ApiResults.Forbidden("This account is deactivated. Ask a superadmin to reactivate it.");
+            }
 
             await users.ResetFailedLoginsAsync(email, ct);
+            await audit.WriteAsync(http, AuditActions.Login, email, new Dictionary<string, string?> { ["method"] = "password" },
+                actor: email);
             return await SignInAsync(http, sessions, email, ct);
         });
 
@@ -113,7 +127,7 @@ public static class AuthEndpoints
         // browser is signed in.
         auth.MapPost("/invites/{token}/accept", async Task<IResult> (
             string token, AcceptInviteRequest? request, HttpContext http, OperatorInviteStore invites,
-            OperatorUserStore users, OperatorSessionStore sessions, CancellationToken ct) =>
+            OperatorUserStore users, OperatorSessionStore sessions, AuditLog audit, CancellationToken ct) =>
         {
             if (PasswordRules.Check(request?.Password) is { } problem)
                 return ApiResults.BadRequest(problem);
@@ -135,11 +149,15 @@ public static class AuthEndpoints
             if (invite.Kind == OperatorInviteKinds.Invite)
             {
                 await users.CreateAsync(invite.Email, hash, invite.Role, ct);
+                await audit.WriteAsync(http, AuditActions.InviteAccepted, invite.Email,
+                    new Dictionary<string, string?> { ["role"] = invite.Role, ["invitedBy"] = invite.CreatedBy }, actor: invite.Email);
             }
             else
             {
                 await users.SetPasswordAsync(invite.Email, hash, ct);
                 await sessions.RevokeAllForAsync(invite.Email, ct);
+                await audit.WriteAsync(http, AuditActions.PasswordReset, invite.Email,
+                    new Dictionary<string, string?> { ["linkBy"] = invite.CreatedBy }, actor: invite.Email);
             }
 
             return await SignInAsync(http, sessions, invite.Email, ct);
@@ -148,7 +166,7 @@ public static class AuthEndpoints
         // Changing the password needs the current one and signs out every other session.
         auth.MapPost("/password", async Task<IResult> (
             ChangePasswordRequest? request, HttpContext http, OperatorUserStore users, OperatorSessionStore sessions,
-            CancellationToken ct) =>
+            AuditLog audit, CancellationToken ct) =>
         {
             var op = http.RequireOperator();
             if (request is null || string.IsNullOrEmpty(request.CurrentPassword))
@@ -162,6 +180,7 @@ public static class AuthEndpoints
 
             await users.SetPasswordAsync(op.Email, PasswordHasher.Hash(request.NewPassword), ct);
             await sessions.RevokeAllForAsync(op.Email, ct, keepId: op.SessionId);
+            await audit.WriteAsync(http, AuditActions.PasswordChanged, op.Email);
             return Results.NoContent();
         }).AddEndpointFilter<OperatorAuthFilter>();
 
@@ -176,27 +195,35 @@ public static class AuthEndpoints
         }).AddEndpointFilter<OperatorAuthFilter>();
 
         auth.MapDelete("/sessions/{id}", async Task<IResult> (
-            string id, HttpContext http, OperatorSessionStore sessions, CancellationToken ct) =>
+            string id, HttpContext http, OperatorSessionStore sessions, AuditLog audit, CancellationToken ct) =>
         {
             var op = http.RequireOperator();
-            return await sessions.RevokeByIdAsync(op.Email, id, ct)
-                ? Results.NoContent()
-                : ApiResults.NotFound("No such session.");
+            if (!await sessions.RevokeByIdAsync(op.Email, id, ct)) return ApiResults.NotFound("No such session.");
+            await audit.WriteAsync(http, AuditActions.SessionsRevoked, op.Email,
+                new Dictionary<string, string?> { ["session"] = id });
+            return Results.NoContent();
         }).AddEndpointFilter<OperatorAuthFilter>();
 
         // Sign out everywhere, this browser included.
         auth.MapDelete("/sessions", async Task<IResult> (
-            HttpContext http, OperatorSessionStore sessions, CancellationToken ct) =>
+            HttpContext http, OperatorSessionStore sessions, AuditLog audit, CancellationToken ct) =>
         {
             await sessions.RevokeAllForAsync(http.RequireOperator().Email, ct);
+            await audit.WriteAsync(http, AuditActions.SessionsRevoked, http.RequireOperator().Email,
+                new Dictionary<string, string?> { ["session"] = "all" });
             SessionCookie.Clear(http);
             return Results.NoContent();
         }).AddEndpointFilter<OperatorAuthFilter>();
 
         auth.MapPost("/logout", async Task<IResult> (
-            HttpContext http, OperatorSessionStore sessions, CancellationToken ct) =>
+            HttpContext http, OperatorSessionStore sessions, AuditLog audit, CancellationToken ct) =>
         {
-            if (SessionCookie.Read(http.Request) is { } token) await sessions.RevokeAsync(token, ct);
+            if (SessionCookie.Read(http.Request) is { } token)
+            {
+                if (await sessions.ResolveAsync(token, ct) is { } session)
+                    await audit.WriteAsync(http, AuditActions.Logout, session.Email, actor: session.Email);
+                await sessions.RevokeAsync(token, ct);
+            }
             SessionCookie.Clear(http);
             return Results.NoContent();
         });

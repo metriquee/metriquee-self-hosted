@@ -350,6 +350,8 @@ Errors: `400` (bad series/step), `401`, `404`, `503`.
 |---|---|---|---|---|
 | GET | `/api/system/status` | superadmin | | `SystemStatus` (below) |
 | GET | `/api/system/logs` | superadmin | `from,to,service,minLevel,q,limit,cursor` | `{ items:[SystemLogEntry], nextCursor }` |
+| GET | `/api/system/audit` | superadmin | `from,to,actor,action,target,limit,cursor` | `{ items:[AuditEntry], nextCursor }` |
+| GET | `/api/system/audit/actions` | superadmin | | `[string]` |
 | GET | `/api/system/dead-letters` | admin | | `[{ queue, source, messages }]`; `503` without RabbitMQ |
 | POST | `/api/system/dead-letters/{queue}/requeue` | admin | | `{ requeued }` |
 
@@ -364,6 +366,12 @@ Errors: `400` (bad series/step), `401`, `404`, `503`.
   `minLevel` keeps that level and above, `q` is a case-insensitive substring of the message, category or
   exception. `SystemLogEntry`: `{ id, timestamp, service, instance, level, category, message,
   exceptionType?, exception?, eventId?, traceId? }`.
+- `/api/system/audit` reads `audit_log`: who did what, kept one year (TTL). Recorded: sign-ins (with failures and
+  their reason), sign-outs, registration, invite accept, password reset and change, session revokes, user invites,
+  role changes, (de/re)activation and deletion, app create/delete, key create/revoke, retention changes (per app and
+  defaults) and alert-channel secret reveals. The range may span 366 days; `actor` is an exact email, `action` a
+  full name (`user.role_changed`) or a group (`user`), `target` exact. `AuditEntry`: `{ id, at, action, actor?,
+  target?, details?, ip?, userAgent? }`. A failed write is logged and never fails the request.
 
 ---
 

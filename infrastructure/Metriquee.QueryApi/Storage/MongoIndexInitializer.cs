@@ -80,6 +80,9 @@ internal sealed class MongoIndexInitializer(MongoCollections collections, ILogge
                 new CreateIndexModel<BsonDocument>(new BsonDocument("ExpiresAt", 1),
                     new CreateIndexOptions { ExpireAfter = TimeSpan.Zero }), cancellationToken: cancellationToken);
 
+            // The audit log: newest first, by actor or action; entries delete themselves after a year.
+            await Audit.AuditLog.EnsureIndexesAsync(db, cancellationToken);
+
             logger.LogInformation("Mongo indexes ensured for query API");
         }
         catch (Exception ex)

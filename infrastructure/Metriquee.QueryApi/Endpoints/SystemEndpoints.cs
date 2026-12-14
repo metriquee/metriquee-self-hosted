@@ -1,3 +1,4 @@
+using Metriquee.QueryApi.Audit;
 using Metriquee.QueryApi.Auth;
 using Metriquee.QueryApi.Common;
 using Metriquee.QueryApi.Configuration;
@@ -9,7 +10,7 @@ using static Metriquee.QueryApi.Endpoints.EndpointHelpers;
 
 namespace Metriquee.QueryApi.Endpoints;
 
-/// <summary>The platform itself, for superadmins: its status and its services' logs.</summary>
+/// <summary>The platform itself, for superadmins: its status, its services' logs and the audit log.</summary>
 internal static class SystemEndpoints
 {
     public static void Map(RouteGroupBuilder api)
@@ -35,6 +36,22 @@ internal static class SystemEndpoints
             return Results.Ok(await logs.ListAsync(range, service, level, q, keyset,
                 ResolveLimit(limit, limits.Value), ct));
         });
+
+        // Who did what (sign-ins, accounts, apps, keys, retention, secret reveals), kept one year.
+        // action is a full name ("user.role_changed") or a group ("user").
+        group.MapGet("/audit", async Task<IResult> (
+            string? from, string? to, string? actor, string? action, string? target, string? cursor, int? limit,
+            AuditLog audit, IOptions<QueryLimitsSettings> limits, CancellationToken ct) =>
+        {
+            // The log is kept a year, longer than the usual query range.
+            if (!TimeRange.TryParse(from, to, (int)AuditLog.Keep.TotalDays + 1, out var range, out var rangeError))
+                return ApiResults.BadRequest(rangeError!);
+            Cursor? keyset = Cursor.TryDecode(cursor, out var c) ? c : null;
+            return Results.Ok(await audit.ListAsync(range, actor, action, target, keyset,
+                ResolveLimit(limit, limits.Value), ct));
+        });
+
+        group.MapGet("/audit/actions", () => Results.Ok(AuditActions.All));
     }
 
     /// <summary>

@@ -1,4 +1,5 @@
 using System.Net.Mail;
+using Metriquee.QueryApi.Audit;
 using Metriquee.QueryApi.Auth;
 using Metriquee.QueryApi.Common;
 using Metriquee.QueryApi.Models;
@@ -31,7 +32,7 @@ public static class UserEndpoints
         // A 72-hour link that works once. A newer invite for the same email replaces the older one.
         users.MapPost("/invites", async Task<IResult> (
             CreateInviteRequest? request, HttpContext http, OperatorUserStore store, OperatorInviteStore invites,
-            CancellationToken ct) =>
+            AuditLog audit, CancellationToken ct) =>
         {
             var email = request?.Email?.Trim().ToLowerInvariant();
             if (string.IsNullOrEmpty(email) || !MailAddress.TryCreate(email, out _))
@@ -43,35 +44,38 @@ public static class UserEndpoints
 
             var (invite, token) = await invites.CreateAsync(
                 OperatorInviteKinds.Invite, email, request.Role, http.RequireOperator().Email, ct);
+            await audit.WriteAsync(http, AuditActions.UserInvited, email,
+                new Dictionary<string, string?> { ["role"] = request.Role });
             return Results.Ok(new CreatedLinkResponse(invite.Id, invite.Kind, invite.Email, invite.Role,
                 invite.ExpiresAt, token));
         });
 
-        users.MapDelete("/invites/{id}", async Task<IResult> (string id, OperatorInviteStore invites,
-            CancellationToken ct) =>
+        users.MapDelete("/invites/{id}", async Task<IResult> (string id, HttpContext http, OperatorInviteStore invites,
+            AuditLog audit, CancellationToken ct) =>
         {
-            return await invites.CancelAsync(id, ct)
-                ? Results.NoContent()
-                : ApiResults.NotFound("No open invite with that id.");
+            if (!await invites.CancelAsync(id, ct)) return ApiResults.NotFound("No open invite with that id.");
+            await audit.WriteAsync(http, AuditActions.InviteCancelled, id);
+            return Results.NoContent();
         });
 
         // A forgotten password: a 1-hour link that sets a new one. Metriquee sends no email, so the
         // superadmin passes the link on.
         users.MapPost("/{email}/reset-link", async Task<IResult> (
             string email, HttpContext http, OperatorUserStore store, OperatorInviteStore invites,
-            CancellationToken ct) =>
+            AuditLog audit, CancellationToken ct) =>
         {
             var user = await store.FindAsync(email.Trim().ToLowerInvariant(), ct);
             if (user is null) return ApiResults.NotFound("No account with that email.");
 
             var (link, token) = await invites.CreateAsync(
                 OperatorInviteKinds.PasswordReset, user.Email, user.Role, http.RequireOperator().Email, ct);
+            await audit.WriteAsync(http, AuditActions.ResetLinkCreated, user.Email);
             return Results.Ok(new CreatedLinkResponse(link.Id, link.Kind, link.Email, link.Role, link.ExpiresAt, token));
         });
 
         users.MapPatch("/{email}", async Task<IResult> (
-            string email, UpdateUserRequest? request, OperatorUserStore store, OperatorSessionStore sessions,
-            CancellationToken ct) =>
+            string email, UpdateUserRequest? request, HttpContext http, OperatorUserStore store,
+            OperatorSessionStore sessions, AuditLog audit, CancellationToken ct) =>
         {
             if (request is null || (request.Role is null && request.Disabled is null))
                 return ApiResults.BadRequest("Send 'role' and/or 'disabled'.");
@@ -81,8 +85,16 @@ public static class UserEndpoints
             email = email.Trim().ToLowerInvariant();
             try
             {
+                var before = await store.FindAsync(email, ct);
                 var user = await store.UpdateAsync(email, request.Role, request.Disabled, ct);
                 if (user is null) return ApiResults.NotFound("No account with that email.");
+
+                if (before is not null && before.Role != user.Role)
+                    await audit.WriteAsync(http, AuditActions.RoleChanged, email,
+                        new Dictionary<string, string?> { ["from"] = before.Role, ["to"] = user.Role });
+                if (before is not null && before.Disabled != user.Disabled)
+                    await audit.WriteAsync(http, user.Disabled ? AuditActions.UserDeactivated : AuditActions.UserReactivated,
+                        email);
 
                 // A deactivated account is signed out everywhere at once.
                 if (user.Disabled) await sessions.RevokeAllForAsync(email, ct);
@@ -96,7 +108,7 @@ public static class UserEndpoints
 
         users.MapDelete("/{email}", async Task<IResult> (
             string email, HttpContext http, OperatorUserStore store, OperatorSessionStore sessions,
-            CancellationToken ct) =>
+            AuditLog audit, CancellationToken ct) =>
         {
             email = email.Trim().ToLowerInvariant();
             if (email == http.RequireOperator().Email)
@@ -106,6 +118,7 @@ public static class UserEndpoints
             {
                 if (!await store.DeleteAsync(email, ct)) return ApiResults.NotFound("No account with that email.");
                 await sessions.RevokeAllForAsync(email, ct);
+                await audit.WriteAsync(http, AuditActions.UserDeleted, email);
                 return Results.NoContent();
             }
             catch (LastSuperAdminException ex)

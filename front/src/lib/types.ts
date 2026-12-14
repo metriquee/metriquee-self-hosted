@@ -671,6 +671,18 @@ export interface SystemLogEntry {
   traceId?: string | null;
 }
 
+// Who did what on the platform (superadmins), kept one year.
+export interface AuditEntry {
+  id: string;
+  at: string;
+  action: string; // "auth.login", "user.role_changed", "app.key_created", …
+  actor?: string | null; // the operator's email; null for a failed sign-in to an unknown account
+  target?: string | null; // email, app id, key id or channel id
+  details?: Record<string, string | null> | null;
+  ip?: string | null;
+  userAgent?: string | null;
+}
+
 // ---- Logs ----
 export type LogLevel = "Trace" | "Debug" | "Information" | "Warning" | "Error" | "Critical";
 

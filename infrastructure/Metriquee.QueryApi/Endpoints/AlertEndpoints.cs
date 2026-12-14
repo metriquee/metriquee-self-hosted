@@ -1,5 +1,6 @@
 using System.Text;
 using Metriquee.QueryApi.Apps;
+using Metriquee.QueryApi.Audit;
 using Metriquee.QueryApi.Auth;
 using Metriquee.QueryApi.Common;
 using Metriquee.QueryApi.Configuration;
@@ -90,9 +91,12 @@ internal static class AlertEndpoints
 
         // The full secret values behind the masked ones ("Show" in the dashboard). Admins only.
         api.MapGet("/alerts/channels/{id}/secrets", async Task<IResult> (
-            string id, AlertChannelStore store, CancellationToken ct) =>
+            string id, HttpContext http, AlertChannelStore store, AuditLog audit, CancellationToken ct) =>
         {
             var channel = await store.GetAsync(id, ct);
+            if (channel is not null)
+                await audit.WriteAsync(http, AuditActions.ChannelSecretsViewed, id,
+                    new Dictionary<string, string?> { ["channel"] = channel.Name, ["type"] = channel.Type });
             return channel is null
                 ? ApiResults.NotFound($"No alert channel '{id}'.")
                 : Results.Ok(new ChannelSecretsView(channel.Config.BotToken, channel.Config.Secret,

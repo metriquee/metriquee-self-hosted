@@ -100,6 +100,13 @@ export function Sidebar({ appId }: { appId: string | undefined }) {
             to: "/system/logs",
             match: (p: string) => p === "/system/logs",
           } satisfies NavItem,
+          {
+            key: "auditLog",
+            label: "Audit log",
+            icon: "shield",
+            to: "/system/audit",
+            match: (p: string) => p === "/system/audit",
+          } satisfies NavItem,
         ]
       : []),
   ];

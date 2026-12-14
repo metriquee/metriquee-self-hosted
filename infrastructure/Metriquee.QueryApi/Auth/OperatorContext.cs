@@ -5,7 +5,7 @@ namespace Metriquee.QueryApi.Auth;
 ///     the session and the account (so a role change applies to the very next request) and stashes it in
 ///     <c>HttpContext.Items</c>, so handlers behind the filter can attribute writes and check the role.
 /// </summary>
-public sealed record OperatorContext(string Email, string Role, string SessionId)
+public sealed record OperatorContext(string Email, string Role, string SessionId, string? TokenName = null)
 {
     public const string ItemsKey = "metriquee.operator";
 }

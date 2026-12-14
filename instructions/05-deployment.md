@@ -353,6 +353,12 @@ users they create already live in the data volumes.
 Any other value stops the services at start with a message naming the setting. Apply a change with
 `docker compose up -d`.
 
+### Audit log
+
+Superadmins see **Audit log** (`/system/audit`): sign-ins (failed ones too, with the reason and IP), account and
+role changes, apps, API keys, retention changes and alert-channel secret reveals, kept **one year** in Mongo
+(`audit_log`). Filter by period (up to a year), action group and the person's email.
+
 ### System logs in the dashboard
 
 The same entries also go to Mongo (`system_logs`, kept **7 days** by a TTL index), and superadmins read

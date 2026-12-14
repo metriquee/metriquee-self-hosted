@@ -1,4 +1,5 @@
 using Metriquee.QueryApi.Apps;
+using Metriquee.QueryApi.Audit;
 using Metriquee.QueryApi.Auth;
 using Metriquee.QueryApi.Common;
 using Metriquee.QueryApi.Configuration;
@@ -47,8 +48,8 @@ public static class QueryEndpoints
         // string) is in this response only; the registry keeps just its hash. The app-registry event makes
         // the ingest API accept the key at once.
         api.MapPost("/apps", async Task<IResult> (
-            RegisterAppRequest? request, RegisteredAppStore store, PlatformSettingsStore settings,
-            AppRegistryEvents events, IngestBaseUrlResolver ingest, CancellationToken ct) =>
+            RegisterAppRequest? request, HttpContext http, RegisteredAppStore store, PlatformSettingsStore settings,
+            AppRegistryEvents events, IngestBaseUrlResolver ingest, AuditLog audit, CancellationToken ct) =>
         {
             if (request is null || string.IsNullOrWhiteSpace(request.Name))
                 return ApiResults.BadRequest("Field 'name' is required.");
@@ -59,6 +60,8 @@ public static class QueryEndpoints
             var env = string.IsNullOrWhiteSpace(request.Env) ? "prod" : request.Env.Trim();
             var (doc, rawKey) = await store.RegisterAsync(request.Name.Trim(), env, retention, ct);
             await events.PublishAsync(doc.AppId, AppRegistryChanges.AppCreated, ct);
+            await audit.WriteAsync(http, AuditActions.AppCreated, doc.AppId,
+                new Dictionary<string, string?> { ["name"] = doc.Name, ["key"] = doc.Keys[0].KeyId });
 
             return Results.Created($"/api/apps/{doc.AppId}", new RegisterAppResponse(
                 doc.AppId, doc.Name, doc.Env, IngestKeyView.From(doc.Keys[0]),
@@ -77,25 +80,30 @@ public static class QueryEndpoints
         // Add a key to the app (the first step of a manual rotation: new key -> update the app -> revoke
         // the old key). As at registration, the full key is in this response only.
         api.MapPost("/apps/{appId}/keys", async Task<IResult> (
-            string appId, RegisteredAppStore store, AppRegistryEvents events, IngestBaseUrlResolver ingest,
-            CancellationToken ct) =>
+            string appId, HttpContext http, RegisteredAppStore store, AppRegistryEvents events,
+            IngestBaseUrlResolver ingest, AuditLog audit, CancellationToken ct) =>
         {
             var created = await store.CreateKeyAsync(appId, ct);
             if (created is not { } c) return ApiResults.NotFound($"No registered app '{appId}'.");
 
             await events.PublishAsync(appId, AppRegistryChanges.KeyCreated, ct);
+            await audit.WriteAsync(http, AuditActions.KeyCreated, appId,
+                new Dictionary<string, string?> { ["key"] = c.Key.KeyId, ["prefix"] = c.Key.Prefix });
             return Results.Created($"/api/apps/{appId}/keys/{c.Key.KeyId}", new CreatedKeyResponse(
                 IngestKeyView.From(c.Key), ConnectionStrings.Build(ingest.Resolve(), c.RawKey)));
         }).RequireRole(OperatorRoles.Admin);
 
         // Revoke one key. It stops working at once; the app's other keys keep working.
         api.MapDelete("/apps/{appId}/keys/{keyId}", async Task<IResult> (
-            string appId, string keyId, RegisteredAppStore store, AppRegistryEvents events, CancellationToken ct) =>
+            string appId, string keyId, HttpContext http, RegisteredAppStore store, AppRegistryEvents events,
+            AuditLog audit, CancellationToken ct) =>
         {
             var key = await store.RevokeKeyAsync(appId, keyId, ct);
             if (key is null) return ApiResults.NotFound($"No key '{keyId}' on app '{appId}'.");
 
             await events.PublishAsync(appId, AppRegistryChanges.KeyRevoked, ct);
+            await audit.WriteAsync(http, AuditActions.KeyRevoked, appId,
+                new Dictionary<string, string?> { ["key"] = key.KeyId, ["prefix"] = key.Prefix });
             return Results.Ok(IngestKeyView.From(key));
         }).RequireRole(OperatorRoles.Admin);
 
@@ -117,8 +125,8 @@ public static class QueryEndpoints
         // "deleting" while a worker job removes its data (Mongo, search, alert rules and history), then the
         // app itself. 202 with the job, whose progress the app list shows.
         api.MapDelete("/apps/{appId}", async Task<IResult> (
-            string appId, string? confirm, RegisteredAppStore store, JobStore jobs, AppRegistryEvents events,
-            CancellationToken ct) =>
+            string appId, string? confirm, HttpContext http, RegisteredAppStore store, JobStore jobs,
+            AppRegistryEvents events, AuditLog audit, CancellationToken ct) =>
         {
             var app = store.ByAppId(appId);
             if (app is null) return ApiResults.NotFound($"No registered app '{appId}'.");
@@ -131,6 +139,7 @@ public static class QueryEndpoints
 
             await store.MarkDeletingAsync(appId, ct);
             await events.PublishAsync(appId, AppRegistryChanges.AppDeleted, ct);
+            await audit.WriteAsync(http, AuditActions.AppDeleted, appId, new Dictionary<string, string?> { ["name"] = app.Name });
             var job = await jobs.EnqueueAsync(JobTypes.AppDelete, appId, ct);
             return Results.Accepted($"/api/jobs/{job.Id}", JobView.From(job));
         }).RequireRole(OperatorRoles.Admin);
@@ -150,8 +159,8 @@ public static class QueryEndpoints
         });
 
         api.MapPut("/apps/{appId}/retention", async Task<IResult> (
-            string appId, RetentionView? request, RegisteredAppStore store, JobStore jobs, AppRegistryEvents events,
-            CancellationToken ct) =>
+            string appId, RetentionView? request, HttpContext http, RegisteredAppStore store, JobStore jobs,
+            AppRegistryEvents events, AuditLog audit, CancellationToken ct) =>
         {
             if (request is null) return ApiResults.BadRequest("A retention is required.");
             var retention = request.ToPolicy();
@@ -163,6 +172,7 @@ public static class QueryEndpoints
                 return Results.Ok(new AppRetentionResponse(RetentionView.From(retention), null));
 
             await events.PublishAsync(appId, AppRegistryChanges.SettingsChanged, ct);
+            await audit.WriteAsync(http, AuditActions.RetentionChanged, appId, RetentionChanges(c.Before.Retention, retention));
             var job = await jobs.EnqueueAsync(JobTypes.RetentionApply, appId, ct);
             return Results.Ok(new AppRetentionResponse(RetentionView.From(retention), JobView.From(job)));
         }).RequireRole(OperatorRoles.Admin);
@@ -172,13 +182,17 @@ public static class QueryEndpoints
             Results.Ok(RetentionView.From(await settings.RetentionDefaultsAsync(ct))));
 
         api.MapPut("/settings/retention-defaults", async Task<IResult> (
-            RetentionView? request, PlatformSettingsStore settings, CancellationToken ct) =>
+            RetentionView? request, HttpContext http, PlatformSettingsStore settings, AuditLog audit,
+            CancellationToken ct) =>
         {
             if (request is null) return ApiResults.BadRequest("A retention is required.");
             var retention = request.ToPolicy();
             if (!retention.IsValid) return ApiResults.BadRequest(RetentionError);
 
+            var before = await settings.RetentionDefaultsAsync(ct);
             await settings.SetRetentionDefaultsAsync(retention, ct);
+            if (before.ChangedFrom(retention).Count > 0)
+                await audit.WriteAsync(http, AuditActions.RetentionDefaultsChanged, null, RetentionChanges(before, retention));
             return Results.Ok(RetentionView.From(retention));
         }).RequireRole(OperatorRoles.Admin);
 
@@ -266,6 +280,13 @@ public static class QueryEndpoints
             return Results.Ok(await reads.DimensionsAsync(resolved.AppId, ct));
         });
     }
+
+    // "Http: 7 → 30 days" per changed kind, for the audit log.
+    private static Dictionary<string, string?> RetentionChanges(RetentionPolicy before, RetentionPolicy after) =>
+        before.ChangedFrom(after).ToDictionary(k => k.ToString(),
+            k => $"{Days(before.DaysFor(k))} → {Days(after.DaysFor(k))}");
+
+    private static string Days(int? days) => days is { } d ? $"{d} days" : "no limit";
 
     private static readonly string RetentionError =
         $"Each retention must be a number of days from {RetentionPolicy.MinDays} to {RetentionPolicy.MaxDays}, or null for no limit.";

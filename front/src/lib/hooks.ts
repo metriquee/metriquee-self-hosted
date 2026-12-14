@@ -50,6 +50,7 @@ import type {
   RegisterAppResponse,
   StorageResponse,
   SystemLogEntry,
+  AuditEntry,
   SystemStatus,
   SearchHit,
   TestChannelResult,
@@ -582,6 +583,40 @@ export function useSystemLogs(
     },
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     refetchInterval: live ? 5000 : false,
+    enabled,
+  });
+}
+
+export interface AuditFilters {
+  days: number; // how far back: 1–365
+  actor?: string;
+  action?: string; // a full action name or a group ("user")
+}
+
+// The platform's audit log (superadmins), newest first. Its own period, since it is kept a year.
+export function useAuditLog(
+  filters: AuditFilters,
+  enabled = true,
+): UseInfiniteQueryResult<{ pages: Paged<AuditEntry>[] }, Error> {
+  return useInfiniteQuery({
+    queryKey: ["auditLog", filters],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) => {
+      const now = Date.now();
+      const { days, ...rest } = filters;
+      return api.get<Paged<AuditEntry>>(
+        "/api/system/audit",
+        {
+          from: new Date(now - days * 86_400_000).toISOString(),
+          to: new Date(now).toISOString(),
+          ...rest,
+          cursor: pageParam,
+          limit: 100,
+        },
+        signal,
+      );
+    },
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled,
   });
 }
