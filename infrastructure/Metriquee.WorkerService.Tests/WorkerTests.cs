@@ -327,7 +327,7 @@ public sealed class WorkerTests(WorkerFixture fixture)
         Assert.Null(factory.Registry.ByAppId(doomed));
 
         Assert.Equal(3, await factory.Raw(TelemetryCollections.HttpEvents).CountDocumentsAsync(OfApp(kept)));
-        Assert.Equal(8, (await fixture.SearchDocsAsync(kept)).Count);
+        Assert.Equal(7, (await fixture.SearchDocsAsync(kept)).Count); // a batch's documents, metrics are not indexed
         Assert.NotNull(factory.Registry.ByAppId(kept));
     }
 
@@ -370,7 +370,8 @@ public sealed class WorkerTests(WorkerFixture fixture)
         var indices = (await fixture.GetJsonAsync("_data_stream/log-events"))
             .GetProperty("data_streams")[0].GetProperty("indices");
         Assert.DoesNotContain(indices.EnumerateArray(), i => i.GetProperty("index_name").GetString() == deleted[0]);
-        Assert.Equal(8, (await fixture.SearchDocsAsync(appId)).Count);
+        // The second batch's 7 documents less its health report, whose status did not change.
+        Assert.Equal(6, (await fixture.SearchDocsAsync(appId)).Count);
     }
     [SkippableFact]
     public async Task User_tags_and_sample_weight_are_stored_and_counted()
