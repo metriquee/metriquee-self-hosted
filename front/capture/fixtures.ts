@@ -1167,7 +1167,7 @@ export const systemStatus: SystemStatus = {
   mongo: {
     status: "ok",
     latencyMs: 0.9,
-    version: "8.3.4",
+    version: "8.3.13",
     dataBytes: 3.4 * 1024 ** 3,
     storageBytes: 1.2 * 1024 ** 3,
     collections: 21,

@@ -28,7 +28,7 @@ public sealed class IngestFixture : IAsyncLifetime
     {
         try
         {
-            _mongo = new MongoDbBuilder("mongo:8.3.4").Build();
+            _mongo = new MongoDbBuilder("mongo:8.3.13").Build();
             _rabbit = new RabbitMqBuilder("rabbitmq:4.3.2-management")
                 .WithUsername(RabbitUser).WithPassword(RabbitPassword).Build();
             await Task.WhenAll(_mongo.StartAsync(), _rabbit.StartAsync());

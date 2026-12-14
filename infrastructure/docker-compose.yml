@@ -163,7 +163,8 @@ services:
   # MongoDB (primary DB)
   # -------------------------
   mongo:
-    image: mongo:8.3.4
+    # 8.3.9 or later: earlier 8.x builds refuse to start on Linux kernels 6.19 and newer (SERVER-121912).
+    image: mongo:8.3.13
     container_name: mongo
     restart: unless-stopped
     # WiredTiger's cache (MONGO_CACHE_GB) well under the limit: connections, sorts and aggregations need room too.

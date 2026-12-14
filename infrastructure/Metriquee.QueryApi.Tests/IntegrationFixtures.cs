@@ -31,7 +31,7 @@ public sealed class MongoFixture : IAsyncLifetime
     {
         try
         {
-            _container = new MongoDbBuilder("mongo:8.0").Build();
+            _container = new MongoDbBuilder("mongo:8.3.13").Build();
             await _container.StartAsync();
 
             // Match the read/write representation used by the worker and query API so seeded
