@@ -400,6 +400,9 @@ export const ALERT_CONDITIONS = [
   "new-exception-issue",
   "exception-regression",
   "health-degraded",
+  "uptime-down",
+  "tls-expiring",
+  "slo-burn",
   "platform",
   "error-rate",
   "latency-p95",
@@ -821,4 +824,78 @@ export interface HttpSeriesPoint {
 export interface HttpSeriesResponse {
   step: string;
   points: HttpSeriesPoint[];
+}
+
+// ---- Uptime checks (per app) ----
+export interface UptimeCheck {
+  id: string;
+  name: string;
+  url: string;
+  method: "GET" | "HEAD" | string;
+  intervalSeconds: number;
+  timeoutSeconds: number;
+  expectedStatusMin: number;
+  expectedStatusMax: number;
+  keyword: string | null;
+  maxLatencyMs: number | null;
+  enabled: boolean;
+  status: "pending" | "up" | "down" | string;
+  statusSince: string | null;
+  lastCheckedAt: string | null;
+  lastStatusCode: number | null;
+  lastLatencyMs: number | null;
+  lastError: string | null;
+  certExpiresAt: string | null;
+  uptime24h: number | null;
+  uptime7d: number | null;
+  uptime30d: number | null;
+}
+
+export interface UptimeCheckInput {
+  name: string;
+  url: string;
+  method: string;
+  intervalSeconds: number;
+  timeoutSeconds: number;
+  expectedStatusMin: number;
+  expectedStatusMax: number;
+  keyword: string | null;
+  maxLatencyMs: number | null;
+  enabled: boolean;
+}
+
+export interface UptimeHistory {
+  runs: { at: string; up: boolean; statusCode: number | null; latencyMs: number | null; error: string | null }[];
+  outages: { startedAt: string; endedAt: string | null; reason: string | null }[];
+}
+
+// ---- SLOs (per app, over its own requests) ----
+export interface Slo {
+  id: string;
+  name: string;
+  kind: "availability" | "latency" | string;
+  objectivePercent: number;
+  latencyMs: number | null;
+  windowDays: number;
+  route: string | null;
+  method: string | null;
+  environment: string | null;
+  requests: number;
+  badRequests: number;
+  compliancePercent: number | null;
+  budgetRemainingPercent: number | null;
+  burnRate1h: number | null;
+  series:
+    { t: string; budgetRemainingPercent: number | null; compliancePercent: number | null; requests: number }[] | null;
+}
+
+export interface SloInput {
+  name: string;
+  kind: string;
+  objectivePercent: number;
+  latencyMs: number | null;
+  windowDays: number;
+  route: string | null;
+  method: string | null;
+  environment: string | null;
 }

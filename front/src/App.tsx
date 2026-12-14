@@ -16,6 +16,8 @@ import { AppSettingsPage } from "./pages/AppSettingsPage";
 import { AlertHistoryPage } from "./pages/AlertHistoryPage";
 import { MetricsPage } from "./pages/MetricsPage";
 import { HealthPage } from "./pages/HealthPage";
+import { UptimePage } from "./pages/UptimePage";
+import { SlosPage } from "./pages/SlosPage";
 import { TracePage } from "./pages/TracePage";
 import { AppsPage } from "./pages/AppsPage";
 import { AlertsPage } from "./pages/AlertsPage";
@@ -75,6 +77,8 @@ export function App() {
           <Route path="/apps/:appId/alerts/history" element={<AlertHistoryPage />} />
           <Route path="/apps/:appId/metrics" element={<MetricsPage />} />
           <Route path="/apps/:appId/health" element={<HealthPage />} />
+          <Route path="/apps/:appId/uptime" element={<UptimePage />} />
+          <Route path="/apps/:appId/slos" element={<SlosPage />} />
           <Route path="/apps/:appId/traces/:traceId" element={<TracePage />} />
           <Route path="*" element={<RootRedirect />} />
         </Route>

@@ -86,6 +86,10 @@ internal sealed class MongoIndexInitializer(MongoCollections collections, ILogge
             // SSO sign-ins in progress delete themselves after 10 minutes.
             await Auth.Sso.SsoLoginStore.EnsureIndexesAsync(db, cancellationToken);
 
+            // Uptime checks (due ones are claimed by the worker) and SLOs, per app.
+            await Metriquee.Shared.Uptime.UptimeStore.EnsureIndexesAsync(db, cancellationToken);
+            await Metriquee.Shared.Slo.SloStore.EnsureIndexesAsync(db, cancellationToken);
+
             // The audit log: newest first, by actor or action; entries delete themselves after a year.
             await Audit.AuditLog.EnsureIndexesAsync(db, cancellationToken);
 

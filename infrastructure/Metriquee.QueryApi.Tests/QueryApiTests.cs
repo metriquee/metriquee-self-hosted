@@ -11,6 +11,7 @@ using Metriquee.Shared.Apps;
 using Metriquee.Shared.Diagnostics;
 using Metriquee.Shared.Exceptions;
 using Metriquee.Shared.Rollups;
+using Metriquee.Shared.Uptime;
 using Metriquee.Shared.Configuration;
 using Metriquee.Shared.Contracts;
 using Metriquee.Shared.Jobs;
@@ -794,6 +795,86 @@ public class QueryApiTests(MongoFixture mongo)
         await admin.DeleteAsync("/api/users/bot@test.local");
         Assert.Equal(HttpStatusCode.Unauthorized, (await Bearer(botToken.Token).GetAsync("/api/apps")).StatusCode);
         Assert.Equal(1, await ctx.Raw(ApiTokenStore.CollectionName).CountDocumentsAsync(FilterDefinition<BsonDocument>.Empty));
+    }
+
+    [SkippableFact]
+    public async Task Uptime_checks_and_slos_are_managed_by_admins_and_report_uptime_budget_and_burn()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var admin = await AuthedAsync(ctx);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync($"/api/apps/{AppId}/uptime",
+            new { name = "Home", url = "ftp://x", intervalSeconds = 60 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync($"/api/apps/{AppId}/uptime",
+            new { name = "Home", url = "https://shop.test", intervalSeconds = 30 })).StatusCode);
+        var check = (await (await admin.PostAsJsonAsync($"/api/apps/{AppId}/uptime",
+                new { name = "Home", url = "https://shop.test/health", intervalSeconds = 120, keyword = "ok" }))
+            .Content.ReadFromJsonAsync<UptimeCheckView>(Json))!;
+        Assert.Equal(("pending", 200, 399), (check.Status, check.ExpectedStatusMin, check.ExpectedStatusMax));
+
+        // Four runs in the last day, one failed; one closed outage.
+        var now = DateTime.UtcNow;
+        await ctx.Collection<UptimeResultDocument>(UptimeStore.Results).InsertManyAsync(Enumerable.Range(0, 4).Select(i =>
+            new UptimeResultDocument
+            {
+                Id = ObjectId.GenerateNewId(), CheckId = check.Id, AppId = AppId, At = now.AddMinutes(-i * 2),
+                Up = i != 1, StatusCode = i != 1 ? 200 : 503, LatencyMs = 50 + i
+            }));
+        await ctx.Collection<UptimeOutageDocument>(UptimeStore.Outages).InsertOneAsync(new UptimeOutageDocument
+        {
+            Id = ObjectId.GenerateNewId(), CheckId = check.Id, AppId = AppId, StartedAt = now.AddMinutes(-2),
+            EndedAt = now.AddMinutes(-1), Reason = "Status 503"
+        });
+        var listed = Assert.Single((await admin.GetFromJsonAsync<List<UptimeCheckView>>($"/api/apps/{AppId}/uptime", Json))!);
+        Assert.Equal((75.0, 75.0), (listed.Uptime24h, listed.Uptime30d));
+        var history = (await admin.GetFromJsonAsync<UptimeHistoryResponse>($"/api/apps/{AppId}/uptime/{check.Id}/history", Json))!;
+        Assert.Equal(4, history.Runs.Count);
+        Assert.Equal("Status 503", Assert.Single(history.Outages).Reason);
+
+        // SLOs over the minute rollups: 1000 requests in the last hour, 2 of them 5xx, 10 slower than 300 ms.
+        var hist = new BsonDocument { { LatencyHistogram.Index(100).ToString(), 988 }, { LatencyHistogram.Index(900).ToString(), 10 } };
+        var minute = new DateTime(now.Ticks - now.Ticks % TimeSpan.TicksPerMinute, DateTimeKind.Utc).AddMinutes(-3);
+        await ctx.Raw(HttpRollups.Minute).InsertManyAsync(
+        [
+            new BsonDocument { { "_id", "a" }, { "AppId", AppId }, { "Route", "/orders" }, { "Method", "GET" },
+                { "StatusClass", 2 }, { "T", minute }, { "Count", 998.0 }, { "H", hist } },
+            new BsonDocument { { "_id", "b" }, { "AppId", AppId }, { "Route", "/orders" }, { "Method", "GET" },
+                { "StatusClass", 5 }, { "T", minute }, { "Count", 2.0 },
+                { "H", new BsonDocument(LatencyHistogram.Index(100).ToString(), 2) } }
+        ]);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync($"/api/apps/{AppId}/slos",
+            new { name = "Fast", kind = "latency", objectivePercent = 99 })).StatusCode);
+        var availability = (await (await admin.PostAsJsonAsync($"/api/apps/{AppId}/slos",
+                new { name = "Available", kind = "availability", objectivePercent = 99.9, windowDays = 30 }))
+            .Content.ReadFromJsonAsync<SloView>(Json))!;
+        Assert.Equal((1000.0, 2.0), (availability.Requests, availability.BadRequests));
+        Assert.Equal(99.8, availability.CompliancePercent!.Value, 3);
+        Assert.Equal(-100, availability.BudgetRemainingPercent!.Value, 3); // twice the allowed 0.1 %
+        Assert.Equal(2, availability.BurnRate1h!.Value, 3);
+
+        var latency = (await (await admin.PostAsJsonAsync($"/api/apps/{AppId}/slos",
+                new { name = "Fast", kind = "latency", objectivePercent = 98, latencyMs = 300, windowDays = 7 }))
+            .Content.ReadFromJsonAsync<SloView>(Json))!;
+        Assert.Equal(10.0, latency.BadRequests);
+        Assert.Equal(50, latency.BudgetRemainingPercent!.Value, 3); // 1 % of the allowed 2 %
+
+        var detail = (await admin.GetFromJsonAsync<SloView>($"/api/apps/{AppId}/slos/{latency.Id}", Json))!;
+        var point = Assert.Single(detail.Series!);
+        Assert.Equal(1000, point.Requests);
+
+        // Viewers read but cannot change them.
+        var link = (await (await admin.PostAsJsonAsync("/api/users/invites", new { email = "v@test.local", role = "viewer" }))
+            .Content.ReadFromJsonAsync<CreatedLinkResponse>(Json))!;
+        var viewer = ctx.Factory.CreateClient();
+        (await viewer.PostAsJsonAsync($"/api/auth/invites/{link.Token}/accept", new { password = "viewer-password" }))
+            .EnsureSuccessStatusCode();
+        Assert.Equal(2, (await viewer.GetFromJsonAsync<List<SloView>>($"/api/apps/{AppId}/slos", Json))!.Count);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.DeleteAsync($"/api/apps/{AppId}/uptime/{check.Id}")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/apps/{AppId}/uptime/{check.Id}")).StatusCode);
+        Assert.Equal(0, await ctx.Raw(UptimeStore.Results).CountDocumentsAsync(FilterDefinition<BsonDocument>.Empty));
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/apps/{AppId}/slos/{latency.Id}")).StatusCode);
     }
 
     [SkippableFact]

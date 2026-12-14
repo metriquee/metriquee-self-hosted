@@ -252,3 +252,10 @@ export function userLabel(
   const label = parts.filter(Boolean).join(" ");
   return label || null;
 }
+
+// Whole days from now until an ISO time (negative once past); null without a time.
+export function daysUntil(iso: string | null | undefined, nowMs: number = Date.now()): number | null {
+  if (!iso) return null;
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? null : Math.floor((t - nowMs) / 86_400_000);
+}

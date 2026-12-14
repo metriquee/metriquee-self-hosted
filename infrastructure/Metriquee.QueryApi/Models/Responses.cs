@@ -447,3 +447,57 @@ public sealed record LogEntry(
 
 // GET/PUT /api/apps/{appId}/search-settings
 public sealed record SearchSettings(bool IncludeBodies);
+
+// ---- Uptime checks ----
+public sealed record UptimeCheckRequest(
+    [property: StringLength(InputLimits.Short)] string? Name,
+    [property: StringLength(2000)] string? Url,
+    [property: StringLength(8)] string? Method,
+    int? IntervalSeconds,
+    int? TimeoutSeconds,
+    int? ExpectedStatusMin,
+    int? ExpectedStatusMax,
+    [property: StringLength(200)] string? Keyword,
+    int? MaxLatencyMs,
+    bool? Enabled);
+
+/// <summary>A check with its state and uptime over the last day, week and 30 days (null: no runs then).</summary>
+public sealed record UptimeCheckView(string Id, string Name, string Url, string Method, int IntervalSeconds,
+    int TimeoutSeconds, int ExpectedStatusMin, int ExpectedStatusMax, string? Keyword, int? MaxLatencyMs,
+    bool Enabled, string Status, DateTime? StatusSince, DateTime? LastCheckedAt, int? LastStatusCode,
+    double? LastLatencyMs, string? LastError, DateTime? CertExpiresAt, double? Uptime24h, double? Uptime7d,
+    double? Uptime30d)
+{
+    public static UptimeCheckView From(Metriquee.Shared.Uptime.UptimeCheckDocument c, double? day, double? week,
+        double? month) => new(c.Id, c.Name, c.Url, c.Method, c.IntervalSeconds, c.TimeoutSeconds,
+        c.ExpectedStatusMin, c.ExpectedStatusMax, c.Keyword, c.MaxLatencyMs, c.Enabled, c.Status, c.StatusSince,
+        c.LastCheckedAt, c.LastStatusCode, c.LastLatencyMs, c.LastError, c.CertExpiresAt, day, week, month);
+}
+
+public sealed record UptimeRunView(DateTime At, bool Up, int? StatusCode, double? LatencyMs, string? Error);
+
+public sealed record UptimeOutageView(DateTime StartedAt, DateTime? EndedAt, string? Reason);
+
+public sealed record UptimeHistoryResponse(IReadOnlyList<UptimeRunView> Runs, IReadOnlyList<UptimeOutageView> Outages);
+
+// ---- SLOs ----
+public sealed record SloRequest(
+    [property: StringLength(InputLimits.Short)] string? Name,
+    [property: StringLength(InputLimits.Short)] string? Kind,
+    double? ObjectivePercent,
+    int? LatencyMs,
+    int? WindowDays,
+    [property: StringLength(500)] string? Route,
+    [property: StringLength(16)] string? Method,
+    [property: StringLength(InputLimits.Short)] string? Environment);
+
+/// <summary>One hour of the error budget chart: budget left so far in the window, and that hour's compliance.</summary>
+public sealed record SloPoint(DateTime T, double? BudgetRemainingPercent, double? CompliancePercent, double Requests);
+
+/// <summary>
+///     An SLO and how it stands over its window. <c>BurnRate1h</c>: how fast the last hour spends the budget (1 spends
+///     exactly the budget over the window). <c>Series</c> only on the single-SLO read.
+/// </summary>
+public sealed record SloView(string Id, string Name, string Kind, double ObjectivePercent, int? LatencyMs,
+    int WindowDays, string? Route, string? Method, string? Environment, double Requests, double BadRequests,
+    double? CompliancePercent, double? BudgetRemainingPercent, double? BurnRate1h, IReadOnlyList<SloPoint>? Series);

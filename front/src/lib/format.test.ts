@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fmtBytes, fmtMs, fmtNum, fmtPct, fmtUptime, timespanToMs, userLabel } from "./format";
+import { fmtBytes, fmtMs, fmtNum, fmtPct, fmtUptime, timespanToMs, userLabel, daysUntil } from "./format";
 
 describe("fmtMs", () => {
   it.each([
@@ -85,5 +85,14 @@ describe("userLabel", () => {
     expect(userLabel({ id: "u-7" })).toBe("(u-7)");
     expect(userLabel(null)).toBeNull();
     expect(userLabel({})).toBeNull();
+  });
+});
+
+describe("daysUntil", () => {
+  it("counts whole days to a time, negative once past", () => {
+    const now = Date.UTC(2026, 11, 14, 12);
+    expect(daysUntil("2026-12-24T13:00:00Z", now)).toBe(10);
+    expect(daysUntil("2026-12-13T12:00:00Z", now)).toBe(-1);
+    expect(daysUntil(null, now)).toBeNull();
   });
 });

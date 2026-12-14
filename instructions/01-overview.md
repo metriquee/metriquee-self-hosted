@@ -12,6 +12,7 @@ persists and indexes it, and operators read it back through a dashboard.
 | **Error tracking** | Exception capture and grouping, plus a full issue workflow — assign, resolve, ignore / snooze, comments, and **regression detection** (a resolved issue reopens when it recurs in a new release). |
 | **Metrics** | Runtime metrics: CPU, working set, managed heap, GC gen0/1/2 counts, thread-pool stats, requests/sec. |
 | **Health** | Pluggable custom health checks (`IMetriqueeChecker`) with a worst-of rollup status per app. |
+| **Uptime & SLOs** | Per-app uptime checks from the server (status, keyword, latency, TLS expiry, uptime %, outages) and SLOs over the app's own requests (availability or latency, error budget chart, fast-burn alert). |
 | **Search** | Elasticsearch full-text + filtered search over log events, with highlights. |
 | **Tracing** | Request correlation by `traceId` (HTTP events + exceptions for a request). |
 | **Tagging** | `environment` / `release` / `host` carried end-to-end and filterable across every view. |

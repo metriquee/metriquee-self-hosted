@@ -343,6 +343,25 @@ Errors: `400` (bad series/step), `401`, `404`, `503`.
 
 `current` = latest `health_events` doc (per category merged) incl. its `entries`. Errors as above.
 
+### Uptime checks and SLOs (per app; reads for everyone, changes for admins)
+| Method | Path | Body / query | Success `200` |
+|---|---|---|---|
+| GET | `/api/apps/{appId}/uptime` | | `[UptimeCheckView]`: settings, `status` (pending/up/down), last run, `certExpiresAt`, `uptime24h/7d/30d` |
+| POST / PUT | `/api/apps/{appId}/uptime[/{id}]` | `{ name, url, method: GET\|HEAD, intervalSeconds: 60–300, timeoutSeconds: 1–30, expectedStatusMin/Max, keyword?, maxLatencyMs?, enabled }` | `UptimeCheckView` |
+| DELETE | `/api/apps/{appId}/uptime/{id}` | | `204` (runs and outages go too) |
+| GET | `/api/apps/{appId}/uptime/{id}/history` | `hours` (1–720, default 24) | `{ runs:[{ at, up, statusCode, latencyMs, error }], outages:[{ startedAt, endedAt?, reason }] }` |
+| GET | `/api/apps/{appId}/slos[/{id}]` | | `[SloView]` / `SloView` with `series` (budget left after each hour) |
+| POST / PUT | `/api/apps/{appId}/slos[/{id}]` | `{ name, kind: availability\|latency, objectivePercent, latencyMs?, windowDays: 7\|14\|28\|30, route?, method?, environment? }` | `SloView` |
+| DELETE | `/api/apps/{appId}/slos/{id}` | | `204` |
+
+The worker runs the checks (`uptime_checks`; due ones are claimed, so several replicas share them), retries a
+failed run once after 5 s, stores each run (`uptime_results`) and outage (`uptime_outages`) under the app's
+**health** retention, and fires the app's `uptime-down` and `tls-expiring` (threshold: days) rules. SLOs are
+computed from the minute rollups (30 days), weighted like every count: availability = share of non-5xx, latency
+= share at or under `latencyMs` by rollup bucket (within about 7 %). Budget left = 1 − bad share / allowed
+share; burn rate = bad share / allowed share. The `slo-burn` rule (threshold: burn rate, e.g. 14.4) fires when
+both the last hour and the last 5 minutes burn that fast.
+
 ### Ingest API self-health (unauthenticated)
 | Method | Path | Success |
 |---|---|---|

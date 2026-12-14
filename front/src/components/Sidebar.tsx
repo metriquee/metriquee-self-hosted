@@ -64,6 +64,8 @@ export function Sidebar({ appId }: { appId: string | undefined }) {
       match: (p) => p.includes("/metrics"),
     },
     { key: "health", label: "Health", icon: "health", to: `${base}/health`, match: (p) => p.includes("/health") },
+    { key: "uptime", label: "Uptime", icon: "check", to: `${base}/uptime`, match: (p) => p.endsWith("/uptime") },
+    { key: "slos", label: "SLOs", icon: "metrics", to: `${base}/slos`, match: (p) => p.endsWith("/slos") },
     {
       key: "alertHistory",
       label: "Alert history",

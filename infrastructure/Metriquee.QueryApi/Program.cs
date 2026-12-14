@@ -53,6 +53,8 @@ builder.Services.AddSingleton<OperatorUserStore>();
 builder.Services.AddSingleton<BodyStore>();
 builder.Services.AddSingleton<OperatorSessionStore>();
 builder.Services.AddSingleton<ApiTokenStore>();
+builder.Services.AddSingleton<Metriquee.Shared.Uptime.UptimeStore>();
+builder.Services.AddSingleton<Metriquee.Shared.Slo.SloStore>();
 builder.Services.AddSingleton<Metriquee.QueryApi.Auth.Sso.SsoSettingsStore>();
 builder.Services.AddSingleton<Metriquee.QueryApi.Auth.Sso.SsoLoginStore>();
 builder.Services.AddSingleton<Metriquee.QueryApi.Auth.Sso.OidcClient>();
@@ -133,6 +135,7 @@ app.MapAuthEndpoints();
 app.MapSsoEndpoints();
 app.MapUserEndpoints();
 app.MapQueryEndpoints();
+app.MapUptimeSloEndpoints();
 
 app.Run();
 return 0;

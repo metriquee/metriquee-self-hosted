@@ -66,6 +66,11 @@ import type {
   OperatorUser,
   SessionInfo,
   ApiToken,
+  Slo,
+  SloInput,
+  UptimeCheck,
+  UptimeCheckInput,
+  UptimeHistory,
   SsoSettings,
   SsoStatus,
   CreatedApiToken,
@@ -958,5 +963,81 @@ export function useDeleteApp() {
       qc.invalidateQueries({ queryKey: ["apps"] });
       qc.invalidateQueries({ queryKey: ["storage"] });
     },
+  });
+}
+
+// ---- Uptime checks and SLOs (per app) ----
+export function useUptimeChecks(appId: string) {
+  return useQuery({
+    queryKey: ["uptime", appId],
+    queryFn: ({ signal }) => api.get<UptimeCheck[]>(`/api/apps/${appId}/uptime`, undefined, signal),
+    refetchInterval: 30_000,
+    enabled: !!appId,
+  });
+}
+
+export function useUptimeHistory(appId: string, checkId: string | null, hours: number) {
+  return useQuery({
+    queryKey: ["uptimeHistory", appId, checkId, hours],
+    queryFn: ({ signal }) => api.get<UptimeHistory>(`/api/apps/${appId}/uptime/${checkId}/history`, { hours }, signal),
+    enabled: !!appId && !!checkId,
+    refetchInterval: 60_000,
+  });
+}
+
+export function useSaveUptimeCheck(appId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id?: string; body: UptimeCheckInput }) =>
+      id
+        ? api.put<UptimeCheck>(`/api/apps/${appId}/uptime/${id}`, body)
+        : api.post<UptimeCheck>(`/api/apps/${appId}/uptime`, body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["uptime", appId] }),
+  });
+}
+
+export function useDeleteUptimeCheck(appId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.del<void>(`/api/apps/${appId}/uptime/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["uptime", appId] }),
+  });
+}
+
+export function useSlos(appId: string) {
+  return useQuery({
+    queryKey: ["slos", appId],
+    queryFn: ({ signal }) => api.get<Slo[]>(`/api/apps/${appId}/slos`, undefined, signal),
+    refetchInterval: 60_000,
+    enabled: !!appId,
+  });
+}
+
+export function useSlo(appId: string, id: string | null) {
+  return useQuery({
+    queryKey: ["slo", appId, id],
+    queryFn: ({ signal }) => api.get<Slo>(`/api/apps/${appId}/slos/${id}`, undefined, signal),
+    enabled: !!appId && !!id,
+    refetchInterval: 60_000,
+  });
+}
+
+export function useSaveSlo(appId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id?: string; body: SloInput }) =>
+      id ? api.put<Slo>(`/api/apps/${appId}/slos/${id}`, body) : api.post<Slo>(`/api/apps/${appId}/slos`, body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["slos", appId] });
+      qc.invalidateQueries({ queryKey: ["slo", appId] });
+    },
+  });
+}
+
+export function useDeleteSlo(appId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.del<void>(`/api/apps/${appId}/slos/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["slos", appId] }),
   });
 }

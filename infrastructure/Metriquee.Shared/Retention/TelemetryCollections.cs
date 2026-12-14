@@ -43,6 +43,9 @@ public static class TelemetryCollections
         new(MetricsEvents, RetentionKind.Metrics, "Timestamp"),
         new(SdkDrops, RetentionKind.Metrics, "Timestamp"),
         new(HealthEvents, RetentionKind.Health, "Timestamp"),
+        // Uptime runs and outages follow the app's health retention.
+        new(Uptime.UptimeStore.Results, RetentionKind.Health, "At"),
+        new(Uptime.UptimeStore.Outages, RetentionKind.Health, "StartedAt"),
         new(LogEvents, RetentionKind.Logs, "Timestamp")
     ];
 
