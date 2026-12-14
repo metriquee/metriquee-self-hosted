@@ -29,6 +29,8 @@ export function ExceptionDetailPage() {
   const update = useUpdateIssue(appId);
   const addComment = useAddComment(appId);
   const [commentText, setCommentText] = useState("");
+  const email = useMe().data?.email;
+  const { canEdit } = useRole();
 
   if (isLoading) return <div style={{ padding: "18px 22px", maxWidth: 980 }}><Skeleton height={28} width={360} style={{ marginBottom: 18 }} /><Skeleton height={120} /></div>;
   if (error) return <div style={{ padding: 22 }}><ProblemBanner error={error} onRetry={() => refetch()} /></div>;
@@ -41,8 +43,6 @@ export function ExceptionDetailPage() {
 
   const status = group.status;
   const openish = status === "open" || status === "regressed";
-  const email = useMe().data?.email;
-  const { canEdit } = useRole();
   const assignedToMe = !!email && group.assigneeEmail === email;
   const busy = update.isPending;
 

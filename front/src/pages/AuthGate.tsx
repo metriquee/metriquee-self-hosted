@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useAuthStatus, useLogin, useRegister } from "../lib/hooks";
 import { Icon } from "../components/Icon";
 import { ProblemBanner } from "../components/ui";
@@ -7,7 +7,7 @@ import { LIMITS } from "../lib/limits";
 type Mode = "login" | "register";
 
 export function AuthGate() {
-  const [mode, setMode] = useState<Mode>("login");
+  const [chosenMode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -19,11 +19,8 @@ export function AuthGate() {
   const registrationOpen = status.data?.registrationOpen ?? false;
   const setupRequired = status.data?.setupRequired ?? false;
 
-  // First run: start on "Create account". Once registration is closed, only sign-in is offered.
-  useEffect(() => {
-    if (setupRequired) setMode("register");
-    else if (!registrationOpen) setMode("login");
-  }, [setupRequired, registrationOpen]);
+  // First run: only "Create account". Once registration is closed, only sign-in is offered.
+  const mode: Mode = setupRequired ? "register" : registrationOpen ? chosenMode : "login";
 
   const active = mode === "login" ? login : register;
   const isRegister = mode === "register";

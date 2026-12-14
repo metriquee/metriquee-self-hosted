@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useLogLevels, useRole, useSaveLogLevels } from "../lib/hooks";
 import type { LogLevelRule } from "../lib/types";
 import { Card, ProblemBanner, Skeleton } from "./ui";
@@ -12,11 +12,9 @@ export function LogLevelsCard({ appId }: { appId: string }) {
   const { data, isLoading, error, refetch } = useLogLevels(appId);
   const save = useSaveLogLevels(appId);
   const { canEdit } = useRole();
-  const [rules, setRules] = useState<LogLevelRule[]>([]);
-
-  useEffect(() => {
-    if (data) setRules(data.rules);
-  }, [data]);
+  // Unsaved edits; null shows the saved rules.
+  const [edited, setRules] = useState<LogLevelRule[] | null>(null);
+  const rules = edited ?? data?.rules ?? [];
 
   const others = rules.filter((r) => r.category !== "");
   const fallback = rules.find((r) => r.category === "")?.level ?? "Information";
@@ -67,8 +65,8 @@ export function LogLevelsCard({ appId }: { appId: string }) {
               {!data!.isDefault && (
                 <button onClick={() => save.mutate(null)} disabled={save.isPending} className="btn-ghost" style={{ fontSize: "var(--fs-caption)" }}>Reset to defaults</button>
               )}
-              <button onClick={() => setRules(data!.rules)} disabled={!dirty || save.isPending} className="btn-ghost" style={{ fontSize: "var(--fs-caption)" }}>Discard</button>
-              <button onClick={() => save.mutate(rules)} disabled={!dirty || invalid || save.isPending} className="btn btn-primary" style={{ fontSize: "var(--fs-caption)" }}>
+              <button onClick={() => setRules(null)} disabled={!dirty || save.isPending} className="btn-ghost" style={{ fontSize: "var(--fs-caption)" }}>Discard</button>
+              <button onClick={() => save.mutate(rules, { onSuccess: () => setRules(null) })} disabled={!dirty || invalid || save.isPending} className="btn btn-primary" style={{ fontSize: "var(--fs-caption)" }}>
                 {save.isPending ? "Saving…" : "Save"}
               </button>
             </div>

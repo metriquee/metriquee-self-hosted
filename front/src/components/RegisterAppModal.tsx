@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRegisterApp, useRetentionDefaults } from "../lib/hooks";
 import type { RegisterAppResponse, Retention } from "../lib/types";
 import { RetentionFields, retentionValid } from "./RetentionFields";
@@ -14,13 +14,11 @@ export function RegisterAppModal({ onClose }: { onClose: () => void }) {
   const [env, setEnv] = useState("prod");
   const register = useRegisterApp();
   const defaults = useRetentionDefaults();
-  const [retention, setRetention] = useState<Retention | null>(null);
+  // Starts from the instance's default retention (Settings → Storage) until edited.
+  const [edited, setRetention] = useState<Retention | null>(null);
+  const retention = edited ?? defaults.data ?? null;
   const created: RegisterAppResponse | undefined = register.data;
 
-  // The form starts from the instance's default retention (Settings → Storage).
-  useEffect(() => {
-    if (defaults.data && !retention) setRetention(defaults.data);
-  }, [defaults.data, retention]);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();

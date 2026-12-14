@@ -48,7 +48,7 @@ export function LogsPage() {
   const category = useDebounced(categoryInput);
   const q = useDebounced(textInput);
   const prop = useDebounced(propInput);
-  const propValid = !prop || /^[A-Za-z0-9_\-]+=.*$/.test(prop);
+  const propValid = !prop || /^[A-Za-z0-9_-]+=.*$/.test(prop);
 
   const filters: LogFilters = {
     minLevel: minLevel === "Trace" ? undefined : minLevel,

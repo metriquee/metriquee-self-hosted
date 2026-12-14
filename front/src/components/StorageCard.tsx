@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useState } from "react";
 import { useRole, useSaveRetentionDefaults, useStorage } from "../lib/hooks";
 import { fmtBytes, fmtNum } from "../lib/format";
 import type { Retention } from "../lib/types";
@@ -13,12 +13,11 @@ export function StorageCard() {
   const { data, isLoading, error, refetch } = useStorage();
   const saveDefaults = useSaveRetentionDefaults();
   const { canEdit } = useRole();
-  const [defaults, setDefaults] = useState<Retention | null>(null);
+  // Unsaved edits; null shows the saved defaults.
+  const [edited, setDefaults] = useState<Retention | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (data && !defaults) setDefaults(data.defaults);
-  }, [data, defaults]);
+  const defaults = edited ?? data?.defaults ?? null;
 
   const dirty = !!data && !!defaults && !sameRetention(defaults, data.defaults);
 
@@ -34,8 +33,8 @@ export function StorageCard() {
           <RetentionFields value={defaults} onChange={setDefaults} disabled={!canEdit || saveDefaults.isPending} />
           {canEdit && (
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 12 }}>
-              <button onClick={() => setDefaults(data!.defaults)} disabled={!dirty} className="btn-ghost" style={{ fontSize: "var(--fs-caption)" }}>Discard</button>
-              <button onClick={() => saveDefaults.mutate(defaults, { onSuccess: setDefaults })} disabled={!dirty || !retentionValid(defaults) || saveDefaults.isPending} className="btn btn-primary" style={{ fontSize: "var(--fs-caption)" }}>
+              <button onClick={() => setDefaults(null)} disabled={!dirty} className="btn-ghost" style={{ fontSize: "var(--fs-caption)" }}>Discard</button>
+              <button onClick={() => saveDefaults.mutate(defaults, { onSuccess: () => setDefaults(null) })} disabled={!dirty || !retentionValid(defaults) || saveDefaults.isPending} className="btn btn-primary" style={{ fontSize: "var(--fs-caption)" }}>
                 {saveDefaults.isPending ? "Saving…" : "Save defaults"}
               </button>
             </div>

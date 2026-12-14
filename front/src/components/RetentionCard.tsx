@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useAppRetention, useRole, useSaveAppRetention } from "../lib/hooks";
 import type { JobView, Retention } from "../lib/types";
 import { Card, ProblemBanner, Skeleton } from "./ui";
@@ -9,11 +9,9 @@ export function RetentionCard({ appId }: { appId: string }) {
   const { data, isLoading, error, refetch } = useAppRetention(appId);
   const save = useSaveAppRetention(appId);
   const { canEdit } = useRole();
-  const [draft, setDraft] = useState<Retention | null>(null);
-
-  useEffect(() => {
-    if (data && !draft) setDraft(data.retention);
-  }, [data, draft]);
+  // Unsaved edits; null shows the saved retention.
+  const [edited, setDraft] = useState<Retention | null>(null);
+  const draft = edited ?? data?.retention ?? null;
 
   const dirty = !!data && !!draft && !sameRetention(draft, data.retention);
 
@@ -26,7 +24,7 @@ export function RetentionCard({ appId }: { appId: string }) {
       `Change this app's retention?\n\n${lines.join("\n")}\n\n` +
       "The change applies to data already stored, not only to new data." +
       (shorter ? " Data older than the new limit is deleted and cannot be recovered." : "");
-    if (window.confirm(message)) save.mutate(draft, { onSuccess: (r) => setDraft(r.retention) });
+    if (window.confirm(message)) save.mutate(draft, { onSuccess: () => setDraft(null) });
   };
 
   return (
