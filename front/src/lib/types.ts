@@ -43,6 +43,26 @@ export interface SessionInfo {
   current: boolean;
 }
 
+// Single sign-on (OpenID Connect).
+export interface SsoStatus {
+  enabled: boolean;
+  displayName: string | null;
+}
+
+export interface SsoSettings {
+  enabled: boolean;
+  displayName: string;
+  authority: string; // the issuer URL
+  clientId: string;
+  clientSecret: string | null; // masked; send it back unchanged to keep it
+  newUsers: "viewer" | "invited";
+  allowedDomains: string[];
+  passwordForEveryone: boolean;
+  redirectUri: string; // to register at the provider
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
 // A personal API token (Settings → Account), without its value.
 export interface ApiToken {
   id: string;

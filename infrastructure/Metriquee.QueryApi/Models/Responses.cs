@@ -159,6 +159,25 @@ public sealed record CreatedApiTokenResponse(ApiTokenView Info, string Token);
 public sealed record CreateApiTokenRequest(
     [property: StringLength(ApiTokenStore.MaxNameLength)] string? Name, int? ExpiresInDays, bool ReadOnly);
 
+/// <summary>Whether the sign-in screen offers "Sign in with {DisplayName}".</summary>
+public sealed record SsoStatusResponse(bool Enabled, string? DisplayName);
+
+/// <summary>The SSO settings; the client secret is masked. <c>RedirectUri</c> is what to register at the provider.</summary>
+public sealed record SsoSettingsView(bool Enabled, string DisplayName, string Authority, string ClientId,
+    string? ClientSecret, string NewUsers, IReadOnlyList<string> AllowedDomains, bool PasswordForEveryone,
+    string RedirectUri, DateTime? UpdatedAt, string? UpdatedBy);
+
+/// <summary>A null or masked <c>ClientSecret</c> keeps the stored one.</summary>
+public sealed record SsoSettingsRequest(
+    bool Enabled,
+    [property: StringLength(InputLimits.Short)] string? DisplayName,
+    [property: StringLength(500)] string? Authority,
+    [property: StringLength(500)] string? ClientId,
+    [property: StringLength(2000)] string? ClientSecret,
+    [property: StringLength(InputLimits.Short)] string? NewUsers,
+    List<string>? AllowedDomains,
+    bool PasswordForEveryone = true);
+
 public sealed record OperatorUserView(string Email, string Role, bool Disabled, DateTime CreatedAt);
 
 public sealed record PendingInviteView(string Id, string Email, string Role, string CreatedBy, DateTime CreatedAt,

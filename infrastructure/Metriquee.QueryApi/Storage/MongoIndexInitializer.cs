@@ -83,6 +83,9 @@ internal sealed class MongoIndexInitializer(MongoCollections collections, ILogge
             // Personal API tokens: looked up by hash (_id), listed per operator, deleted once expired.
             await Auth.ApiTokenStore.EnsureIndexesAsync(db, cancellationToken);
 
+            // SSO sign-ins in progress delete themselves after 10 minutes.
+            await Auth.Sso.SsoLoginStore.EnsureIndexesAsync(db, cancellationToken);
+
             // The audit log: newest first, by actor or action; entries delete themselves after a year.
             await Audit.AuditLog.EnsureIndexesAsync(db, cancellationToken);
 

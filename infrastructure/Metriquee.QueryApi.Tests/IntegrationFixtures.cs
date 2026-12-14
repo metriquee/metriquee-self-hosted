@@ -62,7 +62,8 @@ public sealed class MongoCollectionFixture : ICollectionFixture<MongoFixture>
 
 /// <summary>Test host pointed at the throwaway Mongo + app registry. Operators authenticate via the
 ///     email/password login flow (see QueryApiTests.RegisterOperatorAsync).</summary>
-public sealed class QueryApiFactory(string connectionString, string database, bool allowRegistration = false)
+public sealed class QueryApiFactory(string connectionString, string database, bool allowRegistration = false,
+    Action<IServiceCollection>? configureServices = null)
     : WebApplicationFactory<Program>
 {
     public const string IngestKey = "mq_test_0123456789abcdef0123456789abcdef01234567";
@@ -87,7 +88,10 @@ public sealed class QueryApiFactory(string connectionString, string database, bo
             });
         });
         builder.ConfigureTestServices(services =>
-            services.Replace(ServiceDescriptor.Singleton<IRabbitMqPublisher>(Published)));
+        {
+            services.Replace(ServiceDescriptor.Singleton<IRabbitMqPublisher>(Published));
+            configureServices?.Invoke(services);
+        });
     }
 }
 

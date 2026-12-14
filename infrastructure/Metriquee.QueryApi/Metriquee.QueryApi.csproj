@@ -12,6 +12,9 @@
              sends an Accept compatibility header the server rejects on _search. -->
         <PackageReference Include="Elastic.Clients.Elasticsearch" Version="9.5.4"/>
         <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16"/>
+        <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.25.0"/>
+        <!-- OpenIdConnect brings Microsoft.Bcl.Cryptography 10.0.2, which has a known vulnerability; use the patched one. -->
+        <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16"/>
         <PackageReference Include="MongoDB.Driver" Version="3.14.1"/>
     </ItemGroup>
 

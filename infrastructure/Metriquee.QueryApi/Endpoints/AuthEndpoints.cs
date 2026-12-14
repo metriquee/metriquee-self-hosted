@@ -1,6 +1,7 @@
 using System.Net.Mail;
 using Metriquee.QueryApi.Audit;
 using Metriquee.QueryApi.Auth;
+using Metriquee.QueryApi.Auth.Sso;
 using Metriquee.QueryApi.Common;
 using Metriquee.QueryApi.Configuration;
 using Metriquee.QueryApi.Models;
@@ -66,7 +67,7 @@ public static class AuthEndpoints
 
         auth.MapPost("/login", async Task<IResult> (
             AuthRequest? request, HttpContext http, OperatorUserStore users, OperatorSessionStore sessions,
-            LoginThrottle throttle, AuditLog audit, CancellationToken ct) =>
+            LoginThrottle throttle, SsoSettingsStore sso, AuditLog audit, CancellationToken ct) =>
         {
             if (request is null || string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
                 return ApiResults.Unauthorized("Invalid email or password.");
@@ -97,6 +98,13 @@ public static class AuthEndpoints
             {
                 await Failed("account deactivated");
                 return ApiResults.Forbidden("This account is deactivated. Ask a superadmin to reactivate it.");
+            }
+
+            // With SSO on and password sign-in kept for superadmins only, everyone else uses the provider.
+            if (user.Role != OperatorRoles.SuperAdmin && await sso.GetAsync(ct) is { Enabled: true, PasswordForEveryone: false } s)
+            {
+                await Failed("password sign-in is off");
+                return ApiResults.Forbidden($"Sign in with {s.DisplayName} instead.");
             }
 
             await users.ResetFailedLoginsAsync(email, ct);

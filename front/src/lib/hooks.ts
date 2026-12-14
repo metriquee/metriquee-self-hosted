@@ -66,6 +66,8 @@ import type {
   OperatorUser,
   SessionInfo,
   ApiToken,
+  SsoSettings,
+  SsoStatus,
   CreatedApiToken,
   UsersResponse,
 } from "./types";
@@ -96,6 +98,34 @@ export function useAuthStatus() {
   return useQuery({
     queryKey: ["auth-status"],
     queryFn: () => api.get<AuthStatus>("/api/auth/status"),
+  });
+}
+
+// Whether the sign-in screen offers single sign-on.
+export function useSsoStatus() {
+  return useQuery({
+    queryKey: ["sso-status"],
+    queryFn: () => api.get<SsoStatus>("/api/auth/sso"),
+  });
+}
+
+export function useSsoSettings(enabled: boolean) {
+  return useQuery({
+    queryKey: ["sso-settings"],
+    queryFn: ({ signal }) => api.get<SsoSettings>("/api/settings/sso", undefined, signal),
+    enabled,
+  });
+}
+
+export function useSaveSsoSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Omit<SsoSettings, "redirectUri" | "updatedAt" | "updatedBy">) =>
+      api.put<SsoSettings>("/api/settings/sso", body),
+    onSuccess: (saved) => {
+      qc.setQueryData(["sso-settings"], saved);
+      qc.invalidateQueries({ queryKey: ["sso-status"] });
+    },
   });
 }
 

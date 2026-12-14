@@ -60,6 +60,23 @@ public sealed class OperatorInviteStore(IMongoDatabase database)
         return result.ModifiedCount > 0;
     }
 
+    /// <summary>The newest open invite for an email (an SSO sign-in in invited-only mode), or null.</summary>
+    public async Task<OperatorInviteDocument?> FindOpenForEmailAsync(string kind, string email, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        return await _collection.Find(i => i.Kind == kind && i.Email == email && i.UsedAt == null && i.ExpiresAt > now)
+            .SortByDescending(i => i.CreatedAt).FirstOrDefaultAsync(ct);
+    }
+
+    /// <summary>Marks a link used by its public id. False when it was already used or has expired.</summary>
+    public async Task<bool> ConsumeByIdAsync(string id, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        var result = await _collection.UpdateOneAsync(i => i.Id == id && i.UsedAt == null && i.ExpiresAt > now,
+            Builders<OperatorInviteDocument>.Update.Set(i => i.UsedAt, now), cancellationToken: ct);
+        return result.ModifiedCount > 0;
+    }
+
     public async Task<IReadOnlyList<OperatorInviteDocument>> ListOpenAsync(string kind, CancellationToken ct)
     {
         var now = DateTime.UtcNow;

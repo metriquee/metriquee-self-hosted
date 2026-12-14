@@ -63,6 +63,7 @@ public static class AuditActions
     public const string KeyRevoked = "app.key_revoked";
     public const string RetentionChanged = "app.retention_changed";
     public const string RetentionDefaultsChanged = "settings.retention_defaults_changed";
+    public const string SsoSettingsChanged = "settings.sso_changed";
 
     public const string ChannelSecretsViewed = "alert.channel_secrets_viewed";
 
@@ -72,6 +73,7 @@ public static class AuditActions
         TokenCreated, TokenRevoked,
         UserInvited, InviteCancelled, ResetLinkCreated, RoleChanged, UserDeactivated, UserReactivated, UserDeleted,
         AppCreated, AppDeleted, KeyCreated, KeyRevoked, RetentionChanged, RetentionDefaultsChanged,
+        SsoSettingsChanged,
         ChannelSecretsViewed
     ];
 }

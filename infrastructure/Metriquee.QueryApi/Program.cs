@@ -53,6 +53,11 @@ builder.Services.AddSingleton<OperatorUserStore>();
 builder.Services.AddSingleton<BodyStore>();
 builder.Services.AddSingleton<OperatorSessionStore>();
 builder.Services.AddSingleton<ApiTokenStore>();
+builder.Services.AddSingleton<Metriquee.QueryApi.Auth.Sso.SsoSettingsStore>();
+builder.Services.AddSingleton<Metriquee.QueryApi.Auth.Sso.SsoLoginStore>();
+builder.Services.AddSingleton<Metriquee.QueryApi.Auth.Sso.OidcClient>();
+builder.Services.AddHttpClient(Metriquee.QueryApi.Auth.Sso.OidcClient.HttpClientName,
+    http => http.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddSingleton<OperatorInviteStore>();
 builder.Services.AddSingleton<LoginThrottle>();
 // Audit log: sign-ins, accounts, apps, keys, retention and secret reveals, kept one year.
@@ -125,6 +130,7 @@ app.MapMetriqueeHealth();
 app.MapPlatformMetrics();
 SystemEndpoints.MapInternal(app);
 app.MapAuthEndpoints();
+app.MapSsoEndpoints();
 app.MapUserEndpoints();
 app.MapQueryEndpoints();
 

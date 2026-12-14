@@ -226,6 +226,26 @@ services:
 Traefik sets the forwarded headers itself, and because it shares the Docker network no
 `TRUSTED_PROXIES` entry is needed.
 
+## Single sign-on (OpenID Connect)
+
+A superadmin can let people sign in with one OpenID Connect provider (Google, Microsoft Entra, Keycloak,
+Authentik…) under **Settings → Single sign-on**. SAML is not supported.
+
+1. At the provider, create a web application (confidential client) and register the redirect URI the card
+   shows: `https://<your Metriquee address>/api/auth/sso/callback`. It is built from the address the request
+   arrived on, so set up HTTPS in front first (see above) and open Settings through that address.
+2. In the card, enter the issuer URL (Google: `https://accounts.google.com`; Entra:
+   `https://login.microsoftonline.com/<tenant id>/v2.0`; Keycloak: `https://<host>/realms/<realm>`), the client
+   ID and the client secret. Saving checks the provider's discovery document; the secret is stored encrypted
+   with `SECRETS_ENCRYPTION_KEY`.
+3. Choose who may join on first sign-in: **only invited emails** (the invite's role; invite them under Users as
+   usual) or **anyone the provider signs in, as a viewer**, limited to the email domains you list. Without a
+   domain list, any account at the provider can join, which for Google means anyone.
+4. Optionally keep password sign-in for **superadmins only**, the fallback when the provider is unavailable.
+
+Accounts are matched by email; providers that report `email_verified` must have verified it. The flow is the
+authorization code flow with PKCE, and the sign-in is recorded in the audit log with method `sso`.
+
 ## Building from source
 
 Only for modifying Metriquee itself. The overlay adds the `build:` blocks back and retags the results

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { useAuthStatus, useLogin, useRegister } from "../lib/hooks";
+import { useAuthStatus, useLogin, useRegister, useSsoStatus } from "../lib/hooks";
+import { QUERY_API_BASE } from "../lib/auth";
 import { Icon } from "../components/Icon";
 import { ProblemBanner } from "../components/ui";
 import { LIMITS } from "../lib/limits";
@@ -16,6 +17,18 @@ export function AuthGate() {
   const login = useLogin();
   const register = useRegister();
   const status = useAuthStatus();
+  const sso = useSsoStatus();
+  // A failed SSO sign-in comes back as ?sso_error=…; show it once and tidy the address bar.
+  const [ssoError] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    const message = params.get("sso_error");
+    if (message) {
+      params.delete("sso_error");
+      const rest = params.toString();
+      window.history.replaceState(null, "", window.location.pathname + (rest ? `?${rest}` : ""));
+    }
+    return message;
+  });
   const registrationOpen = status.data?.registrationOpen ?? false;
   const setupRequired = status.data?.setupRequired ?? false;
 
@@ -141,6 +154,44 @@ export function AuthGate() {
               );
             })}
           </div>
+        )}
+
+        {ssoError && (
+          <div style={{ marginBottom: 14 }}>
+            <ProblemBanner error={new Error(ssoError)} />
+          </div>
+        )}
+
+        {!isRegister && sso.data?.enabled && (
+          <>
+            <a
+              href={`${QUERY_API_BASE}/api/auth/sso/start`}
+              className="btn"
+              style={{
+                width: "100%",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 8,
+                padding: "10px 0",
+                marginBottom: 14,
+                textDecoration: "none",
+                boxSizing: "border-box",
+              }}
+            >
+              Sign in with {sso.data.displayName}
+            </a>
+            <div
+              style={{
+                textAlign: "center",
+                fontSize: "var(--fs-caption)",
+                color: "var(--text-3)",
+                marginBottom: 14,
+              }}
+            >
+              or with email and password
+            </div>
+          </>
         )}
 
         <label style={labelStyle}>Email</label>

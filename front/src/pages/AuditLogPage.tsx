@@ -36,6 +36,7 @@ const ACTION_LABELS: Record<string, string> = {
   "app.key_revoked": "API key revoked",
   "app.retention_changed": "App retention changed",
   "settings.retention_defaults_changed": "Default retention changed",
+  "settings.sso_changed": "SSO settings changed",
   "alert.channel_secrets_viewed": "Channel secrets viewed",
 };
 
