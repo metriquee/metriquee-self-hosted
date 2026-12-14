@@ -9,12 +9,12 @@ namespace Metriquee.Shared.Rollups;
 /// <summary>One stored request as the rollups count it.</summary>
 public readonly record struct RollupInput(
     string? Environment, string? Release, string Route, string Method, int StatusCode, DateTime Timestamp,
-    double DurationMs, long? ResponseSizeBytes);
+    double DurationMs, long? ResponseSizeBytes, double Weight = 1);
 
 /// <summary>
 ///     Requests pre-counted per minute and per hour, so charts and totals over long ranges do not scan every
 ///     request. One document per app, environment, release, route, method, status class (1–5) and bucket:
-///     <c>Count</c>, a sparse latency histogram <c>H</c> ({ "bucket index": count }, see
+///     <c>Count</c> (a sampled request adds its weight, 1 / sample rate, so it may be fractional), a sparse latency histogram <c>H</c> ({ "bucket index": count }, see
 ///     <see cref="LatencyHistogram" />), and the response bytes <c>B</c> of the <c>BN</c> requests that
 ///     reported a size. The worker adds each request once, when it is first stored. Minute
 ///     rollups are kept 30 days; hourly ones as long as the app keeps requests.
@@ -57,7 +57,7 @@ public static class HttpRollups
         var key = Key(appId, r.Environment, r.Release, r.Route, r.Method, cls, t);
         if (!cells.TryGetValue(key, out var cell))
             cells[key] = cell = new Cell(appId, r.Environment, r.Release, r.Route, r.Method, cls, t);
-        cell.Count++;
+        cell.Count += r.Weight;
         if (r.ResponseSizeBytes is { } size)
         {
             cell.Bytes += size;
@@ -65,7 +65,7 @@ public static class HttpRollups
         }
 
         var index = LatencyHistogram.Index(r.DurationMs);
-        cell.Histogram[index] = cell.Histogram.GetValueOrDefault(index) + 1;
+        cell.Histogram[index] = cell.Histogram.GetValueOrDefault(index) + r.Weight;
     }
 
     private static string Key(string appId, string? env, string? release, string route, string method, int cls,
@@ -105,9 +105,9 @@ public static class HttpRollups
         public string Method { get; } = method;
         public int StatusClass { get; } = cls;
         public DateTime T { get; } = t;
-        public long Count { get; set; }
+        public double Count { get; set; }
         public long Bytes { get; set; }
         public long Sized { get; set; }
-        public Dictionary<int, long> Histogram { get; } = [];
+        public Dictionary<int, double> Histogram { get; } = [];
     }
 }

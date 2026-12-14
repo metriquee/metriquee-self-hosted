@@ -42,7 +42,7 @@ internal static class Agg
         return new BsonDocument
         {
             { "_id", id },
-            { "count", new BsonDocument("$sum", 1) },
+            { "count", new BsonDocument("$sum", Weight) },
             { "p", Percentile("$DurationMs") },
             { "oneXx", ClassSum(100, 199) },
             { "twoXx", ClassSum(200, 299) },
@@ -62,12 +62,21 @@ internal static class Agg
     public static StatusClasses ReadStatusClasses(BsonDocument d)
     {
         return new StatusClasses(
-            d.GetValue("oneXx", 0).ToInt64(),
-            d.GetValue("twoXx", 0).ToInt64(),
-            d.GetValue("threeXx", 0).ToInt64(),
-            d.GetValue("fourXx", 0).ToInt64(),
-            d.GetValue("fiveXx", 0).ToInt64());
+            Rounded(d.GetValue("oneXx", 0)),
+            Rounded(d.GetValue("twoXx", 0)),
+            Rounded(d.GetValue("threeXx", 0)),
+            Rounded(d.GetValue("fourXx", 0)),
+            Rounded(d.GetValue("fiveXx", 0)));
     }
+
+    /// <summary>
+    ///     How many requests one stored request stands for: 1 / the SDK's sample rate for a sampled one
+    ///     (<c>Weight</c>), else 1. Every request count sums this, so sampling does not change totals.
+    /// </summary>
+    public static readonly BsonDocument Weight = new("$ifNull", new BsonArray { "$Weight", 1 });
+
+    /// <summary>A weighted count, which may be fractional, as a whole number.</summary>
+    public static long Rounded(BsonValue v) => v.IsNumeric ? (long)Math.Round(v.ToDouble()) : 0;
 
     private static double SafeDouble(BsonValue v)
     {
@@ -94,7 +103,7 @@ internal static class Agg
                     new BsonDocument("$gte", new BsonArray { "$StatusCode", lo }),
                     new BsonDocument("$lte", new BsonArray { "$StatusCode", hi })
                 }),
-                1,
+                Weight,
                 0
             }));
     }

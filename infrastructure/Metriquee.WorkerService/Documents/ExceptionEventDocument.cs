@@ -1,3 +1,4 @@
+using Metriquee.Shared.Contracts;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
 
@@ -26,6 +27,14 @@ public sealed class ExceptionEventDocument
     public string? Path { get; set; }
     public string? Route { get; set; }
     public string? Method { get; set; }
+
+    /// <summary>The request's user and tags, plus the tags given to <c>CaptureException</c>.</summary>
+    [BsonIgnoreIfNull] public EventUser? User { get; set; }
+
+    [BsonIgnoreIfNull] public Dictionary<string, string>? Tags { get; set; }
+
+    /// <summary>Sent with <c>IMetriquee.CaptureException</c> (the app handled it) rather than unhandled.</summary>
+    public bool Handled { get; set; }
 
     /// <summary>Stable per-app grouping key (see <c>Metriquee.Shared.Exceptions.IssueKey</c>); links an
     /// occurrence to its row in <c>exception_issues</c>.</summary>

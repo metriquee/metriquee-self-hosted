@@ -1,4 +1,5 @@
 using Metriquee.QueryApi.Apps;
+using Metriquee.QueryApi.Audit;
 using Metriquee.QueryApi.Auth;
 using Metriquee.QueryApi.Configuration;
 using Metriquee.QueryApi.Endpoints;
@@ -51,8 +52,18 @@ builder.Services.AddScoped<IngestBaseUrlResolver>();
 builder.Services.AddSingleton<OperatorUserStore>();
 builder.Services.AddSingleton<BodyStore>();
 builder.Services.AddSingleton<OperatorSessionStore>();
+builder.Services.AddSingleton<ApiTokenStore>();
+builder.Services.AddSingleton<Metriquee.Shared.Uptime.UptimeStore>();
+builder.Services.AddSingleton<Metriquee.Shared.Slo.SloStore>();
+builder.Services.AddSingleton<Metriquee.QueryApi.Auth.Sso.SsoSettingsStore>();
+builder.Services.AddSingleton<Metriquee.QueryApi.Auth.Sso.SsoLoginStore>();
+builder.Services.AddSingleton<Metriquee.QueryApi.Auth.Sso.OidcClient>();
+builder.Services.AddHttpClient(Metriquee.QueryApi.Auth.Sso.OidcClient.HttpClientName,
+    http => http.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddSingleton<OperatorInviteStore>();
 builder.Services.AddSingleton<LoginThrottle>();
+// Audit log: sign-ins, accounts, apps, keys, retention and secret reveals, kept one year.
+builder.Services.AddSingleton<AuditLog>();
 
 // No CORS policy: the dashboard reaches this API same-origin, through its own
 // nginx in Docker and through the Vite proxy in dev. Browsers therefore never
@@ -67,6 +78,7 @@ builder.Services.AddScoped<MetricsReads>();
 builder.Services.AddScoped<HealthReads>();
 builder.Services.AddScoped<SearchReads>();
 builder.Services.AddScoped<LogReads>();
+builder.Services.AddScoped<SpanReads>();
 builder.Services.AddScoped<SystemLogReads>();
 // System status: checks every service, dependency and the host; one shared result every 10 s.
 builder.Services.Configure<SystemStatusSettings>(builder.Configuration.GetSection(SystemStatusSettings.SectionName));
@@ -121,8 +133,11 @@ app.MapMetriqueeHealth();
 app.MapPlatformMetrics();
 SystemEndpoints.MapInternal(app);
 app.MapAuthEndpoints();
+app.MapSsoEndpoints();
 app.MapUserEndpoints();
 app.MapQueryEndpoints();
+app.MapUptimeSloEndpoints();
+app.MapExportEndpoints();
 
 app.Run();
 return 0;

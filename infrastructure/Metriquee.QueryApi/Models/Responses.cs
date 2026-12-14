@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 using Metriquee.QueryApi.Auth;
+using Metriquee.Shared.Contracts;
 using Metriquee.Shared.Jobs;
 using Metriquee.Shared.Retention;
 
@@ -147,6 +148,36 @@ public sealed record InviteInfoResponse(string Kind, string Email, string Role, 
 public sealed record SessionView(string Id, string? UserAgent, string? Ip, DateTime CreatedAt, DateTime LastSeenAt,
     DateTime ExpiresAt, bool Current);
 
+/// <summary>A personal API token, without its value.</summary>
+public sealed record ApiTokenView(string Id, string Name, bool ReadOnly, DateTime CreatedAt, DateTime? ExpiresAt,
+    DateTime? LastUsedAt);
+
+/// <summary>A new API token. <c>Token</c> is the raw value, returned only here.</summary>
+public sealed record CreatedApiTokenResponse(ApiTokenView Info, string Token);
+
+/// <summary><c>ExpiresInDays</c>: 30, 90, 365, or null for never.</summary>
+public sealed record CreateApiTokenRequest(
+    [property: StringLength(ApiTokenStore.MaxNameLength)] string? Name, int? ExpiresInDays, bool ReadOnly);
+
+/// <summary>Whether the sign-in screen offers "Sign in with {DisplayName}".</summary>
+public sealed record SsoStatusResponse(bool Enabled, string? DisplayName);
+
+/// <summary>The SSO settings; the client secret is masked. <c>RedirectUri</c> is what to register at the provider.</summary>
+public sealed record SsoSettingsView(bool Enabled, string DisplayName, string Authority, string ClientId,
+    string? ClientSecret, string NewUsers, IReadOnlyList<string> AllowedDomains, bool PasswordForEveryone,
+    string RedirectUri, DateTime? UpdatedAt, string? UpdatedBy);
+
+/// <summary>A null or masked <c>ClientSecret</c> keeps the stored one.</summary>
+public sealed record SsoSettingsRequest(
+    bool Enabled,
+    [property: StringLength(InputLimits.Short)] string? DisplayName,
+    [property: StringLength(500)] string? Authority,
+    [property: StringLength(500)] string? ClientId,
+    [property: StringLength(2000)] string? ClientSecret,
+    [property: StringLength(InputLimits.Short)] string? NewUsers,
+    List<string>? AllowedDomains,
+    bool PasswordForEveryone = true);
+
 public sealed record OperatorUserView(string Email, string Role, bool Disabled, DateTime CreatedAt);
 
 public sealed record PendingInviteView(string Id, string Email, string Role, string CreatedBy, DateTime CreatedAt,
@@ -211,7 +242,8 @@ public record HttpListItem(
     double DurationMs,
     string TraceId,
     string? Environment = null,
-    string? Release = null);
+    string? Release = null,
+    EventUser? User = null);
 
 public sealed record HttpDetail(
     string Id,
@@ -233,7 +265,12 @@ public sealed record HttpDetail(
     string? RequestBodyStatus = null,
     string? ResponseBodyStatus = null,
     string? RequestContentType = null,
-    string? ResponseContentType = null);
+    string? ResponseContentType = null,
+    // Set by the app with IMetriquee.SetUser / SetTag.
+    EventUser? User = null,
+    IReadOnlyDictionary<string, string>? Tags = null,
+    // How many requests this sampled one stands for (1 / the SDK's sample rate); null when not sampled.
+    double? Weight = null);
 
 // One route (template, or the normalized path when no routed endpoint ran) and method.
 public sealed record EndpointAggregate(
@@ -311,7 +348,11 @@ public sealed record ExceptionOccurrence(
     string StackTrace,
     InnerExceptionView? InnerException,
     string? Environment = null,
-    string? Release = null);
+    string? Release = null,
+    EventUser? User = null,
+    IReadOnlyDictionary<string, string>? Tags = null,
+    // Sent with IMetriquee.CaptureException (the app handled it) rather than unhandled.
+    bool Handled = false);
 
 public sealed record ExceptionGroupDetail(
     ExceptionGroup Group,
@@ -344,7 +385,28 @@ public sealed record SearchHit(
 public sealed record TraceResponse(
     string TraceId,
     IReadOnlyList<HttpListItem> HttpEvents,
-    IReadOnlyList<ExceptionOccurrence> Exceptions);
+    IReadOnlyList<ExceptionOccurrence> Exceptions,
+    IReadOnlyList<SpanView> Spans);
+
+// One OpenTelemetry span of a trace. Start is the span's start; ids are W3C hex.
+public sealed record SpanView(
+    string SpanId,
+    string? ParentSpanId,
+    string Name,
+    string Kind,
+    DateTimeOffset Start,
+    double DurationMs,
+    string Status,
+    string? StatusMessage,
+    string? Service,
+    string? Scope,
+    string? Environment,
+    string? Release,
+    string? Host,
+    IReadOnlyDictionary<string, string>? Attributes,
+    IReadOnlyList<SpanEventView>? Events);
+
+public sealed record SpanEventView(DateTimeOffset Timestamp, string Name, IReadOnlyDictionary<string, string>? Attributes);
 
 // ---- Metrics ----
 public sealed record SeriesPoint(DateTimeOffset T, double? V);
@@ -406,3 +468,57 @@ public sealed record LogEntry(
 
 // GET/PUT /api/apps/{appId}/search-settings
 public sealed record SearchSettings(bool IncludeBodies);
+
+// ---- Uptime checks ----
+public sealed record UptimeCheckRequest(
+    [property: StringLength(InputLimits.Short)] string? Name,
+    [property: StringLength(2000)] string? Url,
+    [property: StringLength(8)] string? Method,
+    int? IntervalSeconds,
+    int? TimeoutSeconds,
+    int? ExpectedStatusMin,
+    int? ExpectedStatusMax,
+    [property: StringLength(200)] string? Keyword,
+    int? MaxLatencyMs,
+    bool? Enabled);
+
+/// <summary>A check with its state and uptime over the last day, week and 30 days (null: no runs then).</summary>
+public sealed record UptimeCheckView(string Id, string Name, string Url, string Method, int IntervalSeconds,
+    int TimeoutSeconds, int ExpectedStatusMin, int ExpectedStatusMax, string? Keyword, int? MaxLatencyMs,
+    bool Enabled, string Status, DateTime? StatusSince, DateTime? LastCheckedAt, int? LastStatusCode,
+    double? LastLatencyMs, string? LastError, DateTime? CertExpiresAt, double? Uptime24h, double? Uptime7d,
+    double? Uptime30d)
+{
+    public static UptimeCheckView From(Metriquee.Shared.Uptime.UptimeCheckDocument c, double? day, double? week,
+        double? month) => new(c.Id, c.Name, c.Url, c.Method, c.IntervalSeconds, c.TimeoutSeconds,
+        c.ExpectedStatusMin, c.ExpectedStatusMax, c.Keyword, c.MaxLatencyMs, c.Enabled, c.Status, c.StatusSince,
+        c.LastCheckedAt, c.LastStatusCode, c.LastLatencyMs, c.LastError, c.CertExpiresAt, day, week, month);
+}
+
+public sealed record UptimeRunView(DateTime At, bool Up, int? StatusCode, double? LatencyMs, string? Error);
+
+public sealed record UptimeOutageView(DateTime StartedAt, DateTime? EndedAt, string? Reason);
+
+public sealed record UptimeHistoryResponse(IReadOnlyList<UptimeRunView> Runs, IReadOnlyList<UptimeOutageView> Outages);
+
+// ---- SLOs ----
+public sealed record SloRequest(
+    [property: StringLength(InputLimits.Short)] string? Name,
+    [property: StringLength(InputLimits.Short)] string? Kind,
+    double? ObjectivePercent,
+    int? LatencyMs,
+    int? WindowDays,
+    [property: StringLength(500)] string? Route,
+    [property: StringLength(16)] string? Method,
+    [property: StringLength(InputLimits.Short)] string? Environment);
+
+/// <summary>One hour of the error budget chart: budget left so far in the window, and that hour's compliance.</summary>
+public sealed record SloPoint(DateTime T, double? BudgetRemainingPercent, double? CompliancePercent, double Requests);
+
+/// <summary>
+///     An SLO and how it stands over its window. <c>BurnRate1h</c>: how fast the last hour spends the budget (1 spends
+///     exactly the budget over the window). <c>Series</c> only on the single-SLO read.
+/// </summary>
+public sealed record SloView(string Id, string Name, string Kind, double ObjectivePercent, int? LatencyMs,
+    int WindowDays, string? Route, string? Method, string? Environment, double Requests, double BadRequests,
+    double? CompliancePercent, double? BudgetRemainingPercent, double? BurnRate1h, IReadOnlyList<SloPoint>? Series);

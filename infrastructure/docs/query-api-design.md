@@ -64,7 +64,17 @@ dev overlay also publishes it directly on `5001`.
 - **Operator auth** — the `mq_session` cookie (httpOnly, SameSite=Strict, Secure over HTTPS). Operators
   register / sign in with email + password (`POST /api/auth/register` | `/api/auth/login`), which sets
   it (accounts + hashed sessions live in Mongo). Missing/invalid → `401`. Writes whose `Origin` names
-  another host → `403`. This is **separate** from the ingest
+  another host → `403`. Scripts use a **personal API token** instead (`Authorization: Bearer mq_pat_…`,
+  Settings → Account; `GET|POST /api/auth/tokens`, `DELETE /api/auth/tokens/{id}`): name, expiry 30/90/365
+  days or never, and either the owner's current role or read-only (acts as a viewer, GET only). Stored as a
+  SHA-256 hash and shown once; last use is recorded; deleting the account deletes its tokens. Tokens cannot
+  manage tokens, sessions or the password (`403`), and writes made with one name it in the audit log
+  (`details.via`). At most 20 per operator. **SSO** (one OpenID Connect provider, superadmin-configured at
+  `GET|PUT /api/settings/sso`): `GET /api/auth/sso` says whether the sign-in screen offers it;
+  `/api/auth/sso/start` redirects to the provider (code flow + PKCE, state and nonce kept in `sso_logins` for
+  10 min and bound to the browser by the `mq_sso` cookie), `/api/auth/sso/callback` validates the ID token,
+  signs in (or creates the account: invited emails, or viewers from allowed domains) and redirects to `/`, or to
+  `/?sso_error=…`. This is **separate** from the ingest
   `X-Api-Key`; ingest keys cannot read the query API. `/api/auth/*`, `GET /health/live`, `/health/ready` and
   OpenAPI are unauthenticated.
 - **Tenancy / `appId`** — `appId` is a fixed GUID given at registration; it never changes, however
@@ -172,6 +182,7 @@ Common query params: `from`, `to` (UTC), `limit`, `cursor`. All responses are JS
 |---|---|---|---|---|
 | POST | `/api/logs` | `X-Api-Key` | `202 Accepted` (publishes batch) | `401` invalid key, `400` unparseable body |
 | GET | `/api/logs/config` | `X-Api-Key` | `{ version, logLevels:[{category, level}] }` with `ETag: "v<version>"`; `304` on a matching `If-None-Match` | `401` invalid key |
+| POST | `/v1/traces` (nginx: `/ingest/v1/traces`) | `X-Api-Key` | OTLP/HTTP trace export, `application/x-protobuf` or OTLP JSON, gzip allowed: `200` with an empty `ExportTraceServiceResponse` | `401` invalid key, `415` other content types, `400` malformed body, `429`/`503` with `Retry-After` |
 
 > Note: the prompt asks ingestion to return a `{accepted,rejected}` summary and skip malformed
 > *individual* events. Today the ingest API validates the envelope and enqueues the whole batch
@@ -231,7 +242,7 @@ Errors: `400` bad range, `401`, `404` unknown app, `503` storage.
 ### HTTP requests
 | Method | Path | Query | Success `200` |
 |---|---|---|---|
-| GET | `/api/apps/{appId}/http` | `from,to,path,route,method,status,minDuration,limit,cursor` | `{ items:[HttpListItem], nextCursor }` |
+| GET | `/api/apps/{appId}/http` | `from,to,path,route,method,status,minDuration,user,tag,limit,cursor` (`user` = id or email set with `IMetriquee.SetUser`, `tag` = `key:value`) | `{ items:[HttpListItem], nextCursor }` |
 | GET | `/api/apps/{appId}/http/series` | `from,to,step,route,method` | `{ step, points:[{ t, count, errors4xx, errors5xx, p50, p95, p99 }] }` |
 | GET | `/api/apps/{appId}/http/{eventId}` | — | `HttpDetail` (incl. headers + request/response bodies read from `http_bodies`) |
 | GET | `/api/apps/{appId}/endpoints` | `from,to` | `[{ route, method, count, statusClasses, errorRatePct, latencyMs{p50,p95,p99}, throughputRps, avgResponseBytes }]` |
@@ -283,9 +294,13 @@ Errors: `400` bad range, `401`, `404` unknown app, `503` storage.
 ### Trace correlation
 | Method | Path | Success `200` |
 |---|---|---|
-| GET | `/api/apps/{appId}/traces/{traceId}` | `{ traceId, httpEvents:[HttpListItem], exceptions:[ExceptionOccurrence] }` |
+| GET | `/api/apps/{appId}/traces/{traceId}` | `{ traceId, httpEvents:[HttpListItem], exceptions:[ExceptionOccurrence], spans:[SpanView] }` |
 
-Joins `http_events` + `exception_events` on `TraceId`. `404` if neither has the trace.
+Joins `http_events`, `exception_events` and `spans` on `TraceId`. `404` if none has the trace. `spans` (at most
+2000, by start time) are the OpenTelemetry spans received over OTLP: `{ spanId, parentSpanId, name, kind, start,
+durationMs, status, statusMessage, service, scope, environment, release, host, attributes, events }`. The
+dashboard draws them as a waterfall. Spans are stored in `spans` under the app's **requests** retention, with an
+`_id` from the app, trace and span ids, so an exporter's retry stores a span once.
 
 ### Logs
 | Method | Path | Query | Success `200` |
@@ -333,6 +348,36 @@ Errors: `400` (bad series/step), `401`, `404`, `503`.
 
 `current` = latest `health_events` doc (per category merged) incl. its `entries`. Errors as above.
 
+### Export (CSV / JSON)
+| Method | Path | Query | Success `200` |
+|---|---|---|---|
+| GET | `/api/apps/{appId}/http/export` | `format=csv\|json` + the `/http` list filters | file `requests-{app}-{time}.csv/json` |
+| GET | `/api/apps/{appId}/exceptions/export` | `format` + the `/exceptions` list filters | file `exceptions-…` |
+| GET | `/api/apps/{appId}/logs/export` | `format` + the `/logs` list filters | file `logs-…` |
+
+Same rows and order as the lists, streamed in pages of 1000 and capped at 100,000 rows. Every role may export
+what it can read (API tokens too). CSV is UTF-8 with a byte-order mark and CRLF rows; nested values are JSON,
+and a cell starting with `=`, `+`, `-`, `@` (other than a number) gets a leading `'` so spreadsheets do not run it.
+
+### Uptime checks and SLOs (per app; reads for everyone, changes for admins)
+| Method | Path | Body / query | Success `200` |
+|---|---|---|---|
+| GET | `/api/apps/{appId}/uptime` | | `[UptimeCheckView]`: settings, `status` (pending/up/down), last run, `certExpiresAt`, `uptime24h/7d/30d` |
+| POST / PUT | `/api/apps/{appId}/uptime[/{id}]` | `{ name, url, method: GET\|HEAD, intervalSeconds: 60–300, timeoutSeconds: 1–30, expectedStatusMin/Max, keyword?, maxLatencyMs?, enabled }` | `UptimeCheckView` |
+| DELETE | `/api/apps/{appId}/uptime/{id}` | | `204` (runs and outages go too) |
+| GET | `/api/apps/{appId}/uptime/{id}/history` | `hours` (1–720, default 24) | `{ runs:[{ at, up, statusCode, latencyMs, error }], outages:[{ startedAt, endedAt?, reason }] }` |
+| GET | `/api/apps/{appId}/slos[/{id}]` | | `[SloView]` / `SloView` with `series` (budget left after each hour) |
+| POST / PUT | `/api/apps/{appId}/slos[/{id}]` | `{ name, kind: availability\|latency, objectivePercent, latencyMs?, windowDays: 7\|14\|28\|30, route?, method?, environment? }` | `SloView` |
+| DELETE | `/api/apps/{appId}/slos/{id}` | | `204` |
+
+The worker runs the checks (`uptime_checks`; due ones are claimed, so several replicas share them), retries a
+failed run once after 5 s, stores each run (`uptime_results`) and outage (`uptime_outages`) under the app's
+**health** retention, and fires the app's `uptime-down` and `tls-expiring` (threshold: days) rules. SLOs are
+computed from the minute rollups (30 days), weighted like every count: availability = share of non-5xx, latency
+= share at or under `latencyMs` by rollup bucket (within about 7 %). Budget left = 1 − bad share / allowed
+share; burn rate = bad share / allowed share. The `slo-burn` rule (threshold: burn rate, e.g. 14.4) fires when
+both the last hour and the last 5 minutes burn that fast.
+
 ### Ingest API self-health (unauthenticated)
 | Method | Path | Success |
 |---|---|---|
@@ -350,6 +395,8 @@ Errors: `400` (bad series/step), `401`, `404`, `503`.
 |---|---|---|---|---|
 | GET | `/api/system/status` | superadmin | | `SystemStatus` (below) |
 | GET | `/api/system/logs` | superadmin | `from,to,service,minLevel,q,limit,cursor` | `{ items:[SystemLogEntry], nextCursor }` |
+| GET | `/api/system/audit` | superadmin | `from,to,actor,action,target,limit,cursor` | `{ items:[AuditEntry], nextCursor }` |
+| GET | `/api/system/audit/actions` | superadmin | | `[string]` |
 | GET | `/api/system/dead-letters` | admin | | `[{ queue, source, messages }]`; `503` without RabbitMQ |
 | POST | `/api/system/dead-letters/{queue}/requeue` | admin | | `{ requeued }` |
 
@@ -364,6 +411,12 @@ Errors: `400` (bad series/step), `401`, `404`, `503`.
   `minLevel` keeps that level and above, `q` is a case-insensitive substring of the message, category or
   exception. `SystemLogEntry`: `{ id, timestamp, service, instance, level, category, message,
   exceptionType?, exception?, eventId?, traceId? }`.
+- `/api/system/audit` reads `audit_log`: who did what, kept one year (TTL). Recorded: sign-ins (with failures and
+  their reason), sign-outs, registration, invite accept, password reset and change, session revokes, user invites,
+  role changes, (de/re)activation and deletion, app create/delete, key create/revoke, retention changes (per app and
+  defaults) and alert-channel secret reveals. The range may span 366 days; `actor` is an exact email, `action` a
+  full name (`user.role_changed`) or a group (`user`), `target` exact. `AuditEntry`: `{ id, at, action, actor?,
+  target?, details?, ip?, userAgent? }`. A failed write is logged and never fails the request.
 
 ---
 

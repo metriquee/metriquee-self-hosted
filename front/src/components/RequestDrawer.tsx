@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useHttpDetail, useTrace } from "../lib/hooks";
-import { fmtBytes, fmtClock, fmtMs, methodColor, statusColor } from "../lib/format";
+import { fmtBytes, fmtClock, fmtMs, fmtNum, methodColor, statusColor, userLabel } from "../lib/format";
 import type { BodyStatus } from "../lib/types";
 import { Icon } from "./Icon";
 import { ProblemBanner, Spinner } from "./ui";
@@ -155,6 +155,16 @@ export function RequestDrawer({ appId, eventId, onClose }: { appId: string; even
                   {data.environment && <MetaChip label="env" value={data.environment} />}
                   {data.release && <MetaChip label="release" value={data.release} />}
                   {data.host && <MetaChip label="host" value={data.host} />}
+                </div>
+              )}
+
+              {(userLabel(data.user) || data.tags || data.weight) && (
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 16 }}>
+                  {userLabel(data.user) && <MetaChip label="user" value={userLabel(data.user)!} />}
+                  {Object.entries(data.tags ?? {}).map(([k, v]) => (
+                    <MetaChip key={k} label={k} value={v} />
+                  ))}
+                  {data.weight && <MetaChip label="sampled" value={`counts as ${fmtNum(data.weight)}`} />}
                 </div>
               )}
 

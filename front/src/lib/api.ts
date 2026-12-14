@@ -20,7 +20,7 @@ export class ApiError extends Error {
 type QueryValue = string | number | boolean | null | undefined;
 export type Query = Record<string, QueryValue>;
 
-function buildUrl(path: string, query?: Query): string {
+export function buildUrl(path: string, query?: Query): string {
   const url = new URL(QUERY_API_BASE + path);
   if (query) {
     for (const [k, v] of Object.entries(query)) {

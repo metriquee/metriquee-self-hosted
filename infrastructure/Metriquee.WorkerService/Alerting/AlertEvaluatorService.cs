@@ -1,3 +1,4 @@
+using Metriquee.Shared.Slo;
 using Metriquee.Shared.Alerting;
 using Metriquee.Shared.Apps;
 using Metriquee.WorkerService.Configuration;
@@ -17,6 +18,7 @@ public sealed class AlertEvaluatorService(
     AlertRuleStore ruleStore,
     RegisteredAppStore apps,
     AlertSink sink,
+    SloStore slos,
     IMongoDatabase database,
     IOptions<AlertingWorkerSettings> options,
     ILogger<AlertEvaluatorService> logger) : BackgroundService
@@ -58,7 +60,8 @@ public sealed class AlertEvaluatorService(
     private async Task EvaluateAllAsync(AlertMetrics metrics, CancellationToken ct)
     {
         var rules = (await ruleStore.ListAsync(ct))
-            .Where(r => r.Enabled && AlertConditions.IsThreshold(r.ConditionType))
+            .Where(r => r.Enabled && (AlertConditions.IsThreshold(r.ConditionType)
+                                      || r.ConditionType == AlertConditions.SloBurn))
             .ToList();
         if (rules.Count == 0) return;
 
@@ -80,6 +83,12 @@ public sealed class AlertEvaluatorService(
     private async Task EvaluateRuleForAppAsync(
         AlertRuleDocument rule, RegisteredAppDocument app, AlertMetrics metrics, CancellationToken ct)
     {
+        if (rule.ConditionType == AlertConditions.SloBurn)
+        {
+            await EvaluateSloBurnAsync(rule, app, ct);
+            return;
+        }
+
         var windowSeconds = rule.WindowSeconds is > 0 ? rule.WindowSeconds.Value : 300;
         var to = DateTime.UtcNow;
         var from = to.AddSeconds(-windowSeconds);
@@ -140,6 +149,38 @@ public sealed class AlertEvaluatorService(
         else
             await sink.RecoverAsync(rule, dedupeKey, app.AppId, app.Name, env,
                 $"{label} recovered on {app.Name}", observed, deepLink, ct);
+    }
+
+    /// <summary>
+    ///     Fast burn: each of the app's SLOs whose error budget is spent at least <c>Threshold</c> times too fast over
+    ///     both the last hour and the last 5 minutes (the short window makes it recover quickly once fixed).
+    /// </summary>
+    private async Task EvaluateSloBurnAsync(AlertRuleDocument rule, RegisteredAppDocument app, CancellationToken ct)
+    {
+        var threshold = rule.Threshold ?? 14.4;
+        var now = DateTime.UtcNow;
+        foreach (var slo in await slos.ListAsync(app.AppId, ct))
+        {
+            if (!string.IsNullOrEmpty(rule.EnvironmentFilter) && !string.IsNullOrEmpty(slo.Environment)
+                && !string.Equals(rule.EnvironmentFilter, slo.Environment, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var hour = await slos.CountsAsync(slo, now.AddHours(-1), now, "hour", ct);
+            var five = await slos.CountsAsync(slo, now.AddMinutes(-5), now, "hour", ct);
+            var longBurn = SloMath.BurnRate(slo, hour.Sum(c => c.Total), hour.Sum(c => c.Bad));
+            var shortBurn = SloMath.BurnRate(slo, five.Sum(c => c.Total), five.Sum(c => c.Bad));
+
+            var key = $"{rule.Id}:{app.AppId}:{slo.Id}";
+            var deepLink = $"/apps/{app.AppId}/slos";
+            var observed = $"{slo.Name}: burn rate {longBurn ?? 0:0.#}× over 1h, {shortBurn ?? 0:0.#}× over 5m " +
+                           $"(objective {slo.ObjectivePercent}%)";
+            if (longBurn >= threshold && shortBurn >= threshold)
+                await sink.FireAsync(rule, key, app.AppId, app.Name, slo.Environment,
+                    $"SLO {slo.Name} is burning its error budget on {app.Name}", observed, deepLink, ct);
+            else
+                await sink.RecoverAsync(rule, key, app.AppId, app.Name, slo.Environment,
+                    $"SLO {slo.Name} burn rate is back to normal on {app.Name}", observed, deepLink, ct);
+        }
     }
 
     private static string ConditionLabel(string condition) => condition switch

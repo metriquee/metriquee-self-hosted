@@ -58,6 +58,11 @@ builder.Services.AddHostedService<SearchRetentionService>();
 
 // Threshold rule evaluation + alert delivery.
 builder.Services.AddHostedService<AlertEvaluatorService>();
+builder.Services.AddSingleton<Metriquee.Shared.Uptime.UptimeStore>();
+builder.Services.AddSingleton<Metriquee.Shared.Slo.SloStore>();
+builder.Services.AddSingleton<Metriquee.WorkerService.Uptime.IUptimeHttp, Metriquee.WorkerService.Uptime.UptimeHttp>();
+builder.Services.AddSingleton<Metriquee.WorkerService.Uptime.UptimeCheckService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<Metriquee.WorkerService.Uptime.UptimeCheckService>());
 // Alerts on Metriquee itself (platform rules) from the Query API's System status.
 builder.Services.Configure<PlatformMonitorSettings>(builder.Configuration.GetSection(PlatformMonitorSettings.SectionName));
 builder.Services.AddHttpClient(PlatformAlertMonitor.HttpClientName, http => http.Timeout = TimeSpan.FromSeconds(10));

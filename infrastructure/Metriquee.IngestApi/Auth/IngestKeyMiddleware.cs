@@ -3,7 +3,7 @@ using Metriquee.Shared.Apps;
 namespace Metriquee.IngestApi.Auth;
 
 /// <summary>
-///     First step of every ingest request (<c>/api/logs*</c>): checks <c>X-Api-Key</c> before anything reads
+///     First step of every ingest request (<c>/api/logs*</c> and OTLP <c>/v1/traces</c>): checks <c>X-Api-Key</c> before anything reads
 ///     the body, so a request without a valid key costs a header lookup and gets 401 at once. The order after
 ///     it is: per-key rate limit (429) → gzip decompression → the 10 MB limit (also on the decompressed
 ///     body, 413) → JSON parsing.
@@ -36,7 +36,8 @@ public sealed class IngestKeyMiddleware(RequestDelegate next)
 
     public async Task InvokeAsync(HttpContext http, RegisteredAppStore registry, KeyUsageTracker usage)
     {
-        if (!http.Request.Path.StartsWithSegments("/api/logs"))
+        if (!http.Request.Path.StartsWithSegments("/api/logs")
+            && !http.Request.Path.StartsWithSegments(Endpoints.OtlpEndpoints.TracesPath))
         {
             await next(http);
             return;

@@ -1,3 +1,5 @@
+using Metriquee.Shared.Slo;
+using Metriquee.Shared.Uptime;
 using Metriquee.Shared.Alerting;
 using Metriquee.Shared.Apps;
 using Metriquee.Shared.Jobs;
@@ -26,7 +28,7 @@ public sealed class AppDeleteJob(
     {
         var appId = job.AppId;
         var byApp = new BsonDocument("AppId", appId);
-        var steps = TelemetryCollections.All.Count + 4;
+        var steps = TelemetryCollections.All.Count + 5;
         var done = 0;
 
         foreach (var (collection, _, _) in TelemetryCollections.All)
@@ -56,6 +58,11 @@ public sealed class AppDeleteJob(
 
         await progress.StepAsync(done++, steps, "alert history", ct);
         await database.GetCollection<BsonDocument>(AlertHistoryStore.CollectionName).DeleteManyAsync(byApp, ct);
+
+        // Its uptime checks (their runs and outages went with the telemetry) and SLOs.
+        await progress.StepAsync(done++, steps, "uptime checks and SLOs", ct);
+        await database.GetCollection<BsonDocument>(UptimeStore.Checks).DeleteManyAsync(byApp, ct);
+        await database.GetCollection<BsonDocument>(SloStore.CollectionName).DeleteManyAsync(byApp, ct);
 
         await progress.StepAsync(done, steps, "app", ct);
         await registry.DeleteAsync(appId, ct);

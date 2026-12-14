@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { useLogCategories, useLogs, type LogFilters } from "../lib/hooks";
+import { useLogCategories, useLogs, type LogFilters, useExportUrl } from "../lib/hooks";
+import { ExportMenu } from "../components/ExportMenu";
 import { fmtDateTime, fmtNum, LOG_LEVELS, logLevelColor } from "../lib/format";
 import { useDebounced } from "../lib/useDebounced";
 import type { LogEntry } from "../lib/types";
@@ -35,6 +36,7 @@ export function LogsPage() {
   };
 
   const query = useLogs(appId, filters, live);
+  const exportUrl = useExportUrl("logs", appId, filters);
   const categories = useLogCategories(appId);
   const rows = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data]);
 
@@ -156,6 +158,9 @@ export function LogsPage() {
             Clear
           </button>
         )}
+        <div style={{ marginLeft: "auto" }}>
+          <ExportMenu url={exportUrl} />
+        </div>
       </div>
 
       <Card style={{ overflow: "hidden" }}>

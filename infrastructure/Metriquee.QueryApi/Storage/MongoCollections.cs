@@ -14,6 +14,7 @@ public sealed class MongoCollections(IMongoDatabase database)
     public const string HealthEvents = TelemetryCollections.HealthEvents;
     public const string SdkDrops = TelemetryCollections.SdkDrops;
     public const string LogEvents = TelemetryCollections.LogEvents;
+    public const string Spans = TelemetryCollections.Spans;
 
     public IMongoDatabase Database { get; } = database;
 
@@ -28,6 +29,8 @@ public sealed class MongoCollections(IMongoDatabase database)
         Database.GetCollection<ExceptionIssueReadModel>(ExceptionIssues);
 
     public IMongoCollection<LogEventReadModel> Logs => Database.GetCollection<LogEventReadModel>(LogEvents);
+
+    public IMongoCollection<SpanReadModel> SpanEvents => Database.GetCollection<SpanReadModel>(Spans);
 
     public IMongoCollection<HealthEventReadModel> Health => Database.GetCollection<HealthEventReadModel>(HealthEvents);
 }

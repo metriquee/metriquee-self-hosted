@@ -91,8 +91,15 @@ async function run() {
     await hit("POST", "/api/auth/login", { email: "dev@example.com", password: "letmein" });
     await hit("GET", "/api/demo/error");
     if (i % 2 === 0) await hit("GET", "/api/demo/nested-error");
+    // IMetriquee: user + tag on every checkout, a handled exception on the declined (odd) ones.
+    await hit("POST", "/api/demo/checkout", {
+      userId: `u-${i}`,
+      email: `user${i}@example.com`,
+      tenant: "acme",
+      amount: i % 2 ? 5000 : 10,
+    });
   }
-  log(`sent ${rounds * 5 + rounds / 2} requests`);
+  log(`sent ${rounds * 6 + rounds / 2} requests`);
 
   // ---- what the platform shows
   const endpoint = (list, method, route) => list.find((e) => e.method === method && e.route === route);
@@ -125,7 +132,7 @@ async function run() {
 
   const groups = await eventually(async () => {
     const page = await api.get(`/apps/${app.appId}/exceptions?${recentWindow()}`);
-    return page.items.length >= 2 ? page.items : null;
+    return page.items.length >= 3 ? page.items : null;
   });
   const invalidOp = groups?.find((g) => g.type === "System.InvalidOperationException");
   const nested = groups?.find((g) => g.type === "System.ApplicationException");
@@ -135,6 +142,52 @@ async function run() {
     const detail = await api.get(`/apps/${app.appId}/exceptions/${nested.groupId}?${recentWindow()}`);
     check(detail.occurrences[0]?.innerException?.type === "System.FormatException", "the inner exception is kept");
   }
+
+  // 3.1 IMetriquee: the handled exception carries the request's user and tags; requests filter by them.
+  const declined = groups?.find((g) => g.type.endsWith("PaymentDeclinedException"));
+  check(declined?.count === rounds / 2, "CaptureException sends handled exceptions", JSON.stringify(declined));
+  if (declined) {
+    const occ = (await api.get(`/apps/${app.appId}/exceptions/${declined.groupId}?${recentWindow()}`)).occurrences[0];
+    check(
+      occ?.handled === true && occ.user?.id?.startsWith("u-") && occ.tags?.tenant === "acme" && occ.tags?.provider === "sample-pay",
+      "a captured exception has its user, request tag and own tag",
+      JSON.stringify(occ),
+    );
+  }
+  const tagged = await api.get(`/apps/${app.appId}/http?${recentWindow()}&tag=tenant:acme`);
+  check(tagged.items.length === rounds, "requests filter by tag", tagged.items.length);
+  const byUser = await api.get(`/apps/${app.appId}/http?${recentWindow()}&user=user3@example.com`);
+  check(byUser.items.length === 1 && byUser.items[0].statusCode === 422, "requests filter by user");
+
+  // 3.3 OpenTelemetry: the SDK's spans arrive over OTLP and join the trace of the request's HTTP events.
+  check((await hit("GET", "/api/demo/chain")) === 200, "the chained request succeeds");
+  const traceOf = async (route, method, minSpans) =>
+    eventually(async () => {
+      const page = await api.get(
+        `/apps/${app.appId}/http?${recentWindow()}&route=${encodeURIComponent(route)}&method=${method}`,
+      );
+      const traceId = page.items[0]?.traceId;
+      if (!traceId) return null;
+      const trace = await api.get(`/apps/${app.appId}/traces/${traceId}`).catch(() => null);
+      return trace && trace.spans.length >= minSpans ? trace : null;
+    }, 90);
+  const chain = await traceOf("/api/demo/chain", "GET", 5);
+  check(!!chain, "OpenTelemetry spans arrive over OTLP", JSON.stringify(chain?.spans?.map((s) => s.name)));
+  if (chain) {
+    const root = chain.spans.find((s) => s.kind === "server" && s.parentSpanId === null);
+    const calls = chain.spans.filter((s) => s.kind === "client" && s.parentSpanId === root?.spanId);
+    const served = chain.spans.filter((s) => s.kind === "server" && calls.some((c) => c.spanId === s.parentSpanId));
+    check(root?.name === "GET /api/demo/chain", "the request is the root span", root?.name);
+    check(calls.length === 2 && served.length === 2, "HttpClient calls propagate traceparent to the called requests",
+      JSON.stringify(chain.spans.map((s) => [s.kind, s.name, s.parentSpanId])));
+    check(chain.httpEvents.length === 3, "the trace joins the three requests' HTTP events", chain.httpEvents.length);
+    check(chain.spans.every((s) => s.service === "metriquee-sample-api" && s.host === "sample-api-docker"),
+      "spans carry the service name and host", JSON.stringify(chain.spans[0]));
+  }
+  const checkout = await traceOf("/api/demo/checkout", "POST", 2);
+  const charge = checkout?.spans.find((s) => s.name === "charge card");
+  check(!!charge && checkout.spans.some((s) => s.spanId === charge.parentSpanId && s.kind === "server"),
+    "the app's own ActivitySource span sits under its request", JSON.stringify(checkout?.spans));
 
   const received = await eventually(async () => {
     const payloads = await (await fetch(`${sample}/webhooks/alerts`)).json();

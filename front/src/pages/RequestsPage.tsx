@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
-import { useHttpList, type HttpFilters } from "../lib/hooks";
+import { useHttpList, type HttpFilters, useExportUrl } from "../lib/hooks";
+import { ExportMenu } from "../components/ExportMenu";
 import { durColor, fmtClock, fmtMs, fmtNum, methodColor, statusColor } from "../lib/format";
 import type { HttpListItem } from "../lib/types";
 import { RequestDrawer } from "../components/RequestDrawer";
@@ -20,6 +21,10 @@ export function RequestsPage() {
 
   const [pathInput, setPathInput] = useState(searchParams.get("path") ?? "");
   const [pathFilter, setPathFilter] = useState(searchParams.get("path") ?? "");
+  const [userInput, setUserInput] = useState(searchParams.get("user") ?? "");
+  const [userFilter, setUserFilter] = useState(searchParams.get("user") ?? "");
+  const [tagInput, setTagInput] = useState(searchParams.get("tag") ?? "");
+  const [tagFilter, setTagFilter] = useState(searchParams.get("tag") ?? "");
   const route = searchParams.get("route") ?? "";
   const [method, setMethod] = useState(searchParams.get("method") ?? "all");
   const [status, setStatus] = useState("all");
@@ -32,6 +37,18 @@ export function RequestsPage() {
     const t = setTimeout(() => setPathFilter(pathInput.trim()), 350);
     return () => clearTimeout(t);
   }, [pathInput]);
+  useEffect(() => {
+    const t = setTimeout(() => setUserFilter(userInput.trim()), 350);
+    return () => clearTimeout(t);
+  }, [userInput]);
+  // A tag filter is sent only once it looks like key:value.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const v = tagInput.trim();
+      setTagFilter(v === "" || v.indexOf(":") > 0 ? v : "");
+    }, 350);
+    return () => clearTimeout(t);
+  }, [tagInput]);
 
   const filters: HttpFilters = {
     path: pathFilter || undefined,
@@ -39,9 +56,12 @@ export function RequestsPage() {
     method: method === "all" ? undefined : method,
     status: status === "all" ? undefined : status,
     minDuration: slowOnly ? 1000 : undefined,
+    user: userFilter || undefined,
+    tag: tagFilter || undefined,
   };
 
   const query = useHttpList(appId, filters);
+  const exportUrl = useExportUrl("http", appId, filters);
   const rows = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data]);
 
   const sorted = useMemo(() => {
@@ -91,11 +111,14 @@ export function RequestsPage() {
   const clearFilters = () => {
     clearRoute();
     setPathInput("");
+    setUserInput("");
+    setTagInput("");
     setMethod("all");
     setStatus("all");
     setSlowOnly(false);
   };
-  const hasFilter = !!pathFilter || !!route || method !== "all" || status !== "all" || slowOnly;
+  const hasFilter =
+    !!pathFilter || !!route || !!userFilter || !!tagFilter || method !== "all" || status !== "all" || slowOnly;
 
   return (
     <div style={{ padding: "18px 22px 40px" }}>
@@ -117,6 +140,21 @@ export function RequestsPage() {
             style={{ width: "100%", padding: "7px 10px 7px 31px", fontSize: "var(--fs-caption)" }}
           />
         </div>
+        <input
+          value={userInput}
+          onChange={(e) => setUserInput(e.target.value)}
+          placeholder="User id or email…"
+          aria-label="Filter by user id or email"
+          style={{ width: 170, padding: "7px 10px", fontSize: "var(--fs-caption)" }}
+        />
+        <input
+          value={tagInput}
+          onChange={(e) => setTagInput(e.target.value)}
+          placeholder="Tag key:value…"
+          aria-label="Filter by tag, as key:value"
+          className="mono"
+          style={{ width: 150, padding: "7px 10px", fontSize: "var(--fs-caption)" }}
+        />
         {route && (
           <span
             className="mono"
@@ -167,6 +205,9 @@ export function RequestsPage() {
             Clear
           </button>
         )}
+        <div style={{ marginLeft: "auto" }}>
+          <ExportMenu url={exportUrl} />
+        </div>
       </div>
 
       <Card style={{ overflow: "hidden" }}>

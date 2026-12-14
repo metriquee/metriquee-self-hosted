@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAddComment, useExceptionGroup, useMe, useRole, useUpdateIssue } from "../lib/hooks";
-import { exceptionLevelColor, fmtDateTime, fmtNum, relTime } from "../lib/format";
+import { exceptionLevelColor, fmtDateTime, fmtNum, relTime, userLabel } from "../lib/format";
 import type { InnerExceptionView } from "../lib/types";
 import { Icon } from "../components/Icon";
 import { Card, ProblemBanner, Skeleton } from "../components/ui";
@@ -286,9 +286,14 @@ export function ExceptionDetailPage() {
                   {relTime(o.timestamp)}
                 </span>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", flex: 1, minWidth: 0 }}>
+                  {o.handled && <TagChip label="handled" value="captured" />}
                   {o.environment && <TagChip label="env" value={o.environment} />}
                   {o.release && <TagChip label="release" value={o.release} />}
-                  {!o.environment && !o.release && (
+                  {userLabel(o.user) && <TagChip label="user" value={userLabel(o.user)!} />}
+                  {Object.entries(o.tags ?? {}).map(([k, v]) => (
+                    <TagChip key={k} label={k} value={v} />
+                  ))}
+                  {!o.environment && !o.release && !o.handled && !userLabel(o.user) && !o.tags && (
                     <span style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>—</span>
                   )}
                 </div>

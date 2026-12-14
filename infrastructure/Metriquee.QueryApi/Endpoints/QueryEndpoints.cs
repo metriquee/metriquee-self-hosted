@@ -1,4 +1,5 @@
 using Metriquee.QueryApi.Apps;
+using Metriquee.QueryApi.Audit;
 using Metriquee.QueryApi.Auth;
 using Metriquee.QueryApi.Common;
 using Metriquee.QueryApi.Configuration;
@@ -47,8 +48,8 @@ public static class QueryEndpoints
         // string) is in this response only; the registry keeps just its hash. The app-registry event makes
         // the ingest API accept the key at once.
         api.MapPost("/apps", async Task<IResult> (
-            RegisterAppRequest? request, RegisteredAppStore store, PlatformSettingsStore settings,
-            AppRegistryEvents events, IngestBaseUrlResolver ingest, CancellationToken ct) =>
+            RegisterAppRequest? request, HttpContext http, RegisteredAppStore store, PlatformSettingsStore settings,
+            AppRegistryEvents events, IngestBaseUrlResolver ingest, AuditLog audit, CancellationToken ct) =>
         {
             if (request is null || string.IsNullOrWhiteSpace(request.Name))
                 return ApiResults.BadRequest("Field 'name' is required.");
@@ -59,6 +60,8 @@ public static class QueryEndpoints
             var env = string.IsNullOrWhiteSpace(request.Env) ? "prod" : request.Env.Trim();
             var (doc, rawKey) = await store.RegisterAsync(request.Name.Trim(), env, retention, ct);
             await events.PublishAsync(doc.AppId, AppRegistryChanges.AppCreated, ct);
+            await audit.WriteAsync(http, AuditActions.AppCreated, doc.AppId,
+                new Dictionary<string, string?> { ["name"] = doc.Name, ["key"] = doc.Keys[0].KeyId });
 
             return Results.Created($"/api/apps/{doc.AppId}", new RegisterAppResponse(
                 doc.AppId, doc.Name, doc.Env, IngestKeyView.From(doc.Keys[0]),
@@ -77,25 +80,30 @@ public static class QueryEndpoints
         // Add a key to the app (the first step of a manual rotation: new key -> update the app -> revoke
         // the old key). As at registration, the full key is in this response only.
         api.MapPost("/apps/{appId}/keys", async Task<IResult> (
-            string appId, RegisteredAppStore store, AppRegistryEvents events, IngestBaseUrlResolver ingest,
-            CancellationToken ct) =>
+            string appId, HttpContext http, RegisteredAppStore store, AppRegistryEvents events,
+            IngestBaseUrlResolver ingest, AuditLog audit, CancellationToken ct) =>
         {
             var created = await store.CreateKeyAsync(appId, ct);
             if (created is not { } c) return ApiResults.NotFound($"No registered app '{appId}'.");
 
             await events.PublishAsync(appId, AppRegistryChanges.KeyCreated, ct);
+            await audit.WriteAsync(http, AuditActions.KeyCreated, appId,
+                new Dictionary<string, string?> { ["key"] = c.Key.KeyId, ["prefix"] = c.Key.Prefix });
             return Results.Created($"/api/apps/{appId}/keys/{c.Key.KeyId}", new CreatedKeyResponse(
                 IngestKeyView.From(c.Key), ConnectionStrings.Build(ingest.Resolve(), c.RawKey)));
         }).RequireRole(OperatorRoles.Admin);
 
         // Revoke one key. It stops working at once; the app's other keys keep working.
         api.MapDelete("/apps/{appId}/keys/{keyId}", async Task<IResult> (
-            string appId, string keyId, RegisteredAppStore store, AppRegistryEvents events, CancellationToken ct) =>
+            string appId, string keyId, HttpContext http, RegisteredAppStore store, AppRegistryEvents events,
+            AuditLog audit, CancellationToken ct) =>
         {
             var key = await store.RevokeKeyAsync(appId, keyId, ct);
             if (key is null) return ApiResults.NotFound($"No key '{keyId}' on app '{appId}'.");
 
             await events.PublishAsync(appId, AppRegistryChanges.KeyRevoked, ct);
+            await audit.WriteAsync(http, AuditActions.KeyRevoked, appId,
+                new Dictionary<string, string?> { ["key"] = key.KeyId, ["prefix"] = key.Prefix });
             return Results.Ok(IngestKeyView.From(key));
         }).RequireRole(OperatorRoles.Admin);
 
@@ -117,8 +125,8 @@ public static class QueryEndpoints
         // "deleting" while a worker job removes its data (Mongo, search, alert rules and history), then the
         // app itself. 202 with the job, whose progress the app list shows.
         api.MapDelete("/apps/{appId}", async Task<IResult> (
-            string appId, string? confirm, RegisteredAppStore store, JobStore jobs, AppRegistryEvents events,
-            CancellationToken ct) =>
+            string appId, string? confirm, HttpContext http, RegisteredAppStore store, JobStore jobs,
+            AppRegistryEvents events, AuditLog audit, CancellationToken ct) =>
         {
             var app = store.ByAppId(appId);
             if (app is null) return ApiResults.NotFound($"No registered app '{appId}'.");
@@ -131,6 +139,7 @@ public static class QueryEndpoints
 
             await store.MarkDeletingAsync(appId, ct);
             await events.PublishAsync(appId, AppRegistryChanges.AppDeleted, ct);
+            await audit.WriteAsync(http, AuditActions.AppDeleted, appId, new Dictionary<string, string?> { ["name"] = app.Name });
             var job = await jobs.EnqueueAsync(JobTypes.AppDelete, appId, ct);
             return Results.Accepted($"/api/jobs/{job.Id}", JobView.From(job));
         }).RequireRole(OperatorRoles.Admin);
@@ -150,8 +159,8 @@ public static class QueryEndpoints
         });
 
         api.MapPut("/apps/{appId}/retention", async Task<IResult> (
-            string appId, RetentionView? request, RegisteredAppStore store, JobStore jobs, AppRegistryEvents events,
-            CancellationToken ct) =>
+            string appId, RetentionView? request, HttpContext http, RegisteredAppStore store, JobStore jobs,
+            AppRegistryEvents events, AuditLog audit, CancellationToken ct) =>
         {
             if (request is null) return ApiResults.BadRequest("A retention is required.");
             var retention = request.ToPolicy();
@@ -163,6 +172,7 @@ public static class QueryEndpoints
                 return Results.Ok(new AppRetentionResponse(RetentionView.From(retention), null));
 
             await events.PublishAsync(appId, AppRegistryChanges.SettingsChanged, ct);
+            await audit.WriteAsync(http, AuditActions.RetentionChanged, appId, RetentionChanges(c.Before.Retention, retention));
             var job = await jobs.EnqueueAsync(JobTypes.RetentionApply, appId, ct);
             return Results.Ok(new AppRetentionResponse(RetentionView.From(retention), JobView.From(job)));
         }).RequireRole(OperatorRoles.Admin);
@@ -172,13 +182,17 @@ public static class QueryEndpoints
             Results.Ok(RetentionView.From(await settings.RetentionDefaultsAsync(ct))));
 
         api.MapPut("/settings/retention-defaults", async Task<IResult> (
-            RetentionView? request, PlatformSettingsStore settings, CancellationToken ct) =>
+            RetentionView? request, HttpContext http, PlatformSettingsStore settings, AuditLog audit,
+            CancellationToken ct) =>
         {
             if (request is null) return ApiResults.BadRequest("A retention is required.");
             var retention = request.ToPolicy();
             if (!retention.IsValid) return ApiResults.BadRequest(RetentionError);
 
+            var before = await settings.RetentionDefaultsAsync(ct);
             await settings.SetRetentionDefaultsAsync(retention, ct);
+            if (before.ChangedFrom(retention).Count > 0)
+                await audit.WriteAsync(http, AuditActions.RetentionDefaultsChanged, null, RetentionChanges(before, retention));
             return Results.Ok(RetentionView.From(retention));
         }).RequireRole(OperatorRoles.Admin);
 
@@ -267,32 +281,108 @@ public static class QueryEndpoints
         });
     }
 
+    // "Http: 7 → 30 days" per changed kind, for the audit log.
+    private static Dictionary<string, string?> RetentionChanges(RetentionPolicy before, RetentionPolicy after) =>
+        before.ChangedFrom(after).ToDictionary(k => k.ToString(),
+            k => $"{Days(before.DaysFor(k))} → {Days(after.DaysFor(k))}");
+
+    private static string Days(int? days) => days is { } d ? $"{d} days" : "no limit";
+
     private static readonly string RetentionError =
         $"Each retention must be a number of days from {RetentionPolicy.MinDays} to {RetentionPolicy.MaxDays}, or null for no limit.";
+
+    /// <summary>The request list's <c>status</c> and <c>tag</c> filters (shared with its export).</summary>
+    internal static bool TryHttpFilters(string? status, string? tag, out StatusFilter? statusFilter,
+        out (string, string)? tagFilter, out IResult error)
+    {
+        statusFilter = null;
+        tagFilter = null;
+        error = Results.Empty;
+        if (!string.IsNullOrEmpty(status))
+        {
+            if (!StatusFilter.TryParse(status, out var parsed, out var statusError))
+            {
+                error = ApiResults.BadRequest(statusError!);
+                return false;
+            }
+
+            statusFilter = parsed;
+        }
+
+        // tag=key:value matches requests carrying that tag (IMetriquee.SetTag).
+        if (!string.IsNullOrEmpty(tag))
+        {
+            var colon = tag.IndexOf(':');
+            if (colon <= 0 || !EventContext.IsSafeKey(tag[..colon]))
+            {
+                error = ApiResults.BadRequest("Parameter 'tag' must look like key:value.");
+                return false;
+            }
+
+            tagFilter = (tag[..colon], tag[(colon + 1)..]);
+        }
+
+        return true;
+    }
+
+    /// <summary>The log list's level and property filters (shared with its export).</summary>
+    internal static bool TryLogFilters(string? level, string? minLevel, string[]? prop,
+        out IReadOnlyList<string>? levels, out IReadOnlyList<(string, string)> properties, out IResult error)
+    {
+        levels = null;
+        properties = [];
+        error = Results.Empty;
+        if (!string.IsNullOrWhiteSpace(level))
+        {
+            var parsed = level.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(l => (Raw: l, Level: LogLevels.Normalize(l))).ToList();
+            if (parsed.FirstOrDefault(p => p.Level is null) is { Raw: { } bad })
+            {
+                error = ApiResults.BadRequest($"Unknown level '{bad}'.");
+                return false;
+            }
+
+            levels = parsed.Select(p => p.Level!).Distinct().ToList();
+        }
+        else if (!string.IsNullOrWhiteSpace(minLevel))
+        {
+            if (LogLevels.Normalize(minLevel) is not { } min)
+            {
+                error = ApiResults.BadRequest($"Unknown level '{minLevel}'.");
+                return false;
+            }
+
+            levels = LogLevels.AtLeast(min);
+        }
+
+        if (!LogReads.TryParseProperties(prop, out var props, out var propError))
+        {
+            error = ApiResults.BadRequest(propError!);
+            return false;
+        }
+
+        properties = props;
+        return true;
+    }
 
     private static void MapHttp(RouteGroupBuilder api)
     {
         api.MapGet("/apps/{appId}/http", async Task<IResult> (
             string appId, string? from, string? to, string? path, string? route, string? method, string? status,
-            double? minDuration, string? env, string? release, string? cursor, int? limit,
+            double? minDuration, string? env, string? release, string? user, string? tag, string? cursor, int? limit,
             AppRegistry registry, HttpReads http, IOptions<QueryLimitsSettings> limits, CancellationToken ct) =>
         {
             if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
             if (!TryRange(from, to, limits.Value, out var range, out var rangeError)) return rangeError;
 
-            StatusFilter? statusFilter = null;
-            if (!string.IsNullOrEmpty(status))
-            {
-                if (!StatusFilter.TryParse(status, out var parsed, out var statusError))
-                    return ApiResults.BadRequest(statusError!);
-                statusFilter = parsed;
-            }
+            if (!TryHttpFilters(status, tag, out var statusFilter, out var tagFilter, out var filterError))
+                return filterError;
 
             Cursor? keyset = null;
             if (Cursor.TryDecode(cursor, out var c)) keyset = c;
 
             var page = await http.ListAsync(resolved.AppId, range, path, route, method, statusFilter, minDuration,
-                keyset, ResolveLimit(limit, limits.Value), ct, env, release);
+                keyset, ResolveLimit(limit, limits.Value), ct, env, release, user, tagFilter);
             return Results.Ok(page);
         });
 
@@ -430,17 +520,19 @@ public static class QueryEndpoints
     {
         api.MapGet("/apps/{appId}/traces/{traceId}", async Task<IResult> (
             string appId, string traceId,
-            AppRegistry registry, HttpReads http, ExceptionReads exceptions, CancellationToken ct) =>
+            AppRegistry registry, HttpReads http, ExceptionReads exceptions, SpanReads spans, CancellationToken ct) =>
         {
             if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
 
+            // W3C trace ids are lowercase hex; a pasted id in capitals still finds its spans.
             var httpEvents = await http.ByTraceAsync(resolved.AppId, traceId, ct);
             var exceptionEvents = await exceptions.ByTraceAsync(resolved.AppId, traceId, ct);
+            var traceSpans = await spans.ByTraceAsync(resolved.AppId, traceId.ToLowerInvariant(), ct);
 
-            if (httpEvents.Count == 0 && exceptionEvents.Count == 0)
+            if (httpEvents.Count == 0 && exceptionEvents.Count == 0 && traceSpans.Count == 0)
                 return ApiResults.NotFound($"No events for traceId '{traceId}'.");
 
-            return Results.Ok(new TraceResponse(traceId, httpEvents, exceptionEvents));
+            return Results.Ok(new TraceResponse(traceId, httpEvents, exceptionEvents, traceSpans));
         });
     }
 
@@ -492,24 +584,8 @@ public static class QueryEndpoints
             if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
             if (!TryRange(from, to, limits.Value, out var range, out var rangeError)) return rangeError;
 
-            IReadOnlyList<string>? levels = null;
-            if (!string.IsNullOrWhiteSpace(level))
-            {
-                var parsed = level.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                    .Select(l => (Raw: l, Level: LogLevels.Normalize(l))).ToList();
-                if (parsed.FirstOrDefault(p => p.Level is null) is { Raw: { } bad })
-                    return ApiResults.BadRequest($"Unknown level '{bad}'.");
-                levels = parsed.Select(p => p.Level!).Distinct().ToList();
-            }
-            else if (!string.IsNullOrWhiteSpace(minLevel))
-            {
-                if (LogLevels.Normalize(minLevel) is not { } min)
-                    return ApiResults.BadRequest($"Unknown level '{minLevel}'.");
-                levels = LogLevels.AtLeast(min);
-            }
-
-            if (!LogReads.TryParseProperties(prop, out var properties, out var propError))
-                return ApiResults.BadRequest(propError!);
+            if (!TryLogFilters(level, minLevel, prop, out var levels, out var properties, out var filterError))
+                return filterError;
 
             Cursor? keyset = null;
             if (Cursor.TryDecode(cursor, out var c)) keyset = c;

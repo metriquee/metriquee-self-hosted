@@ -34,6 +34,7 @@ public sealed class BatchLogReceivedConsumer(
     private const string HealthEventsCollection = TelemetryCollections.HealthEvents;
     private const string SdkDropsCollection = TelemetryCollections.SdkDrops;
     private const string LogEventsCollection = TelemetryCollections.LogEvents;
+    private const string SpansCollection = TelemetryCollections.Spans;
 
     // Text a log entry contributes to full-text search: message, properties and the exception, capped.
     private const int MaxLogSearchText = 16 * 1024;
@@ -53,13 +54,14 @@ public sealed class BatchLogReceivedConsumer(
         var appId = batch.AppId;
         // Per batch, so Debug: at Information they would fill the console and system_logs under load.
         logger.LogDebug(
-            "Processing batch from app {AppId}: {Http} http, {Exception} exception, {Metrics} metrics, {Health} health, {Logs} log",
+            "Processing batch from app {AppId}: {Http} http, {Exception} exception, {Metrics} metrics, {Health} health, {Logs} log, {Spans} span",
             appId,
             batch.HttpEvents.Count,
             batch.ExceptionEvents.Count,
             batch.MetricsEvents.Count,
             batch.HealthEvents.Count,
-            batch.LogEvents.Count);
+            batch.LogEvents.Count,
+            batch.Spans.Count);
 
         // The batch is stored under the app's retention. A batch of an app that is deleted or being deleted
         // (its batches were still queued) is dropped, or it would outlive the deletion.
@@ -97,12 +99,15 @@ public sealed class BatchLogReceivedConsumer(
         var logs = batch.LogEvents.Count > 0
             ? ProcessLogEvents(appId, tags, messageKey, batch.LogEvents, search, ct)
             : Task.CompletedTask;
+        var spans = batch.Spans.Count > 0
+            ? ProcessSpans(appId, tags, batch.Spans, ct)
+            : Task.CompletedTask;
         var drops = batch.DroppedEvents is > 0
             ? RecordDroppedEvents(batch, messageKey, retention, ct)
             : Task.CompletedTask;
         try
         {
-            await Task.WhenAll(http, exceptions, metrics, health, logs, drops);
+            await Task.WhenAll(http, exceptions, metrics, health, logs, spans, drops);
         }
         finally
         {
@@ -145,6 +150,9 @@ public sealed class BatchLogReceivedConsumer(
                 ResponseBody = TruncateToUtf8Bytes(events[i].ResponseBody, MaxStoredBodyBytes)
             };
             var docId = EventId(appId, messageKey, "http", i, e.Id);
+            var user = EventContext.User(e.User);
+            var eventTags = EventContext.Tags(e.Tags);
+            var context = EventContext.SearchText(user, eventTags);
 
             // Bodies live in their own collection under the event's _id, so list queries on
             // http_events never load them; the detail view reads them by id.
@@ -180,7 +188,10 @@ public sealed class BatchLogReceivedConsumer(
                 ResponseBodyStatus = KnownStatus(e.ResponseBodyStatus),
                 RequestContentType = Short(e.RequestContentType),
                 ResponseContentType = Short(e.ResponseContentType),
-                TraceId = e.TraceId
+                TraceId = e.TraceId,
+                User = user,
+                Tags = eventTags,
+                Weight = EventContext.Weight(e.SampleRate)
             });
 
             var headersNormalized =
@@ -201,8 +212,8 @@ public sealed class BatchLogReceivedConsumer(
                 DurationMs = e.DurationMs,
                 // Bodies go to the search index only while the app allows it; they are stored in http_bodies either way.
                 SearchText = tags.IncludeBodiesInSearch
-                    ? $"headers: {headersNormalized} request: {e.RequestBody} response: {e.ResponseBody}"
-                    : $"headers: {headersNormalized}"
+                    ? $"{context} headers: {headersNormalized} request: {e.RequestBody} response: {e.ResponseBody}"
+                    : $"{context} headers: {headersNormalized}"
             });
         }
 
@@ -225,7 +236,8 @@ public sealed class BatchLogReceivedConsumer(
 
         var (minute, hour) = HttpRollups.Upserts(appId,
             documents.Where(d => claimed.Contains(d.Id)).Select(d => new RollupInput(d.Environment, d.Release,
-                d.Route, d.Method, d.StatusCode, d.Timestamp.UtcDateTime, d.DurationMs, d.ResponseSizeBytes)),
+                d.Route, d.Method, d.StatusCode, d.Timestamp.UtcDateTime, d.DurationMs, d.ResponseSizeBytes,
+                d.Weight ?? 1)),
             tags.Retention);
         try
         {
@@ -291,6 +303,8 @@ public sealed class BatchLogReceivedConsumer(
         {
             var docId = EventId(appId, messageKey, "exception", i, e.Id);
             var issueKey = IssueKey.Compute(appId, e.Type, e.Message, e.StackTrace);
+            var user = EventContext.User(e.User);
+            var eventTags = EventContext.Tags(e.Tags);
 
             searchDocs.Add(new LogSearchDocument
             {
@@ -306,7 +320,7 @@ public sealed class BatchLogReceivedConsumer(
                 Method = e.Method,
                 ExceptionType = e.Type,
                 ExceptionMessage = e.Message,
-                SearchText = $"{e.Type} {e.Message}"
+                SearchText = $"{e.Type} {e.Message} {EventContext.SearchText(user, eventTags)}"
             });
 
             return new ExceptionEventDocument
@@ -326,6 +340,9 @@ public sealed class BatchLogReceivedConsumer(
                 Path = e.Path,
                 Route = e.Path is null ? null : Routes.Of(e.Route, e.Path),
                 Method = e.Method,
+                User = user,
+                Tags = eventTags,
+                Handled = e.Handled,
                 IssueKey = issueKey
             };
         }).ToList();
@@ -631,6 +648,41 @@ public sealed class BatchLogReceivedConsumer(
         search.Start(searchDocs); // indexed while the Mongo writes below run
         await InsertNewAsync(LogEventsCollection, documents, d => d.Id, ct);
     }
+
+    // OTLP spans. The _id comes from the app, trace and span ids, so an exporter's retry stores a span once.
+    private async Task ProcessSpans(string appId, ResourceTags tags, List<SpanDto> spans, CancellationToken ct)
+    {
+        var documents = spans.Select(s => new SpanDocument
+        {
+            Id = SpanId(appId, s.TraceId, s.SpanId),
+            AppId = appId,
+            ExpireAt = tags.Retention.ExpireAt(RetentionKind.Http, s.StartTime),
+            Environment = tags.Environment,
+            Release = tags.Release,
+            Host = tags.Host,
+            TraceId = s.TraceId,
+            SpanId = s.SpanId,
+            ParentSpanId = s.ParentSpanId,
+            Name = s.Name,
+            Kind = s.Kind,
+            Timestamp = s.StartTime,
+            DurationMs = s.DurationMs,
+            Status = s.Status,
+            StatusMessage = s.StatusMessage,
+            Service = s.Service,
+            Scope = s.Scope,
+            Attributes = s.Attributes?.ToDictionary(),
+            Events = s.Events?.Select(e => new SpanEventDocument
+            {
+                Timestamp = e.Timestamp, Name = e.Name, Attributes = e.Attributes?.ToDictionary()
+            }).ToList()
+        }).ToList();
+
+        await InsertNewAsync(SpansCollection, documents, d => d.Id, ct);
+    }
+
+    internal static ObjectId SpanId(string appId, string traceId, string spanId) =>
+        new(SHA256.HashData(Encoding.UTF8.GetBytes($"{appId}:span:{traceId}:{spanId}")).AsSpan(0, 12).ToArray());
 
     // Property names become Mongo field names: no empty names, '$' prefixes or dots.
     private static bool IsSafeFieldName(string name) =>

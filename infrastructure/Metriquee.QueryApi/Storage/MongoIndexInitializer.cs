@@ -52,6 +52,11 @@ internal sealed class MongoIndexInitializer(MongoCollections collections, ILogge
                 Asc("AppId", Asc("Level"), Desc("Timestamp")),
                 Asc("AppId", Asc("Category"), Desc("Timestamp")));
 
+            // Spans are read per trace.
+            await CreateAsync(db, MongoCollections.Spans, cancellationToken,
+                Asc("AppId", Asc("TraceId")),
+                Asc("AppId", Desc("Timestamp")));
+
             // Rollups are read per app and time range.
             await CreateAsync(db, HttpRollups.Minute, cancellationToken, Asc("AppId", Asc("T")));
             await CreateAsync(db, HttpRollups.Hour, cancellationToken, Asc("AppId", Asc("T")));
@@ -79,6 +84,19 @@ internal sealed class MongoIndexInitializer(MongoCollections collections, ILogge
             await db.GetCollection<BsonDocument>(Auth.OperatorInviteStore.CollectionName).Indexes.CreateOneAsync(
                 new CreateIndexModel<BsonDocument>(new BsonDocument("ExpiresAt", 1),
                     new CreateIndexOptions { ExpireAfter = TimeSpan.Zero }), cancellationToken: cancellationToken);
+
+            // Personal API tokens: looked up by hash (_id), listed per operator, deleted once expired.
+            await Auth.ApiTokenStore.EnsureIndexesAsync(db, cancellationToken);
+
+            // SSO sign-ins in progress delete themselves after 10 minutes.
+            await Auth.Sso.SsoLoginStore.EnsureIndexesAsync(db, cancellationToken);
+
+            // Uptime checks (due ones are claimed by the worker) and SLOs, per app.
+            await Metriquee.Shared.Uptime.UptimeStore.EnsureIndexesAsync(db, cancellationToken);
+            await Metriquee.Shared.Slo.SloStore.EnsureIndexesAsync(db, cancellationToken);
+
+            // The audit log: newest first, by actor or action; entries delete themselves after a year.
+            await Audit.AuditLog.EnsureIndexesAsync(db, cancellationToken);
 
             logger.LogInformation("Mongo indexes ensured for query API");
         }

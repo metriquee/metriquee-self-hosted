@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fmtBytes, fmtMs, fmtNum, fmtPct, fmtUptime, timespanToMs } from "./format";
+import { fmtBytes, fmtMs, fmtNum, fmtPct, fmtUptime, timespanToMs, userLabel, daysUntil } from "./format";
 
 describe("fmtMs", () => {
   it.each([
@@ -75,5 +75,24 @@ describe("fmtUptime", () => {
 
   it("shows an unknown uptime as a dash", () => {
     expect(fmtUptime(null)).toBe("—");
+  });
+});
+
+describe("userLabel", () => {
+  it("joins what the app set", () => {
+    expect(userLabel({ id: "u-7", email: "ada@example.com", name: "Ada" })).toBe("Ada <ada@example.com> (u-7)");
+    expect(userLabel({ email: "ada@example.com" })).toBe("ada@example.com");
+    expect(userLabel({ id: "u-7" })).toBe("(u-7)");
+    expect(userLabel(null)).toBeNull();
+    expect(userLabel({})).toBeNull();
+  });
+});
+
+describe("daysUntil", () => {
+  it("counts whole days to a time, negative once past", () => {
+    const now = Date.UTC(2026, 11, 14, 12);
+    expect(daysUntil("2026-12-24T13:00:00Z", now)).toBe(10);
+    expect(daysUntil("2026-12-13T12:00:00Z", now)).toBe(-1);
+    expect(daysUntil(null, now)).toBeNull();
   });
 });

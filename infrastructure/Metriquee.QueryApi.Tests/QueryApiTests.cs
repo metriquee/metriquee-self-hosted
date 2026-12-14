@@ -2,14 +2,17 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Metriquee.QueryApi.Apps;
+using Metriquee.QueryApi.Audit;
 using Metriquee.QueryApi.Auth;
 using Metriquee.QueryApi.Common;
+using Metriquee.QueryApi.Endpoints;
 using Metriquee.QueryApi.Models;
 using Metriquee.QueryApi.Storage;
 using Metriquee.Shared.Apps;
 using Metriquee.Shared.Diagnostics;
 using Metriquee.Shared.Exceptions;
 using Metriquee.Shared.Rollups;
+using Metriquee.Shared.Uptime;
 using Metriquee.Shared.Configuration;
 using Metriquee.Shared.Contracts;
 using Metriquee.Shared.Jobs;
@@ -200,6 +203,36 @@ public class QueryApiTests(MongoFixture mongo)
         Assert.Single(result.HttpEvents);
         Assert.Single(result.Exceptions);
         Assert.Equal("System.InvalidOperationException", result.Exceptions[0].Type);
+        Assert.Empty(result.Spans);
+
+        // A trace known only from OpenTelemetry spans: found by its W3C id in any case, spans by start time.
+        const string otelTrace = "4bf92f3577b34da6a3ce929d0e0e4736";
+        await ctx.Collection<SpanReadModel>(MongoCollections.Spans).InsertManyAsync([
+            new SpanReadModel
+            {
+                Id = ObjectId.GenerateNewId(), AppId = AppId, TraceId = otelTrace, SpanId = "00f067aa0ba902b8",
+                ParentSpanId = "00f067aa0ba902b7", Name = "SELECT orders", Kind = "client", Timestamp = now.AddMilliseconds(3),
+                DurationMs = 4, Status = "error", Service = "orders",
+                Attributes = new Dictionary<string, string> { ["db.system"] = "postgresql" }
+            },
+            new SpanReadModel
+            {
+                Id = ObjectId.GenerateNewId(), AppId = AppId, TraceId = otelTrace, SpanId = "00f067aa0ba902b7",
+                Name = "GET /orders/{id}", Kind = "server", Timestamp = now, DurationMs = 12, Status = "ok", Service = "orders"
+            },
+            new SpanReadModel
+            {
+                Id = ObjectId.GenerateNewId(), AppId = "another-app", TraceId = otelTrace, SpanId = "00f067aa0ba902b9",
+                Name = "not this app", Kind = "server", Timestamp = now, DurationMs = 1, Status = "ok"
+            }
+        ]);
+        var otel = await client.GetFromJsonAsync<TraceResponse>($"/api/apps/{AppId}/traces/{otelTrace.ToUpperInvariant()}", Json);
+        Assert.Empty(otel!.HttpEvents);
+        Assert.Equal(["GET /orders/{id}", "SELECT orders"], otel.Spans.Select(x => x.Name));
+        Assert.Equal("00f067aa0ba902b7", otel.Spans[1].ParentSpanId);
+        Assert.Equal("postgresql", otel.Spans[1].Attributes!["db.system"]);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await client.GetAsync($"/api/apps/{AppId}/traces/0af7651916cd43dd8448eb211c80319c")).StatusCode);
     }
 
     [SkippableFact]
@@ -263,6 +296,93 @@ public class QueryApiTests(MongoFixture mongo)
         var page = await resp.Content.ReadFromJsonAsync<Paged<HttpListItem>>(Json);
         Assert.Equal(2, page!.Items.Count);
         Assert.Null(page.NextCursor);
+    }
+
+    [SkippableFact]
+    public async Task Requests_carry_user_and_tags_filter_by_them_and_sampled_ones_count_by_weight()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var now = DateTimeOffset.UtcNow;
+        var sampled = Http("/orders/1", "GET", 200, 5, now, "t1");
+        sampled.User = new EventUser { Id = "u-7", Email = "ada@example.com" };
+        sampled.Tags = new Dictionary<string, string> { ["tenant"] = "acme" };
+        sampled.Weight = 4;
+        await ctx.Http().InsertManyAsync(new[] { sampled, Http("/orders/2", "GET", 500, 7, now, "t2") });
+
+        var client = await AuthedAsync(ctx);
+        var byUser = await client.GetFromJsonAsync<Paged<HttpListItem>>($"/api/apps/{AppId}/http{Window()}&user=ada@example.com", Json);
+        Assert.Equal("u-7", Assert.Single(byUser!.Items).User!.Id);
+        var byTag = await client.GetFromJsonAsync<Paged<HttpListItem>>($"/api/apps/{AppId}/http{Window()}&tag=tenant:acme", Json);
+        Assert.Equal("/orders/1", Assert.Single(byTag!.Items).Path);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.GetAsync($"/api/apps/{AppId}/http{Window()}&tag=$where:1")).StatusCode);
+
+        var detail = await client.GetFromJsonAsync<HttpDetail>($"/api/apps/{AppId}/http/{sampled.Id}", Json);
+        Assert.Equal("acme", detail!.Tags!["tenant"]);
+        Assert.Equal(4, detail.Weight);
+
+        // The sampled request stands for 4: 5 requests, 1 of them a 5xx.
+        var overview = await client.GetFromJsonAsync<JsonElement>($"/api/apps/{AppId}/overview{Window()}", Json);
+        var http = overview.GetProperty("http");
+        Assert.Equal(5, http.GetProperty("count").GetInt64());
+        Assert.Equal(0.2, http.GetProperty("errorRate5xx").GetDouble(), 3);
+        var endpoints = await client.GetFromJsonAsync<List<EndpointAggregate>>($"/api/apps/{AppId}/endpoints{Window()}", Json);
+        Assert.Equal(5, Assert.Single(endpoints!).Count);
+    }
+
+    [SkippableFact]
+    public async Task Lists_export_as_csv_or_json_with_their_filters_across_pages()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var now = DateTimeOffset.UtcNow;
+        // More than one export page (1000 rows), plus a path a spreadsheet would run as a formula.
+        var rows = Enumerable.Range(0, 1204).Select(i => Http($"/items/{i}", "GET", 200, 5, now.AddMilliseconds(-i), $"t{i}"))
+            .Append(Http("=HYPERLINK(\"x\",\"y\")", "POST", 500, 9, now, "t-formula")).ToList();
+        await ctx.Http().InsertManyAsync(rows);
+        await ctx.Logs().InsertManyAsync([
+            new LogEventReadModel { Id = ObjectId.GenerateNewId(), AppId = AppId, Timestamp = now, Level = "Error",
+                Category = "Billing", Message = "Card, declined\nretry" },
+            new LogEventReadModel { Id = ObjectId.GenerateNewId(), AppId = AppId, Timestamp = now, Level = "Information",
+                Category = "Billing", Message = "ok" }
+        ]);
+
+        var client = await AuthedAsync(ctx);
+        var csv = await client.GetAsync($"/api/apps/{AppId}/http/export{Window()}&format=csv");
+        csv.EnsureSuccessStatusCode();
+        Assert.Equal("text/csv", csv.Content.Headers.ContentType!.MediaType);
+        Assert.StartsWith($"requests-{AppId}-", csv.Content.Headers.ContentDisposition!.FileNameStar ?? csv.Content.Headers.ContentDisposition.FileName);
+        var lines = (await csv.Content.ReadAsStringAsync()).TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(1 + 1205, lines.Length);
+        Assert.Contains("path", lines[0].Split(','));
+        Assert.Contains(lines, l => l.Contains("\"'=HYPERLINK(\"\"x\"\",\"\"y\"\")\""));
+
+        var json = await client.GetFromJsonAsync<List<HttpListItem>>($"/api/apps/{AppId}/http/export{Window()}&format=json&status=5xx", Json);
+        Assert.Equal("POST", Assert.Single(json!).Method);
+
+        var logs = await (await client.GetAsync($"/api/apps/{AppId}/logs/export{Window()}&minLevel=error")).Content.ReadAsStringAsync();
+        Assert.Contains("\"Card, declined\nretry\"", logs);
+        Assert.DoesNotContain(",ok,", logs);
+
+        var exceptions = await client.GetAsync($"/api/apps/{AppId}/exceptions/export{Window()}&format=json");
+        exceptions.EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync($"/api/apps/{AppId}/logs/export{Window()}&format=xml")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync($"/api/apps/{AppId}/http/export{Window()}&tag=bad")).StatusCode);
+    }
+
+    [Fact]
+    public void Csv_cells_are_quoted_and_formulas_defused()
+    {
+        Assert.Equal("plain", ExportEndpoints.Csv("plain"));
+        Assert.Equal("\"a,b\"", ExportEndpoints.Csv("a,b"));
+        Assert.Equal("\"say \"\"hi\"\"\"", ExportEndpoints.Csv("say \"hi\""));
+        Assert.Equal("'@SUM(A1)", ExportEndpoints.Csv("@SUM(A1)"));
+        Assert.Equal("-12.5", ExportEndpoints.Csv("-12.5"));
+        Assert.Equal("2026-01-02T03:04:05.0000000+00:00",
+            ExportEndpoints.Cell(new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero)));
+        Assert.Equal("{\"a\":\"b\"}", ExportEndpoints.Cell(new Dictionary<string, string> { ["a"] = "b" }));
+        Assert.Equal("1.5", ExportEndpoints.Cell(1.5));
     }
 
     [SkippableFact]
@@ -621,6 +741,225 @@ public class QueryApiTests(MongoFixture mongo)
         Assert.Equal(HttpStatusCode.Forbidden, (await viewer.DeleteAsync("/api/alerts/rules/x")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await viewer.DeleteAsync("/api/alerts/channels/x")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await viewer.GetAsync($"/api/apps/{AppId}/alerts/rules")).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Audit_log_records_sign_ins_accounts_apps_keys_retention_and_secret_reveals_for_superadmins()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var admin = await AuthedAsync(ctx); // operator@test.local registers: auth.registered
+
+        var anon = ctx.Factory.CreateClient();
+        await anon.PostAsJsonAsync("/api/auth/login", new AuthRequest("operator@test.local", "wrong-password"));
+        await anon.PostAsJsonAsync("/api/auth/login", new AuthRequest("nobody@test.local", "wrong-password"));
+        (await anon.PostAsJsonAsync("/api/auth/login", new AuthRequest("operator@test.local", "test-password")))
+            .EnsureSuccessStatusCode();
+        await anon.PostAsync("/api/auth/logout", null);
+
+        var link = (await (await admin.PostAsJsonAsync("/api/users/invites", new { email = "v@test.local", role = "viewer" }))
+            .Content.ReadFromJsonAsync<CreatedLinkResponse>(Json))!;
+        var viewer = ctx.Factory.CreateClient();
+        (await viewer.PostAsJsonAsync($"/api/auth/invites/{link.Token}/accept", new { password = "viewer-password" }))
+            .EnsureSuccessStatusCode();
+        await admin.PatchAsJsonAsync("/api/users/v@test.local", new { role = "admin" });
+        await admin.PatchAsJsonAsync("/api/users/v@test.local", new { role = "viewer" });
+
+        var app = (await (await admin.PostAsJsonAsync("/api/apps", new { name = "audited", env = "prod" }))
+            .Content.ReadFromJsonAsync<RegisterAppResponse>(Json))!;
+        await admin.DeleteAsync($"/api/apps/{app.AppId}/keys/{app.Key.KeyId}");
+        await admin.PutAsJsonAsync($"/api/apps/{app.AppId}/retention", new RetentionView(14, 30, 7, 7, 7));
+
+        var all = await admin.GetFromJsonAsync<Paged<AuditEntryView>>($"/api/system/audit{Window()}&limit=100", Json);
+        var actions = all!.Items.Select(e => e.Action).ToList();
+        foreach (var expected in new[]
+                 {
+                     AuditActions.Registered, AuditActions.LoginFailed, AuditActions.Login, AuditActions.Logout,
+                     AuditActions.UserInvited, AuditActions.InviteAccepted, AuditActions.RoleChanged,
+                     AuditActions.AppCreated, AuditActions.KeyRevoked, AuditActions.RetentionChanged
+                 })
+            Assert.Contains(expected, actions);
+
+        var failures = all.Items.Where(e => e.Action == AuditActions.LoginFailed).ToList();
+        Assert.Contains(failures, f => f.Actor == "operator@test.local" && f.Details!["reason"] == "wrong password");
+        Assert.Contains(failures, f => f.Actor == null && f.Target == "nobody@test.local");
+        var retention = Assert.Single(all.Items, e => e.Action == AuditActions.RetentionChanged);
+        Assert.Equal("7 days → 14 days", retention.Details!["Http"]);
+        Assert.Equal("operator@test.local", retention.Actor);
+
+        var roleChanges = await admin.GetFromJsonAsync<Paged<AuditEntryView>>(
+            $"/api/system/audit{Window()}&action=user.role_changed", Json);
+        Assert.Equal(2, roleChanges!.Items.Count);
+        Assert.Equal("admin", roleChanges.Items[0].Details!["from"]); // newest first
+        var byViewer = await admin.GetFromJsonAsync<Paged<AuditEntryView>>($"/api/system/audit{Window()}&actor=v@test.local", Json);
+        Assert.Equal(AuditActions.InviteAccepted, Assert.Single(byViewer!.Items).Action);
+        var userGroup = await admin.GetFromJsonAsync<Paged<AuditEntryView>>($"/api/system/audit{Window()}&action=user", Json);
+        Assert.All(userGroup!.Items, e => Assert.StartsWith("user.", e.Action));
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync($"/api/system/audit{Window()}")).StatusCode);
+
+        var stored = await ctx.Raw(AuditLog.CollectionName).Find(FilterDefinition<BsonDocument>.Empty).FirstAsync();
+        Assert.Equal(stored["At"].ToUniversalTime().AddDays(365), stored["ExpireAt"].ToUniversalTime());
+    }
+
+    [SkippableFact]
+    public async Task Api_tokens_authenticate_scripts_with_the_owners_role_or_read_only_and_can_be_revoked()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var admin = await AuthedAsync(ctx); // operator@test.local, superadmin
+
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await admin.PostAsJsonAsync("/api/auth/tokens", new { name = "ci", expiresInDays = 7 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await admin.PostAsJsonAsync("/api/auth/tokens", new { name = " " })).StatusCode);
+
+        var full = (await (await admin.PostAsJsonAsync("/api/auth/tokens", new { name = "deploy script", expiresInDays = 90 }))
+            .Content.ReadFromJsonAsync<CreatedApiTokenResponse>(Json))!;
+        var readOnly = (await (await admin.PostAsJsonAsync("/api/auth/tokens", new { name = "grafana", readOnly = true }))
+            .Content.ReadFromJsonAsync<CreatedApiTokenResponse>(Json))!;
+        Assert.StartsWith("mq_pat_", full.Token);
+        Assert.Null(readOnly.Info.ExpiresAt);
+        Assert.InRange(full.Info.ExpiresAt!.Value, DateTime.UtcNow.AddDays(89), DateTime.UtcNow.AddDays(91));
+
+        HttpClient Bearer(string token)
+        {
+            var c = ctx.Factory.CreateClient();
+            c.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+            return c;
+        }
+
+        var script = Bearer(full.Token);
+        var reader = Bearer(readOnly.Token);
+
+        // The full token acts as its owner (a superadmin), the read-only one as a viewer that cannot write.
+        Assert.Equal("superadmin", (await script.GetFromJsonAsync<MeResponse>("/api/auth/me", Json))!.Role);
+        Assert.Equal("viewer", (await reader.GetFromJsonAsync<MeResponse>("/api/auth/me", Json))!.Role);
+        Assert.Equal(HttpStatusCode.OK, (await reader.GetAsync("/api/apps")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await reader.PostAsJsonAsync("/api/apps", new { name = "nope", env = "prod" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.GetAsync($"/api/system/audit{Window()}")).StatusCode);
+        (await script.PostAsJsonAsync("/api/apps", new { name = "by-script", env = "prod" })).EnsureSuccessStatusCode();
+
+        // A token cannot manage tokens, sessions or the password.
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await script.PostAsJsonAsync("/api/auth/tokens", new { name = "more" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await script.GetAsync("/api/auth/sessions")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Bearer("mq_pat_nope").GetAsync("/api/apps")).StatusCode);
+
+        // The list shows names and last use, never the value.
+        var listJson = await admin.GetStringAsync("/api/auth/tokens");
+        Assert.DoesNotContain(full.Token, listJson);
+        var list = JsonSerializer.Deserialize<List<ApiTokenView>>(listJson, Json)!;
+        Assert.Equal(2, list.Count);
+        Assert.NotNull(list.Single(t => t.Name == "deploy script").LastUsedAt);
+        var storedTokens = await ctx.Raw(ApiTokenStore.CollectionName).Find(FilterDefinition<BsonDocument>.Empty).ToListAsync();
+        Assert.All(storedTokens, d => Assert.DoesNotContain(full.Token, d.ToJson()));
+
+        // Writes made with a token say so in the audit log.
+        var audit = await admin.GetFromJsonAsync<Paged<AuditEntryView>>(
+            $"/api/system/audit{Window()}&action=app.created", Json);
+        Assert.Equal("API token \"deploy script\"", Assert.Single(audit!.Items).Details!["via"]);
+        var created = await admin.GetFromJsonAsync<Paged<AuditEntryView>>(
+            $"/api/system/audit{Window()}&action=auth.token_created", Json);
+        Assert.Equal(2, created!.Items.Count);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/auth/tokens/{full.Info.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await script.GetAsync("/api/apps")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.DeleteAsync($"/api/auth/tokens/{full.Info.Id}")).StatusCode);
+
+        // A deleted account's tokens go with it.
+        var link = (await (await admin.PostAsJsonAsync("/api/users/invites", new { email = "bot@test.local", role = "admin" }))
+            .Content.ReadFromJsonAsync<CreatedLinkResponse>(Json))!;
+        var bot = ctx.Factory.CreateClient();
+        (await bot.PostAsJsonAsync($"/api/auth/invites/{link.Token}/accept", new { password = "bot-password" }))
+            .EnsureSuccessStatusCode();
+        var botToken = (await (await bot.PostAsJsonAsync("/api/auth/tokens", new { name = "bot" }))
+            .Content.ReadFromJsonAsync<CreatedApiTokenResponse>(Json))!;
+        Assert.Equal(HttpStatusCode.OK, (await Bearer(botToken.Token).GetAsync("/api/apps")).StatusCode);
+        await admin.DeleteAsync("/api/users/bot@test.local");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Bearer(botToken.Token).GetAsync("/api/apps")).StatusCode);
+        Assert.Equal(1, await ctx.Raw(ApiTokenStore.CollectionName).CountDocumentsAsync(FilterDefinition<BsonDocument>.Empty));
+    }
+
+    [SkippableFact]
+    public async Task Uptime_checks_and_slos_are_managed_by_admins_and_report_uptime_budget_and_burn()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var admin = await AuthedAsync(ctx);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync($"/api/apps/{AppId}/uptime",
+            new { name = "Home", url = "ftp://x", intervalSeconds = 60 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync($"/api/apps/{AppId}/uptime",
+            new { name = "Home", url = "https://shop.test", intervalSeconds = 30 })).StatusCode);
+        var check = (await (await admin.PostAsJsonAsync($"/api/apps/{AppId}/uptime",
+                new { name = "Home", url = "https://shop.test/health", intervalSeconds = 120, keyword = "ok" }))
+            .Content.ReadFromJsonAsync<UptimeCheckView>(Json))!;
+        Assert.Equal(("pending", 200, 399), (check.Status, check.ExpectedStatusMin, check.ExpectedStatusMax));
+
+        // Four runs in the last day, one failed; one closed outage.
+        var now = DateTime.UtcNow;
+        await ctx.Collection<UptimeResultDocument>(UptimeStore.Results).InsertManyAsync(Enumerable.Range(0, 4).Select(i =>
+            new UptimeResultDocument
+            {
+                Id = ObjectId.GenerateNewId(), CheckId = check.Id, AppId = AppId, At = now.AddMinutes(-i * 2),
+                Up = i != 1, StatusCode = i != 1 ? 200 : 503, LatencyMs = 50 + i
+            }));
+        await ctx.Collection<UptimeOutageDocument>(UptimeStore.Outages).InsertOneAsync(new UptimeOutageDocument
+        {
+            Id = ObjectId.GenerateNewId(), CheckId = check.Id, AppId = AppId, StartedAt = now.AddMinutes(-2),
+            EndedAt = now.AddMinutes(-1), Reason = "Status 503"
+        });
+        var listed = Assert.Single((await admin.GetFromJsonAsync<List<UptimeCheckView>>($"/api/apps/{AppId}/uptime", Json))!);
+        Assert.Equal((75.0, 75.0), (listed.Uptime24h, listed.Uptime30d));
+        var history = (await admin.GetFromJsonAsync<UptimeHistoryResponse>($"/api/apps/{AppId}/uptime/{check.Id}/history", Json))!;
+        Assert.Equal(4, history.Runs.Count);
+        Assert.Equal("Status 503", Assert.Single(history.Outages).Reason);
+
+        // SLOs over the minute rollups: 1000 requests in the last hour, 2 of them 5xx, 10 slower than 300 ms.
+        var hist = new BsonDocument { { LatencyHistogram.Index(100).ToString(), 988 }, { LatencyHistogram.Index(900).ToString(), 10 } };
+        var minute = new DateTime(now.Ticks - now.Ticks % TimeSpan.TicksPerMinute, DateTimeKind.Utc).AddMinutes(-3);
+        await ctx.Raw(HttpRollups.Minute).InsertManyAsync(
+        [
+            new BsonDocument { { "_id", "a" }, { "AppId", AppId }, { "Route", "/orders" }, { "Method", "GET" },
+                { "StatusClass", 2 }, { "T", minute }, { "Count", 998.0 }, { "H", hist } },
+            new BsonDocument { { "_id", "b" }, { "AppId", AppId }, { "Route", "/orders" }, { "Method", "GET" },
+                { "StatusClass", 5 }, { "T", minute }, { "Count", 2.0 },
+                { "H", new BsonDocument(LatencyHistogram.Index(100).ToString(), 2) } }
+        ]);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync($"/api/apps/{AppId}/slos",
+            new { name = "Fast", kind = "latency", objectivePercent = 99 })).StatusCode);
+        var availability = (await (await admin.PostAsJsonAsync($"/api/apps/{AppId}/slos",
+                new { name = "Available", kind = "availability", objectivePercent = 99.9, windowDays = 30 }))
+            .Content.ReadFromJsonAsync<SloView>(Json))!;
+        Assert.Equal((1000.0, 2.0), (availability.Requests, availability.BadRequests));
+        Assert.Equal(99.8, availability.CompliancePercent!.Value, 3);
+        Assert.Equal(-100, availability.BudgetRemainingPercent!.Value, 3); // twice the allowed 0.1 %
+        Assert.Equal(2, availability.BurnRate1h!.Value, 3);
+
+        var latency = (await (await admin.PostAsJsonAsync($"/api/apps/{AppId}/slos",
+                new { name = "Fast", kind = "latency", objectivePercent = 98, latencyMs = 300, windowDays = 7 }))
+            .Content.ReadFromJsonAsync<SloView>(Json))!;
+        Assert.Equal(10.0, latency.BadRequests);
+        Assert.Equal(50, latency.BudgetRemainingPercent!.Value, 3); // 1 % of the allowed 2 %
+
+        var detail = (await admin.GetFromJsonAsync<SloView>($"/api/apps/{AppId}/slos/{latency.Id}", Json))!;
+        var point = Assert.Single(detail.Series!);
+        Assert.Equal(1000, point.Requests);
+
+        // Viewers read but cannot change them.
+        var link = (await (await admin.PostAsJsonAsync("/api/users/invites", new { email = "v@test.local", role = "viewer" }))
+            .Content.ReadFromJsonAsync<CreatedLinkResponse>(Json))!;
+        var viewer = ctx.Factory.CreateClient();
+        (await viewer.PostAsJsonAsync($"/api/auth/invites/{link.Token}/accept", new { password = "viewer-password" }))
+            .EnsureSuccessStatusCode();
+        Assert.Equal(2, (await viewer.GetFromJsonAsync<List<SloView>>($"/api/apps/{AppId}/slos", Json))!.Count);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.DeleteAsync($"/api/apps/{AppId}/uptime/{check.Id}")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/apps/{AppId}/uptime/{check.Id}")).StatusCode);
+        Assert.Equal(0, await ctx.Raw(UptimeStore.Results).CountDocumentsAsync(FilterDefinition<BsonDocument>.Empty));
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/apps/{AppId}/slos/{latency.Id}")).StatusCode);
     }
 
     [SkippableFact]

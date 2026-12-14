@@ -8,10 +8,10 @@ import {
   useQueryClient,
   type UseInfiniteQueryResult,
 } from "@tanstack/react-query";
-import { ApiError, api, type Query } from "./api";
+import { ApiError, api, buildUrl, type Query } from "./api";
 import { useApp } from "./appContext";
 import { queryClient } from "./queryClient";
-import { rangeToFromTo, suggestStep } from "./time";
+import { rangeToFromTo, suggestStep, type RangeKey } from "./time";
 import type {
   AlertChannel,
   AlertHistoryEntry,
@@ -50,6 +50,7 @@ import type {
   RegisterAppResponse,
   StorageResponse,
   SystemLogEntry,
+  AuditEntry,
   SystemStatus,
   SearchHit,
   TestChannelResult,
@@ -64,6 +65,15 @@ import type {
   OperatorRole,
   OperatorUser,
   SessionInfo,
+  ApiToken,
+  Slo,
+  SloInput,
+  UptimeCheck,
+  UptimeCheckInput,
+  UptimeHistory,
+  SsoSettings,
+  SsoStatus,
+  CreatedApiToken,
   UsersResponse,
 } from "./types";
 
@@ -93,6 +103,34 @@ export function useAuthStatus() {
   return useQuery({
     queryKey: ["auth-status"],
     queryFn: () => api.get<AuthStatus>("/api/auth/status"),
+  });
+}
+
+// Whether the sign-in screen offers single sign-on.
+export function useSsoStatus() {
+  return useQuery({
+    queryKey: ["sso-status"],
+    queryFn: () => api.get<SsoStatus>("/api/auth/sso"),
+  });
+}
+
+export function useSsoSettings(enabled: boolean) {
+  return useQuery({
+    queryKey: ["sso-settings"],
+    queryFn: ({ signal }) => api.get<SsoSettings>("/api/settings/sso", undefined, signal),
+    enabled,
+  });
+}
+
+export function useSaveSsoSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Omit<SsoSettings, "redirectUri" | "updatedAt" | "updatedBy">) =>
+      api.put<SsoSettings>("/api/settings/sso", body),
+    onSuccess: (saved) => {
+      qc.setQueryData(["sso-settings"], saved);
+      qc.invalidateQueries({ queryKey: ["sso-status"] });
+    },
   });
 }
 
@@ -186,6 +224,31 @@ export function useSignOutEverywhere() {
   });
 }
 
+// Personal API tokens for scripts ("Authorization: Bearer").
+export function useApiTokens() {
+  return useQuery({
+    queryKey: ["apiTokens"],
+    queryFn: ({ signal }) => api.get<ApiToken[]>("/api/auth/tokens", undefined, signal),
+  });
+}
+
+export function useCreateApiToken() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { name: string; expiresInDays: number | null; readOnly: boolean }) =>
+      api.post<CreatedApiToken>("/api/auth/tokens", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["apiTokens"] }),
+  });
+}
+
+export function useRevokeApiToken() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.del<void>(`/api/auth/tokens/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["apiTokens"] }),
+  });
+}
+
 // ---- Users (superadmin) ----
 export function useUsers(enabled: boolean) {
   return useQuery({
@@ -248,6 +311,8 @@ export interface HttpFilters {
   method?: string;
   status?: string;
   minDuration?: number;
+  user?: string; // the id or email the app set with IMetriquee.SetUser
+  tag?: string; // key:value set with IMetriquee.SetTag
 }
 
 // Registered apps. Apps being deleted are left out unless asked for (the Apps page shows their
@@ -291,20 +356,7 @@ export function useHttpList(
     queryKey: ["http", appId, range, env, release, filters],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) => {
-      const { from, to } = rangeToFromTo(range);
-      const q: Query = {
-        from,
-        to,
-        env,
-        release,
-        path: filters.path,
-        route: filters.route,
-        method: filters.method,
-        status: filters.status,
-        minDuration: filters.minDuration,
-        cursor: pageParam,
-        limit: 50,
-      };
+      const q: Query = { ...httpQuery(range, env, release, filters), cursor: pageParam, limit: 50 };
       return api.get<Paged<HttpListItem>>(`/api/apps/${appId}/http`, q, signal);
     },
     getNextPageParam: (last) => last.nextCursor ?? undefined,
@@ -345,19 +397,7 @@ export function useExceptions(appId: string, filters: ExceptionFilters = {}) {
     queryKey: ["exceptions", appId, range, env, release, filters],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) => {
-      const { from, to } = rangeToFromTo(range);
-      const q: Query = {
-        from,
-        to,
-        env,
-        release,
-        type: filters.type,
-        path: filters.path,
-        status: filters.status,
-        assignee: filters.assignee,
-        cursor: pageParam,
-        limit: 50,
-      };
+      const q: Query = { ...exceptionsQuery(range, env, release, filters), cursor: pageParam, limit: 50 };
       return api.get<Paged<ExceptionGroup>>(`/api/apps/${appId}/exceptions`, q, signal);
     },
     getNextPageParam: (last) => last.nextCursor ?? undefined,
@@ -519,20 +559,7 @@ export function useLogs(
     queryKey: ["logs", appId, range, env, release, filters],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) => {
-      const { from, to } = rangeToFromTo(range);
-      const q: Query = {
-        from,
-        to,
-        env,
-        release,
-        minLevel: filters.minLevel,
-        category: filters.category,
-        q: filters.q,
-        traceId: filters.traceId,
-        prop: filters.prop,
-        cursor: pageParam,
-        limit: 100,
-      };
+      const q: Query = { ...logsQuery(range, env, release, filters), cursor: pageParam, limit: 100 };
       return api.get<Paged<LogEntry>>(`/api/apps/${appId}/logs`, q, signal);
     },
     getNextPageParam: (last) => last.nextCursor ?? undefined,
@@ -578,6 +605,40 @@ export function useSystemLogs(
     },
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     refetchInterval: live ? 5000 : false,
+    enabled,
+  });
+}
+
+export interface AuditFilters {
+  days: number; // how far back: 1–365
+  actor?: string;
+  action?: string; // a full action name or a group ("user")
+}
+
+// The platform's audit log (superadmins), newest first. Its own period, since it is kept a year.
+export function useAuditLog(
+  filters: AuditFilters,
+  enabled = true,
+): UseInfiniteQueryResult<{ pages: Paged<AuditEntry>[] }, Error> {
+  return useInfiniteQuery({
+    queryKey: ["auditLog", filters],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) => {
+      const now = Date.now();
+      const { days, ...rest } = filters;
+      return api.get<Paged<AuditEntry>>(
+        "/api/system/audit",
+        {
+          from: new Date(now - days * 86_400_000).toISOString(),
+          to: new Date(now).toISOString(),
+          ...rest,
+          cursor: pageParam,
+          limit: 100,
+        },
+        signal,
+      );
+    },
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled,
   });
 }
@@ -863,4 +924,141 @@ export function useDeleteApp() {
       qc.invalidateQueries({ queryKey: ["storage"] });
     },
   });
+}
+
+// ---- Uptime checks and SLOs (per app) ----
+export function useUptimeChecks(appId: string) {
+  return useQuery({
+    queryKey: ["uptime", appId],
+    queryFn: ({ signal }) => api.get<UptimeCheck[]>(`/api/apps/${appId}/uptime`, undefined, signal),
+    refetchInterval: 30_000,
+    enabled: !!appId,
+  });
+}
+
+export function useUptimeHistory(appId: string, checkId: string | null, hours: number) {
+  return useQuery({
+    queryKey: ["uptimeHistory", appId, checkId, hours],
+    queryFn: ({ signal }) => api.get<UptimeHistory>(`/api/apps/${appId}/uptime/${checkId}/history`, { hours }, signal),
+    enabled: !!appId && !!checkId,
+    refetchInterval: 60_000,
+  });
+}
+
+export function useSaveUptimeCheck(appId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id?: string; body: UptimeCheckInput }) =>
+      id
+        ? api.put<UptimeCheck>(`/api/apps/${appId}/uptime/${id}`, body)
+        : api.post<UptimeCheck>(`/api/apps/${appId}/uptime`, body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["uptime", appId] }),
+  });
+}
+
+export function useDeleteUptimeCheck(appId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.del<void>(`/api/apps/${appId}/uptime/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["uptime", appId] }),
+  });
+}
+
+export function useSlos(appId: string) {
+  return useQuery({
+    queryKey: ["slos", appId],
+    queryFn: ({ signal }) => api.get<Slo[]>(`/api/apps/${appId}/slos`, undefined, signal),
+    refetchInterval: 60_000,
+    enabled: !!appId,
+  });
+}
+
+export function useSlo(appId: string, id: string | null) {
+  return useQuery({
+    queryKey: ["slo", appId, id],
+    queryFn: ({ signal }) => api.get<Slo>(`/api/apps/${appId}/slos/${id}`, undefined, signal),
+    enabled: !!appId && !!id,
+    refetchInterval: 60_000,
+  });
+}
+
+export function useSaveSlo(appId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id?: string; body: SloInput }) =>
+      id ? api.put<Slo>(`/api/apps/${appId}/slos/${id}`, body) : api.post<Slo>(`/api/apps/${appId}/slos`, body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["slos", appId] });
+      qc.invalidateQueries({ queryKey: ["slo", appId] });
+    },
+  });
+}
+
+export function useDeleteSlo(appId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.del<void>(`/api/apps/${appId}/slos/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["slos", appId] }),
+  });
+}
+
+// ---- The list filters as Query API parameters (the lists and their CSV/JSON export share them) ----
+type Scope = string | null | undefined;
+
+function httpQuery(range: RangeKey, env: Scope, release: Scope, f: HttpFilters): Query {
+  const { from, to } = rangeToFromTo(range);
+  return {
+    from,
+    to,
+    env,
+    release,
+    path: f.path,
+    route: f.route,
+    method: f.method,
+    status: f.status,
+    minDuration: f.minDuration,
+    user: f.user,
+    tag: f.tag,
+  };
+}
+
+function exceptionsQuery(range: RangeKey, env: Scope, release: Scope, f: ExceptionFilters): Query {
+  const { from, to } = rangeToFromTo(range);
+  return { from, to, env, release, type: f.type, path: f.path, status: f.status, assignee: f.assignee };
+}
+
+function logsQuery(range: RangeKey, env: Scope, release: Scope, f: LogFilters): Query {
+  const { from, to } = rangeToFromTo(range);
+  return {
+    from,
+    to,
+    env,
+    release,
+    minLevel: f.minLevel,
+    category: f.category,
+    q: f.q,
+    traceId: f.traceId,
+    prop: f.prop,
+  };
+}
+
+export type ExportFormat = "csv" | "json";
+
+// A download link for the list as it is filtered now (up to 100,000 rows). The time window is taken when the
+// link is built, so call it on click.
+export function useExportUrl(
+  kind: "http" | "exceptions" | "logs",
+  appId: string,
+  filters: HttpFilters | ExceptionFilters | LogFilters,
+): (format: ExportFormat) => string {
+  const { range, env, release } = useApp();
+  return (format) => {
+    const q =
+      kind === "http"
+        ? httpQuery(range, env, release, filters as HttpFilters)
+        : kind === "exceptions"
+          ? exceptionsQuery(range, env, release, filters as ExceptionFilters)
+          : logsQuery(range, env, release, filters as LogFilters);
+    return buildUrl(`/api/apps/${appId}/${kind}/export`, { ...q, format });
+  };
 }

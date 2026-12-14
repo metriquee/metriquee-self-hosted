@@ -58,6 +58,7 @@ app.UseRequestDecompression();
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 
 app.MapLogsEndpoints();
+app.MapOtlpEndpoints();
 app.MapMetriqueeHealth();
 app.MapPlatformMetrics();
 

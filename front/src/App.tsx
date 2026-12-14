@@ -16,11 +16,14 @@ import { AppSettingsPage } from "./pages/AppSettingsPage";
 import { AlertHistoryPage } from "./pages/AlertHistoryPage";
 import { MetricsPage } from "./pages/MetricsPage";
 import { HealthPage } from "./pages/HealthPage";
+import { UptimePage } from "./pages/UptimePage";
+import { SlosPage } from "./pages/SlosPage";
 import { TracePage } from "./pages/TracePage";
 import { AppsPage } from "./pages/AppsPage";
 import { AlertsPage } from "./pages/AlertsPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { SystemLogsPage } from "./pages/SystemLogsPage";
+import { AuditLogPage } from "./pages/AuditLogPage";
 import { SystemStatusPage } from "./pages/SystemStatusPage";
 import { LinkPage, linkTokenFromLocation } from "./pages/LinkPage";
 
@@ -62,6 +65,7 @@ export function App() {
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/system" element={<SystemStatusPage />} />
           <Route path="/system/logs" element={<SystemLogsPage />} />
+          <Route path="/system/audit" element={<AuditLogPage />} />
           <Route path="/apps/:appId/overview" element={<OverviewPage />} />
           <Route path="/apps/:appId/requests" element={<RequestsPage />} />
           <Route path="/apps/:appId/endpoints" element={<EndpointsPage />} />
@@ -73,6 +77,8 @@ export function App() {
           <Route path="/apps/:appId/alerts/history" element={<AlertHistoryPage />} />
           <Route path="/apps/:appId/metrics" element={<MetricsPage />} />
           <Route path="/apps/:appId/health" element={<HealthPage />} />
+          <Route path="/apps/:appId/uptime" element={<UptimePage />} />
+          <Route path="/apps/:appId/slos" element={<SlosPage />} />
           <Route path="/apps/:appId/traces/:traceId" element={<TracePage />} />
           <Route path="*" element={<RootRedirect />} />
         </Route>

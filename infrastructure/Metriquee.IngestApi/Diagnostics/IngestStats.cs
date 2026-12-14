@@ -32,6 +32,7 @@ public sealed class IngestStats : IDisposable
         Add("metrics", batch.MetricsEvents.Count);
         Add("health", batch.HealthEvents.Count);
         Add("log", batch.LogEvents.Count);
+        Add("span", batch.Spans.Count);
     }
 
     public void BrokerUnavailable() =>

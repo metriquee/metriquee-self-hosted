@@ -226,6 +226,46 @@ services:
 Traefik sets the forwarded headers itself, and because it shares the Docker network no
 `TRUSTED_PROXIES` entry is needed.
 
+## Single sign-on (OpenID Connect)
+
+A superadmin can let people sign in with one OpenID Connect provider (Google, Microsoft Entra, Keycloak,
+Authentik…) under **Settings → Single sign-on**. SAML is not supported.
+
+1. At the provider, create a web application (confidential client) and register the redirect URI the card
+   shows: `https://<your Metriquee address>/api/auth/sso/callback`. It is built from the address the request
+   arrived on, so set up HTTPS in front first (see above) and open Settings through that address.
+2. In the card, enter the issuer URL (Google: `https://accounts.google.com`; Entra:
+   `https://login.microsoftonline.com/<tenant id>/v2.0`; Keycloak: `https://<host>/realms/<realm>`), the client
+   ID and the client secret. Saving checks the provider's discovery document; the secret is stored encrypted
+   with `SECRETS_ENCRYPTION_KEY`.
+3. Choose who may join on first sign-in: **only invited emails** (the invite's role; invite them under Users as
+   usual) or **anyone the provider signs in, as a viewer**, limited to the email domains you list. Without a
+   domain list, any account at the provider can join, which for Google means anyone.
+4. Optionally keep password sign-in for **superadmins only**, the fallback when the provider is unavailable.
+
+Accounts are matched by email; providers that report `email_verified` must have verified it. The flow is the
+authorization code flow with PKCE, and the sign-in is recorded in the audit log with method `sso`.
+
+## Traces from OpenTelemetry (OTLP)
+
+The ingest endpoint also takes OpenTelemetry traces over OTLP/HTTP, so any official OpenTelemetry SDK or
+the OpenTelemetry Collector can send spans to an app. The .NET SDK does this by itself (`opts.Tracing`).
+For anything else, point the OTLP trace exporter at `https://<your host>/ingest/v1/traces` and send the
+app's ingest key as a header:
+
+```bash
+OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=https://metriquee.example.com/ingest/v1/traces
+OTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf      # or http/json; gRPC is not accepted
+OTEL_EXPORTER_OTLP_TRACES_HEADERS=X-Api-Key=<ingest key>
+OTEL_SERVICE_NAME=checkout
+OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=production,service.version=1.4.2
+```
+
+`deployment.environment.name` (or `deployment.environment`), `service.version` and `host.name` become the
+spans' environment, release and host. Spans are kept as long as the app keeps its requests, and show as a
+waterfall on the trace page, next to the requests and exceptions of the same trace id. A span keeps
+at most 64 attributes (values cut at 4 KB) and 32 events; one request is at most 10 MB, as for the SDK.
+
 ## Building from source
 
 Only for modifying Metriquee itself. The overlay adds the `build:` blocks back and retags the results
@@ -352,6 +392,12 @@ users they create already live in the data volumes.
 
 Any other value stops the services at start with a message naming the setting. Apply a change with
 `docker compose up -d`.
+
+### Audit log
+
+Superadmins see **Audit log** (`/system/audit`): sign-ins (failed ones too, with the reason and IP), account and
+role changes, apps, API keys, retention changes and alert-channel secret reveals, kept **one year** in Mongo
+(`audit_log`). Filter by period (up to a year), action group and the person's email.
 
 ### System logs in the dashboard
 

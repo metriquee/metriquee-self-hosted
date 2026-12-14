@@ -43,6 +43,41 @@ export interface SessionInfo {
   current: boolean;
 }
 
+// Single sign-on (OpenID Connect).
+export interface SsoStatus {
+  enabled: boolean;
+  displayName: string | null;
+}
+
+export interface SsoSettings {
+  enabled: boolean;
+  displayName: string;
+  authority: string; // the issuer URL
+  clientId: string;
+  clientSecret: string | null; // masked; send it back unchanged to keep it
+  newUsers: "viewer" | "invited";
+  allowedDomains: string[];
+  passwordForEveryone: boolean;
+  redirectUri: string; // to register at the provider
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
+// A personal API token (Settings → Account), without its value.
+export interface ApiToken {
+  id: string;
+  name: string;
+  readOnly: boolean;
+  createdAt: string;
+  expiresAt: string | null; // null: never expires
+  lastUsedAt: string | null;
+}
+
+export interface CreatedApiToken {
+  info: ApiToken;
+  token: string; // shown once
+}
+
 export interface OperatorUser {
   email: string;
   role: OperatorRole;
@@ -151,6 +186,14 @@ export interface HttpListItem {
   traceId: string;
   environment?: string | null;
   release?: string | null;
+  user?: EventUser | null;
+}
+
+// Set by the app with IMetriquee.SetUser (every field optional).
+export interface EventUser {
+  id?: string | null;
+  email?: string | null;
+  name?: string | null;
 }
 
 export interface HttpDetail extends HttpListItem {
@@ -165,6 +208,9 @@ export interface HttpDetail extends HttpListItem {
   responseBodyStatus?: BodyStatus | null;
   requestContentType?: string | null;
   responseContentType?: string | null;
+  tags?: Record<string, string> | null;
+  // How many requests this sampled one stands for (1 / the SDK's sample rate); null when not sampled.
+  weight?: number | null;
 }
 
 export type BodyStatus = "full" | "truncated" | "binary" | "too_large" | "unmaskable";
@@ -253,6 +299,10 @@ export interface ExceptionOccurrence {
   innerException: InnerExceptionView | null;
   environment?: string | null;
   release?: string | null;
+  user?: EventUser | null;
+  tags?: Record<string, string> | null;
+  // Sent with IMetriquee.CaptureException (the app handled it) rather than unhandled.
+  handled?: boolean;
 }
 
 export interface ExceptionGroupDetail {
@@ -289,6 +339,26 @@ export interface TraceResponse {
   traceId: string;
   httpEvents: HttpListItem[];
   exceptions: ExceptionOccurrence[];
+  spans: Span[];
+}
+
+// One OpenTelemetry span of a trace (sent over OTLP).
+export interface Span {
+  spanId: string;
+  parentSpanId: string | null;
+  name: string;
+  kind: "internal" | "server" | "client" | "producer" | "consumer" | string;
+  start: string;
+  durationMs: number;
+  status: "unset" | "ok" | "error" | string;
+  statusMessage: string | null;
+  service: string | null;
+  scope: string | null;
+  environment: string | null;
+  release: string | null;
+  host: string | null;
+  attributes: Record<string, string> | null;
+  events: { timestamp: string; name: string; attributes: Record<string, string> | null }[] | null;
 }
 
 // ---- Metrics ----
@@ -350,6 +420,9 @@ export const ALERT_CONDITIONS = [
   "new-exception-issue",
   "exception-regression",
   "health-degraded",
+  "uptime-down",
+  "tls-expiring",
+  "slo-burn",
   "platform",
   "error-rate",
   "latency-p95",
@@ -656,6 +729,18 @@ export interface SystemLogEntry {
   traceId?: string | null;
 }
 
+// Who did what on the platform (superadmins), kept one year.
+export interface AuditEntry {
+  id: string;
+  at: string;
+  action: string; // "auth.login", "user.role_changed", "app.key_created", …
+  actor?: string | null; // the operator's email; null for a failed sign-in to an unknown account
+  target?: string | null; // email, app id, key id or channel id
+  details?: Record<string, string | null> | null;
+  ip?: string | null;
+  userAgent?: string | null;
+}
+
 // ---- Logs ----
 export type LogLevel = "Trace" | "Debug" | "Information" | "Warning" | "Error" | "Critical";
 
@@ -759,4 +844,78 @@ export interface HttpSeriesPoint {
 export interface HttpSeriesResponse {
   step: string;
   points: HttpSeriesPoint[];
+}
+
+// ---- Uptime checks (per app) ----
+export interface UptimeCheck {
+  id: string;
+  name: string;
+  url: string;
+  method: "GET" | "HEAD" | string;
+  intervalSeconds: number;
+  timeoutSeconds: number;
+  expectedStatusMin: number;
+  expectedStatusMax: number;
+  keyword: string | null;
+  maxLatencyMs: number | null;
+  enabled: boolean;
+  status: "pending" | "up" | "down" | string;
+  statusSince: string | null;
+  lastCheckedAt: string | null;
+  lastStatusCode: number | null;
+  lastLatencyMs: number | null;
+  lastError: string | null;
+  certExpiresAt: string | null;
+  uptime24h: number | null;
+  uptime7d: number | null;
+  uptime30d: number | null;
+}
+
+export interface UptimeCheckInput {
+  name: string;
+  url: string;
+  method: string;
+  intervalSeconds: number;
+  timeoutSeconds: number;
+  expectedStatusMin: number;
+  expectedStatusMax: number;
+  keyword: string | null;
+  maxLatencyMs: number | null;
+  enabled: boolean;
+}
+
+export interface UptimeHistory {
+  runs: { at: string; up: boolean; statusCode: number | null; latencyMs: number | null; error: string | null }[];
+  outages: { startedAt: string; endedAt: string | null; reason: string | null }[];
+}
+
+// ---- SLOs (per app, over its own requests) ----
+export interface Slo {
+  id: string;
+  name: string;
+  kind: "availability" | "latency" | string;
+  objectivePercent: number;
+  latencyMs: number | null;
+  windowDays: number;
+  route: string | null;
+  method: string | null;
+  environment: string | null;
+  requests: number;
+  badRequests: number;
+  compliancePercent: number | null;
+  budgetRemainingPercent: number | null;
+  burnRate1h: number | null;
+  series:
+    { t: string; budgetRemainingPercent: number | null; compliancePercent: number | null; requests: number }[] | null;
+}
+
+export interface SloInput {
+  name: string;
+  kind: string;
+  objectivePercent: number;
+  latencyMs: number | null;
+  windowDays: number;
+  route: string | null;
+  method: string | null;
+  environment: string | null;
 }

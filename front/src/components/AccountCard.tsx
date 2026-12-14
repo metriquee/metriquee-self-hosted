@@ -1,8 +1,20 @@
 import { useState } from "react";
-import { useChangePassword, useRevokeSession, useSessions, useSignOutEverywhere } from "../lib/hooks";
+import {
+  useApiTokens,
+  useChangePassword,
+  useCreateApiToken,
+  useRevokeApiToken,
+  useRevokeSession,
+  useRole,
+  useSessions,
+  useSignOutEverywhere,
+} from "../lib/hooks";
+import type { CreatedApiToken } from "../lib/types";
+import { ConnectionStringOnce } from "./ConnectionStringOnce";
 import { Badge, Card, ProblemBanner, Skeleton } from "./ui";
 
-// Settings → Account: change password (ends the other sessions) and the list of open sessions.
+// Settings → Account: change password (ends the other sessions), the list of open sessions and
+// personal API tokens.
 export function AccountCard() {
   return (
     <Card style={{ padding: "6px 18px", marginBottom: 14 }}>
@@ -18,6 +30,7 @@ export function AccountCard() {
       </div>
       <PasswordForm />
       <Sessions />
+      <ApiTokens />
     </Card>
   );
 }
@@ -164,6 +177,147 @@ function Sessions() {
       {(revoke.error || everywhere.error) && (
         <div style={{ paddingTop: 10 }}>
           <ProblemBanner error={revoke.error ?? everywhere.error} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+const EXPIRY: { label: string; days: number | null }[] = [
+  { label: "30 days", days: 30 },
+  { label: "90 days", days: 90 },
+  { label: "1 year", days: 365 },
+  { label: "Never", days: null },
+];
+
+function ApiTokens() {
+  const { role } = useRole();
+  const tokens = useApiTokens();
+  const create = useCreateApiToken();
+  const revoke = useRevokeApiToken();
+  const [name, setName] = useState("");
+  const [days, setDays] = useState("90");
+  const [readOnly, setReadOnly] = useState(true);
+  const [created, setCreated] = useState<CreatedApiToken | null>(null);
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreated(null);
+    create.mutate(
+      { name: name.trim(), expiresInDays: days === "never" ? null : Number(days), readOnly },
+      {
+        onSuccess: (t) => {
+          setCreated(t);
+          setName("");
+        },
+      },
+    );
+  };
+
+  return (
+    <div style={{ padding: "14px 0", borderTop: "1px solid var(--border)" }}>
+      <div style={{ fontSize: "var(--fs-sm)", fontWeight: "var(--fw-medium)", marginBottom: 4 }}>API tokens</div>
+      <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", marginBottom: 10, lineHeight: 1.5 }}>
+        For scripts that call the Query API as you: send{" "}
+        <span className="mono">Authorization: Bearer &lt;token&gt;</span>. A read-only token can read what a viewer can;
+        a full one has your role ({role ?? "…"}).
+      </div>
+      <form onSubmit={submit} style={{ display: "grid", gridTemplateColumns: "1fr auto auto auto", gap: 8 }}>
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Name, e.g. deploy script"
+          aria-label="Token name"
+          maxLength={60}
+          style={inputStyle}
+        />
+        <select value={days} onChange={(e) => setDays(e.target.value)} aria-label="Expires" style={inputStyle}>
+          {EXPIRY.map((o) => (
+            <option key={o.label} value={o.days ?? "never"}>
+              Expires: {o.label}
+            </option>
+          ))}
+        </select>
+        <select
+          value={readOnly ? "read" : "full"}
+          onChange={(e) => setReadOnly(e.target.value === "read")}
+          aria-label="Access"
+          style={inputStyle}
+        >
+          <option value="read">Read-only</option>
+          <option value="full">Full ({role ?? "your role"})</option>
+        </select>
+        <button
+          type="submit"
+          className="btn btn-primary"
+          style={{ padding: "6px 12px", fontSize: "var(--fs-caption)" }}
+          disabled={!name.trim() || create.isPending}
+        >
+          {create.isPending ? "Creating…" : "Create"}
+        </button>
+      </form>
+
+      {created && (
+        <div style={{ paddingTop: 12 }}>
+          <ConnectionStringOnce
+            value={created.token}
+            label={`Token "${created.info.name}"`}
+            note="Copy it now. This is the only time the token is shown; it is stored only as a hash."
+          />
+        </div>
+      )}
+
+      {tokens.isLoading ? (
+        <div style={{ paddingTop: 10 }}>
+          <Skeleton height={32} />
+        </div>
+      ) : tokens.error ? (
+        <div style={{ paddingTop: 10 }}>
+          <ProblemBanner error={tokens.error} onRetry={() => tokens.refetch()} />
+        </div>
+      ) : (
+        tokens.data!.map((t) => (
+          <div
+            key={t.id}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+              padding: "9px 0",
+              borderBottom: "1px solid var(--border)",
+            }}
+          >
+            <div style={{ flex: 1, minWidth: 0, fontSize: "var(--fs-caption)" }}>
+              <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {t.name}{" "}
+                <Badge
+                  color={t.readOnly ? "var(--text-2)" : "var(--warn)"}
+                  soft={t.readOnly ? "var(--surface-2)" : "var(--warn-soft)"}
+                >
+                  {t.readOnly ? "read-only" : "full"}
+                </Badge>
+              </div>
+              <div style={{ color: "var(--text-3)" }}>
+                {t.expiresAt ? `expires ${new Date(t.expiresAt).toLocaleDateString()}` : "never expires"} ·{" "}
+                {t.lastUsedAt ? `last used ${new Date(t.lastUsedAt).toLocaleString()}` : "never used"}
+              </div>
+            </div>
+            <button
+              className="btn"
+              style={{ padding: "6px 10px", fontSize: "var(--fs-caption)", color: "var(--err)" }}
+              disabled={revoke.isPending}
+              onClick={() => {
+                if (window.confirm(`Revoke "${t.name}"? Scripts using it stop working at once.`)) revoke.mutate(t.id);
+              }}
+            >
+              Revoke
+            </button>
+          </div>
+        ))
+      )}
+      {(create.error || revoke.error) && (
+        <div style={{ paddingTop: 10 }}>
+          <ProblemBanner error={create.error ?? revoke.error} />
         </div>
       )}
     </div>

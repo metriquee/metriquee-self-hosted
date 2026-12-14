@@ -64,6 +64,8 @@ export function Sidebar({ appId }: { appId: string | undefined }) {
       match: (p) => p.includes("/metrics"),
     },
     { key: "health", label: "Health", icon: "health", to: `${base}/health`, match: (p) => p.includes("/health") },
+    { key: "uptime", label: "Uptime", icon: "check", to: `${base}/uptime`, match: (p) => p.endsWith("/uptime") },
+    { key: "slos", label: "SLOs", icon: "metrics", to: `${base}/slos`, match: (p) => p.endsWith("/slos") },
     {
       key: "alertHistory",
       label: "Alert history",
@@ -99,6 +101,13 @@ export function Sidebar({ appId }: { appId: string | undefined }) {
             icon: "logs",
             to: "/system/logs",
             match: (p: string) => p === "/system/logs",
+          } satisfies NavItem,
+          {
+            key: "auditLog",
+            label: "Audit log",
+            icon: "shield",
+            to: "/system/audit",
+            match: (p: string) => p === "/system/audit",
           } satisfies NavItem,
         ]
       : []),
