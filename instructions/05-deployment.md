@@ -353,6 +353,21 @@ users they create already live in the data volumes.
 Any other value stops the services at start with a message naming the setting. Apply a change with
 `docker compose up -d`.
 
+### System logs in the dashboard
+
+The same entries also go to Mongo (`system_logs`, kept **7 days** by a TTL index), and superadmins read
+them on **System logs** (`/system/logs`): filter by service, minimum level, time range and text (message,
+category or exception), turn on *Live* to refresh every 5 s, and open an entry for its full exception
+with stack trace and inner exceptions. Each entry names its container, so the replicas of a scaled
+worker can be told apart. No Docker socket is involved: each service writes its own entries.
+
+Levels follow the usual .NET logging settings: `Information` and up by default (per-batch messages are
+`Debug`, so a busy stack does not fill the collection). To store a different level than the console
+shows, set it for this sink only in the service's `environment:`, e.g.
+`Logging__SystemLogs__LogLevel__Default: Warning`. Writing is batched and never blocks a request; if
+Mongo is down, up to 10,000 entries wait in memory and the oldest are dropped first (the console still
+has them).
+
 ## Metrics for Prometheus
 
 `ingest-api`, `query-api` and each `worker-service` serve OpenTelemetry metrics in Prometheus format at

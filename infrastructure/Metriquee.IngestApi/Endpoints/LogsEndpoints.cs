@@ -39,7 +39,7 @@ public static class LogsEndpoints
                 var key = IngestKeyMiddleware.GetKey(http);
                 var appId = key.AppId;
 
-                logger.LogInformation(
+                logger.LogDebug(
                     "Received batch from app {AppId} flushed at {FlushedAt}: " +
                     "{HttpCount} http, {ExceptionCount} exception, {MetricsCount} metrics, {HealthCount} health, {LogCount} log events",
                     appId,
@@ -81,7 +81,7 @@ public static class LogsEndpoints
 
                 stats.Accepted(batch);
 
-                logger.LogInformation("Published batch from app {AppId} to RabbitMQ", appId);
+                logger.LogDebug("Published batch from app {AppId} to RabbitMQ", appId);
 
                 return Results.Accepted();
             })

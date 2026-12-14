@@ -20,6 +20,7 @@ import { TracePage } from "./pages/TracePage";
 import { AppsPage } from "./pages/AppsPage";
 import { AlertsPage } from "./pages/AlertsPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { SystemLogsPage } from "./pages/SystemLogsPage";
 import { LinkPage, linkTokenFromLocation } from "./pages/LinkPage";
 
 function RootRedirect() {
@@ -58,6 +59,7 @@ export function App() {
           <Route path="/apps" element={<AppsPage />} />
           <Route path="/alerts" element={<AlertsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/system/logs" element={<SystemLogsPage />} />
           <Route path="/apps/:appId/overview" element={<OverviewPage />} />
           <Route path="/apps/:appId/requests" element={<RequestsPage />} />
           <Route path="/apps/:appId/endpoints" element={<EndpointsPage />} />

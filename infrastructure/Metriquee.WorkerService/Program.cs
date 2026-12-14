@@ -18,7 +18,7 @@ if (HealthcheckCommand.TryRun(args, HealthEndpoints.LivePath) is { } healthcheck
 // A web host only for /health/live and /health/ready on the internal port 8080; the work itself is done by
 // the hosted services below.
 var builder = WebApplication.CreateBuilder(args);
-builder.AddPlatformLogging();
+builder.AddPlatformLogging("worker-service");
 builder.AddPlatformMetrics("metriquee-worker", WorkerStats.MeterName);
 
 builder.Services.AddMongo(builder.Configuration);

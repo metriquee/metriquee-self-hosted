@@ -532,6 +532,23 @@ export interface DeadLetterQueue {
   messages: number;
 }
 
+// ---- System logs (GET /api/system/logs, superadmins): the platform services' own log entries ----
+export type PlatformService = "ingest-api" | "query-api" | "worker-service";
+
+export interface SystemLogEntry {
+  id: string;
+  timestamp: string;
+  service: PlatformService | string;
+  instance: string; // container host name; tells replicas of a scaled worker apart
+  level: LogLevel | string;
+  category: string;
+  message: string;
+  exceptionType?: string | null;
+  exception?: string | null; // the whole exception: type, message, stack trace, inner exceptions
+  eventId?: number | null;
+  traceId?: string | null;
+}
+
 // ---- Logs ----
 export type LogLevel = "Trace" | "Debug" | "Information" | "Warning" | "Error" | "Critical";
 

@@ -12,7 +12,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 if (HealthcheckCommand.TryRun(args, HealthEndpoints.LivePath) is { } healthcheckExitCode) return healthcheckExitCode;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.AddPlatformLogging();
+builder.AddPlatformLogging("ingest-api");
 builder.AddPlatformMetrics("metriquee-ingest-api", IngestStats.MeterName);
 
 // One ingest request may carry at most 10 MB (the SDK splits batches well below this; nginx in front

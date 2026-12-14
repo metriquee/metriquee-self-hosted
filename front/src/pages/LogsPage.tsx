@@ -1,37 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useLogCategories, useLogs, type LogFilters } from "../lib/hooks";
-import { fmtDateTime, fmtNum } from "../lib/format";
+import { fmtDateTime, fmtNum, LOG_LEVELS, logLevelColor } from "../lib/format";
+import { useDebounced } from "../lib/useDebounced";
 import type { LogEntry } from "../lib/types";
 import { Icon, SearchIcon } from "../components/Icon";
 import { Card, EmptyState, ProblemBanner, Segmented, Skeleton, StatusDot } from "../components/ui";
 
-const LEVELS = ["Trace", "Debug", "Information", "Warning", "Error", "Critical"];
 const GRID = "150px 92px 220px 1fr 22px";
-
-function levelColor(level: string): { color: string; soft: string } {
-  switch (level) {
-    case "Critical":
-    case "Error":
-      return { color: "var(--err)", soft: "var(--err-soft)" };
-    case "Warning":
-      return { color: "var(--warn)", soft: "var(--warn-soft)" };
-    case "Information":
-      return { color: "var(--info)", soft: "var(--info-soft)" };
-    default:
-      return { color: "var(--text-3)", soft: "var(--surface-3)" };
-  }
-}
-
-// Debounced text input value: the query only changes once typing pauses.
-function useDebounced(value: string, ms = 350): string {
-  const [v, setV] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => setV(value.trim()), ms);
-    return () => clearTimeout(t);
-  }, [value, ms]);
-  return v;
-}
 
 export function LogsPage() {
   const { appId = "" } = useParams();
@@ -131,7 +107,12 @@ export function LogsPage() {
       )}
 
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
-        <Segmented options={LEVELS} value={minLevel} onChange={setMinLevel} colorFor={(l) => levelColor(l).color} />
+        <Segmented
+          options={LOG_LEVELS}
+          value={minLevel}
+          onChange={setMinLevel}
+          colorFor={(l) => logLevelColor(l).color}
+        />
         <div style={{ position: "relative", width: 240 }}>
           <SearchIcon style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)" }} />
           <input
@@ -255,7 +236,7 @@ export function LogsPage() {
 
 function LogRow({ r, appId, open, onToggle }: { r: LogEntry; appId: string; open: boolean; onToggle: () => void }) {
   const navigate = useNavigate();
-  const lc = levelColor(r.level);
+  const lc = logLevelColor(r.level);
   const props = Object.entries(r.properties ?? {});
   return (
     <div style={{ borderBottom: "1px solid var(--border)" }}>

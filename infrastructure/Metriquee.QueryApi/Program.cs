@@ -15,7 +15,7 @@ using MongoDB.Driver;
 if (HealthcheckCommand.TryRun(args, HealthEndpoints.LivePath) is { } healthcheckExitCode) return healthcheckExitCode;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.AddPlatformLogging();
+builder.AddPlatformLogging("query-api");
 builder.AddPlatformMetrics("metriquee-query-api");
 
 builder.Services.AddOpenApi();
@@ -68,6 +68,7 @@ builder.Services.AddScoped<MetricsReads>();
 builder.Services.AddScoped<HealthReads>();
 builder.Services.AddScoped<SearchReads>();
 builder.Services.AddScoped<LogReads>();
+builder.Services.AddScoped<SystemLogReads>();
 builder.Services.AddScoped<StorageReads>();
 
 // Alerting: channel/rule stores, notification providers + dispatcher (powers the "send test" action).

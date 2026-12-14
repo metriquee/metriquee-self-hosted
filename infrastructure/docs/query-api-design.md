@@ -345,6 +345,19 @@ Errors: `400` (bad series/step), `401`, `404`, `503`.
 | GET | `/api/storage` | operator | `{ defaults, apps:[{ appId, name, env, retention, mongoDocs, mongoBytes, searchDocs, searchBytes, job }], totals, searchAvailable }`: Mongo counts are exact per app, sizes are count × the collection's average document size; search counts come from a terms aggregation on `appId`. Elasticsearch down → `searchAvailable: false`. |
 | GET | `/api/admin/apps` | operator | Lists registered apps + `appId` (no raw keys). App *creation* is `POST /api/apps`; key revocation/rotation stays in the control plane (out of scope). |
 
+### System (the platform itself)
+| Method | Path | Auth | Query | Success `200` |
+|---|---|---|---|---|
+| GET | `/api/system/logs` | superadmin | `from,to,service,minLevel,q,limit,cursor` | `{ items:[SystemLogEntry], nextCursor }` |
+| GET | `/api/system/dead-letters` | admin | | `[{ queue, source, messages }]`; `503` without RabbitMQ |
+| POST | `/api/system/dead-letters/{queue}/requeue` | admin | | `{ requeued }` |
+
+- `/api/system/logs` reads `system_logs`: the entries ingest-api, query-api and worker-service write
+  about themselves (7-day TTL). Newest first, keyset cursor; `service` is one of the three (else `400`),
+  `minLevel` keeps that level and above, `q` is a case-insensitive substring of the message, category or
+  exception. `SystemLogEntry`: `{ id, timestamp, service, instance, level, category, message,
+  exceptionType?, exception?, eventId?, traceId? }`.
+
 ---
 
 ## 7. Tests (matching prompt deliverable #4)

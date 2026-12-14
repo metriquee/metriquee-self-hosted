@@ -200,3 +200,20 @@ export function resolvePalette(): Palette {
     text3: cssVar("--text-3"),
   };
 }
+
+// .NET log levels, lowest first.
+export const LOG_LEVELS = ["Trace", "Debug", "Information", "Warning", "Error", "Critical"];
+
+export function logLevelColor(level: string): { color: string; soft: string } {
+  switch (level) {
+    case "Critical":
+    case "Error":
+      return { color: "var(--err)", soft: "var(--err-soft)" };
+    case "Warning":
+      return { color: "var(--warn)", soft: "var(--warn-soft)" };
+    case "Information":
+      return { color: "var(--info)", soft: "var(--info-soft)" };
+    default:
+      return { color: "var(--text-3)", soft: "var(--surface-3)" };
+  }
+}

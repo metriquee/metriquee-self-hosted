@@ -31,6 +31,7 @@ import type {
   SearchHit,
   SeriesPoint,
   StorageResponse,
+  SystemLogEntry,
   TraceResponse,
 } from "../src/lib/types";
 
@@ -1042,6 +1043,63 @@ export const logs: LogEntry[] = Array.from({ length: 36 }, (_, i) => {
   };
 });
 
+// ---------------------------------------------------------------- system logs
+
+const SYSTEM_LINES: Omit<SystemLogEntry, "id" | "timestamp" | "instance">[] = [
+  {
+    service: "worker-service",
+    level: "Information",
+    category: "Metriquee.WorkerService.Jobs.JobRunnerService",
+    message: "Job retention-apply for app payments-api done in 412 ms",
+  },
+  {
+    service: "query-api",
+    level: "Information",
+    category: "Metriquee.Shared.Apps.RegisteredAppStore",
+    message: "Created ingest key k_7f2a for app payments-api",
+  },
+  {
+    service: "worker-service",
+    level: "Warning",
+    category: "Metriquee.WorkerService.Consumers.BatchLogReceivedConsumer",
+    message: "Elasticsearch did not take 12 search document(s) (HTTP 429); retrying in 640 ms",
+  },
+  {
+    service: "ingest-api",
+    level: "Warning",
+    category: "Metriquee.IngestApi.Endpoints.LogsEndpoints",
+    message: "Batch from app payments-api not accepted: RabbitMQ did not confirm the message within 5 s",
+  },
+  {
+    service: "worker-service",
+    level: "Error",
+    category: "Metriquee.WorkerService.Consumers.BatchLogConsumerService",
+    message: "Error processing message 9c1f… (earlier deliveries: 1/5); returning it to the queue",
+    exceptionType: "MongoDB.Driver.MongoConnectionException",
+  },
+  {
+    service: "query-api",
+    level: "Information",
+    category: "Metriquee.QueryApi.Auth.OperatorSessionStore",
+    message: "Operator operator@example.com signed in",
+  },
+];
+
+export const systemLogs: SystemLogEntry[] = Array.from({ length: 30 }, (_, i) => {
+  const line = SYSTEM_LINES[i % SYSTEM_LINES.length];
+  return {
+    ...line,
+    id: `sys-${i}`,
+    timestamp: iso(6_000 + i * 41_000),
+    instance: line.service === "worker-service" ? `3f9a2c${i % 2}d81e0b` : "a81c44e2f0d9",
+    exception: line.exceptionType
+      ? `${line.exceptionType}: An exception occurred while opening a connection to the server.\n ---> System.TimeoutException: A timeout occurred after 30000ms selecting a server.\n   at MongoDB.Driver.Core.Clusters.Cluster.SelectServerAsync(IServerSelector selector, CancellationToken ct)`
+      : null,
+    eventId: null,
+    traceId: null,
+  };
+});
+
 // ---------------------------------------------------------------- router
 
 const paged = <T>(items: T[]): Paged<T> => ({ items, nextCursor: null });
@@ -1062,6 +1120,7 @@ export function resolveFixture(method: string, path: string): unknown {
       { queue: "batch-logs.dlq", source: "batch-logs", messages: 0 },
       { queue: "alerts.dlq", source: "alert-deliveries", messages: 0 },
     ];
+  if (path === "/api/system/logs") return paged(systemLogs);
   if (path === "/api/apps") return apps;
   if (path === "/api/alerts/channels") return channels;
   if (path === "/api/alerts/rules") return rules;

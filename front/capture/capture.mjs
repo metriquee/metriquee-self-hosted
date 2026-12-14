@@ -57,6 +57,7 @@ const SHOTS = [
   { name: "apps", path: "/apps" },
   { name: "alerts", path: "/alerts" },
   { name: "settings", path: "/settings" },
+  { name: "system-logs", path: "/system/logs" },
 ];
 
 const CHROME_CANDIDATES = [

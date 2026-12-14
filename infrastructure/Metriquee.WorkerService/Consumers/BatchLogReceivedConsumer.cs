@@ -51,7 +51,8 @@ public sealed class BatchLogReceivedConsumer(
     public async Task<bool> ProcessAsync(BatchLogReceived batch, string messageKey, CancellationToken ct)
     {
         var appId = batch.AppId;
-        logger.LogInformation(
+        // Per batch, so Debug: at Information they would fill the console and system_logs under load.
+        logger.LogDebug(
             "Processing batch from app {AppId}: {Http} http, {Exception} exception, {Metrics} metrics, {Health} health, {Logs} log",
             appId,
             batch.HttpEvents.Count,
@@ -125,7 +126,7 @@ public sealed class BatchLogReceivedConsumer(
                 appId);
         }
 
-        logger.LogInformation("Batch from app {AppId} processed successfully", appId);
+        logger.LogDebug("Batch from app {AppId} processed successfully", appId);
         return true;
     }
 

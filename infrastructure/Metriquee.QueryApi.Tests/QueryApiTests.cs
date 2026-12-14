@@ -896,6 +896,42 @@ public class QueryApiTests(MongoFixture mongo)
             (await viewer.PostAsync("/api/system/dead-letters/batch-logs.dlq/requeue", null)).StatusCode);
     }
 
+    [SkippableFact]
+    public async Task System_logs_hold_the_services_own_entries_for_superadmins()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext(allowRegistration: true);
+        var superadmin = await RegisterOperatorAsync(ctx);
+        (await superadmin.PostAsJsonAsync("/api/apps", new { name = "orders", env = "prod" })).EnsureSuccessStatusCode();
+
+        var window = $"from={DateTimeOffset.UtcNow.AddMinutes(-5):O}&to={DateTimeOffset.UtcNow.AddMinutes(1):O}";
+        JsonElement entry = default;
+        for (var i = 0; i < 50 && entry.ValueKind == JsonValueKind.Undefined; i++)
+        {
+            var page = await superadmin.GetFromJsonAsync<JsonElement>(
+                $"/api/system/logs?{window.Replace("+", "%2B")}&service=query-api&minLevel=Information&q=registered%20app");
+            var items = page.GetProperty("items");
+            if (items.GetArrayLength() > 0) entry = items[0];
+            else await Task.Delay(200);
+        }
+
+        Assert.NotEqual(JsonValueKind.Undefined, entry.ValueKind);
+        Assert.Equal("query-api", entry.GetProperty("service").GetString());
+        Assert.Equal("Information", entry.GetProperty("level").GetString());
+        Assert.Contains("orders", entry.GetProperty("message").GetString());
+
+        var errorsOnly = await superadmin.GetFromJsonAsync<JsonElement>(
+            $"/api/system/logs?{window.Replace("+", "%2B")}&minLevel=Error&q=registered%20app");
+        Assert.Equal(0, errorsOnly.GetProperty("items").GetArrayLength());
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await superadmin.GetAsync($"/api/system/logs?{window.Replace("+", "%2B")}&service=kibana")).StatusCode);
+
+        var viewer = ctx.Factory.CreateClient();
+        (await viewer.PostAsJsonAsync("/api/auth/register", new AuthRequest("viewer@test.local", "test-password")))
+            .EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync($"/api/system/logs?{window}")).StatusCode);
+    }
+
     // ---- helpers ----
 
     private TestContext NewContext(bool allowRegistration = false)

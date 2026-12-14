@@ -49,6 +49,7 @@ import type {
   RegisterAppRequest,
   RegisterAppResponse,
   StorageResponse,
+  SystemLogEntry,
   SearchHit,
   TestChannelResult,
   TraceResponse,
@@ -536,6 +537,36 @@ export function useLogs(
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     refetchInterval: live ? 3000 : false,
     enabled: !!appId,
+  });
+}
+
+export interface SystemLogFilters {
+  service?: string;
+  minLevel?: string;
+  q?: string;
+}
+
+// The platform services' own logs, newest first; `live` refetches every 5 s.
+export function useSystemLogs(
+  filters: SystemLogFilters,
+  live = false,
+  enabled = true,
+): UseInfiniteQueryResult<{ pages: Paged<SystemLogEntry>[] }, Error> {
+  const { range } = useApp();
+  return useInfiniteQuery({
+    queryKey: ["systemLogs", range, filters],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) => {
+      const { from, to } = rangeToFromTo(range);
+      return api.get<Paged<SystemLogEntry>>(
+        "/api/system/logs",
+        { from, to, ...filters, cursor: pageParam, limit: 100 },
+        signal,
+      );
+    },
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    refetchInterval: live ? 5000 : false,
+    enabled,
   });
 }
 

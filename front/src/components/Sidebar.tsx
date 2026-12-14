@@ -48,7 +48,13 @@ export function Sidebar({ appId }: { appId: string | undefined }) {
       to: `${base}/exceptions`,
       match: (p) => p.includes("/exceptions"),
     },
-    { key: "logs", label: "Logs", icon: "logs", to: `${base}/logs`, match: (p) => p.includes("/logs") },
+    {
+      key: "logs",
+      label: "Logs",
+      icon: "logs",
+      to: `${base}/logs`,
+      match: (p) => p.startsWith("/apps/") && p.includes("/logs"),
+    },
     { key: "search", label: "Search", icon: "search", to: `${base}/search`, match: (p) => p.includes("/search") },
     {
       key: "metrics",
@@ -77,6 +83,18 @@ export function Sidebar({ appId }: { appId: string | undefined }) {
     { key: "apps", label: "Apps & API keys", icon: "apps", to: "/apps", match: (p) => p === "/apps" },
     { key: "alerts", label: "Alerts", icon: "bell", to: "/alerts", match: (p) => p === "/alerts" },
     { key: "settings", label: "Settings", icon: "settings", to: "/settings", match: (p) => p === "/settings" },
+    // The platform itself: superadmins only.
+    ...(me?.role === "superadmin"
+      ? [
+          {
+            key: "systemLogs",
+            label: "System logs",
+            icon: "logs",
+            to: "/system/logs",
+            match: (p: string) => p === "/system/logs",
+          } satisfies NavItem,
+        ]
+      : []),
   ];
 
   // button-pill-tab / -active: the dark ink fill replaces the border on the
