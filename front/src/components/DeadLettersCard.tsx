@@ -60,7 +60,7 @@ export function DeadLettersCard() {
                   style={{
                     fontSize: "var(--fs-caption)",
                     fontWeight: "var(--fw-bold)",
-                    color: q.messages > 0 ? "var(--warn)" : "var(--text-2)",
+                    color: q.messages > 0 ? "var(--warn-text)" : "var(--text-2)",
                   }}
                 >
                   {q.messages.toLocaleString()} waiting
@@ -82,7 +82,7 @@ export function DeadLettersCard() {
             </div>
           )}
           {requeue.data && (
-            <div style={{ paddingTop: 10, fontSize: "var(--fs-caption)", color: "var(--ok)" }}>
+            <div style={{ paddingTop: 10, fontSize: "var(--fs-caption)", color: "var(--ok-text)" }}>
               Sent {plural(requeue.data.requeued, "message")} back for processing.
             </div>
           )}

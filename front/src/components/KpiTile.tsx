@@ -25,7 +25,7 @@ export function KpiTile({ label, value, unit, delta, deltaColor, sub, spark, spa
             fontWeight: "var(--fw-bold)",
             letterSpacing: ".04em",
             textTransform: "uppercase",
-            color: "var(--mq-stone)",
+            color: "var(--text-3)",
           }}
         >
           {label}

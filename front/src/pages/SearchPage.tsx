@@ -7,6 +7,7 @@ import { fmtClock, fmtMs, fmtNum, LOG_LEVELS, logLevelColor, methodColor, relTim
 import type { SearchHit } from "../lib/types";
 import { Badge, Card, EmptyState, PageHeader, ProblemBanner, Segmented, Skeleton } from "../components/ui";
 import { SearchIcon } from "../components/Icon";
+import { focusOnMount } from "../lib/focus";
 
 const TYPES = [
   { key: "http", label: "HTTP" },
@@ -81,7 +82,7 @@ export function SearchPage() {
             value={qInput}
             onChange={(e) => setQInput(e.target.value)}
             placeholder="Search messages, bodies, headers…"
-            autoFocus
+            ref={focusOnMount}
             style={{ width: "100%", padding: "8px 11px 8px 33px", fontSize: "var(--fs-caption)" }}
           />
         </div>
@@ -217,11 +218,11 @@ interface TypeMeta {
 function typeMeta(t: string): TypeMeta {
   switch (t) {
     case "http":
-      return { label: "HTTP", color: "var(--info)", soft: "var(--info-soft)" };
+      return { label: "HTTP", color: "var(--info-text)", soft: "var(--info-soft)" };
     case "exception":
-      return { label: "EXC", color: "var(--err)", soft: "var(--err-soft)" };
+      return { label: "EXC", color: "var(--err-text)", soft: "var(--err-soft)" };
     case "health":
-      return { label: "HEALTH", color: "var(--ok)", soft: "var(--ok-soft)" };
+      return { label: "HEALTH", color: "var(--ok-text)", soft: "var(--ok-soft)" };
     case "log":
       return { label: "LOG", color: "var(--text)", soft: "var(--surface-3)" };
     default:
@@ -290,11 +291,19 @@ function headline(h: SearchHit) {
 
 function Row({ h, onOpenTrace }: { h: SearchHit; onOpenTrace?: () => void }) {
   const meta = typeMeta(h.eventType);
+  // A hit with a trace is a button that opens it; one without is plain text.
+  const Tag = onOpenTrace ? "button" : "div";
   return (
-    <div
-      onClick={onOpenTrace}
+    <Tag
+      {...(onOpenTrace ? { type: "button" as const, onClick: onOpenTrace } : {})}
       className={onOpenTrace ? "row-hover" : undefined}
       style={{
+        width: "100%",
+        border: "none",
+        background: "none",
+        color: "inherit",
+        font: "inherit",
+        textAlign: "left",
         display: "grid",
         gridTemplateColumns: "70px 1fr auto",
         gap: 12,
@@ -352,7 +361,7 @@ function Row({ h, onOpenTrace }: { h: SearchHit; onOpenTrace?: () => void }) {
           </span>
         )}
       </span>
-    </div>
+    </Tag>
   );
 }
 

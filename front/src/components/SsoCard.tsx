@@ -130,7 +130,7 @@ function SsoForm({ current }: { current: SsoSettings }) {
             style={inputStyle}
           />
           {!domains.trim() && (
-            <div style={{ color: "var(--warn)", marginTop: 6 }}>
+            <div style={{ color: "var(--warn-text)", marginTop: 6 }}>
               With no domains, anyone with an account at the provider (e.g. any Google account) can join as a viewer.
             </div>
           )}
@@ -160,7 +160,7 @@ function SsoForm({ current }: { current: SsoSettings }) {
         >
           {save.isPending ? "Checking the provider…" : "Save"}
         </button>
-        {saved && <span style={{ color: "var(--ok)" }}>Saved.</span>}
+        {saved && <span style={{ color: "var(--ok-text)" }}>Saved.</span>}
         {current.updatedBy && (
           <span style={{ color: "var(--text-3)" }}>
             Last changed by {current.updatedBy}

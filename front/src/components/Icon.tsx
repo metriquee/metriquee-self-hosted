@@ -64,7 +64,7 @@ export function Icon({ name, size = 16, stroke = "currentColor", strokeWidth = 1
 
 export function SearchIcon({
   size = 15,
-  stroke = "var(--mq-stone)",
+  stroke = "var(--text-3)",
   style,
 }: {
   size?: number;

@@ -23,9 +23,9 @@ const CONDITION_LABELS: Record<string, string> = {
 };
 
 function severityColor(s: string): { color: string; soft: string } {
-  if (s === "critical") return { color: "var(--err)", soft: "var(--err-soft)" };
-  if (s === "warning") return { color: "var(--warn)", soft: "var(--warn-soft)" };
-  return { color: "var(--info)", soft: "var(--info-soft)" };
+  if (s === "critical") return { color: "var(--err-text)", soft: "var(--err-soft)" };
+  if (s === "warning") return { color: "var(--warn-text)", soft: "var(--warn-soft)" };
+  return { color: "var(--info-text)", soft: "var(--info-soft)" };
 }
 
 export function AlertHistoryPage() {
@@ -122,7 +122,7 @@ function Row({ a }: { a: AlertHistoryEntry }) {
     >
       <span style={{ display: "flex", flexDirection: "column", gap: 5, paddingTop: 1 }}>
         {a.isRecovery ? (
-          <Badge color="var(--ok)" soft="var(--ok-soft)" mono>
+          <Badge color="var(--ok-text)" soft="var(--ok-soft)" mono>
             RESOLVED
           </Badge>
         ) : (
@@ -139,7 +139,7 @@ function Row({ a }: { a: AlertHistoryEntry }) {
         <span
           style={{ fontSize: "var(--fs-caption)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
         >
-          {a.isRecovery && <span style={{ color: "var(--ok)", fontWeight: "var(--fw-bold)" }}>↩ </span>}
+          {a.isRecovery && <span style={{ color: "var(--ok-text)", fontWeight: "var(--fw-bold)" }}>↩ </span>}
           {a.summary}
         </span>
         <span
@@ -179,18 +179,18 @@ function DeliveryBadge({ total, failed }: { total: number; failed: number }) {
     );
   if (failed === 0)
     return (
-      <Badge color="var(--ok)" soft="var(--ok-soft)" mono>
+      <Badge color="var(--ok-text)" soft="var(--ok-soft)" mono>
         ✓ {total} sent
       </Badge>
     );
   if (failed === total)
     return (
-      <Badge color="var(--err)" soft="var(--err-soft)" mono>
+      <Badge color="var(--err-text)" soft="var(--err-soft)" mono>
         ✗ {failed} failed
       </Badge>
     );
   return (
-    <Badge color="var(--warn)" soft="var(--warn-soft)" mono>
+    <Badge color="var(--warn-text)" soft="var(--warn-soft)" mono>
       {total - failed}✓ {failed}✗
     </Badge>
   );

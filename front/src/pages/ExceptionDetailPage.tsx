@@ -135,7 +135,12 @@ export function ExceptionDetailPage() {
             className="btn"
             disabled={busy}
             onClick={() => setStatus("resolved")}
-            style={{ fontSize: "var(--fs-caption)", padding: "6px 12px", borderColor: "var(--ok)", color: "var(--ok)" }}
+            style={{
+              fontSize: "var(--fs-caption)",
+              padding: "6px 12px",
+              borderColor: "var(--ok)",
+              color: "var(--ok-text)",
+            }}
           >
             Resolve
           </button>
@@ -221,7 +226,7 @@ export function ExceptionDetailPage() {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 10, marginBottom: 16 }}>
         <Stat label="Occurrences" value={fmtNum(group.count)} />
         <Stat label="First seen" value={relTime(group.firstSeen)} />
-        <Stat label="Last seen" value={relTime(group.lastSeen)} color="var(--err)" />
+        <Stat label="Last seen" value={relTime(group.lastSeen)} color="var(--err-text)" />
         <Stat label="Loaded samples" value={String(occurrences.length)} />
       </div>
 
@@ -394,7 +399,7 @@ export function ExceptionDetailPage() {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div
                     className="mono"
-                    style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", color: "var(--err)" }}
+                    style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", color: "var(--err-text)" }}
                   >
                     {inn.type}
                   </div>

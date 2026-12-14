@@ -386,13 +386,19 @@ function Jobs({ s }: { s: SystemStatus }) {
     ...s.jobs.scheduled.map((t): [string, ReactNode, ReactNode] => [
       t.name,
       t.finishedAt ? relTime(t.finishedAt) : t.startedAt ? `running since ${relTime(t.startedAt)}` : "never",
-      t.succeeded == null ? "—" : t.succeeded ? <Badge>ok</Badge> : <span style={{ color: "var(--err)" }}>failed</span>,
+      t.succeeded == null ? (
+        "—"
+      ) : t.succeeded ? (
+        <Badge>ok</Badge>
+      ) : (
+        <span style={{ color: "var(--err-text)" }}>failed</span>
+      ),
     ]),
     ...s.jobs.jobs.map((j): [string, ReactNode, ReactNode] => [
       j.type,
       j.lastFinishedAt ? relTime(j.lastFinishedAt) : "never",
       j.lastStatus === "failed" ? (
-        <span style={{ color: "var(--err)" }} title={j.lastError ?? undefined}>
+        <span style={{ color: "var(--err-text)" }} title={j.lastError ?? undefined}>
           failed
         </span>
       ) : (

@@ -1,4 +1,4 @@
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useLogout, useMe, useVersion } from "../lib/hooks";
 import { Icon, type IconName } from "./Icon";
 
@@ -11,7 +11,6 @@ interface NavItem {
 }
 
 export function Sidebar({ appId }: { appId: string | undefined }) {
-  const navigate = useNavigate();
   const { pathname } = useLocation();
   const logout = useLogout();
   const me = useMe().data;
@@ -119,10 +118,14 @@ export function Sidebar({ appId }: { appId: string | undefined }) {
     items.map((item) => {
       const active = item.match(pathname);
       return (
-        <button
+        // Links, not buttons: they open in a new tab, and the current page is announced.
+        <Link
           key={item.key}
-          onClick={() => navigate(item.to)}
+          to={item.to}
+          aria-current={active ? "page" : undefined}
           style={{
+            textDecoration: "none",
+            boxSizing: "border-box",
             display: "flex",
             alignItems: "center",
             gap: 11,
@@ -143,7 +146,7 @@ export function Sidebar({ appId }: { appId: string | undefined }) {
         >
           <Icon name={item.icon} size={17} strokeWidth={1.7} />
           <span style={{ flex: 1 }}>{item.label}</span>
-        </button>
+        </Link>
       );
     });
 
@@ -208,34 +211,42 @@ export function Sidebar({ appId }: { appId: string | undefined }) {
         </div>
       </div>
 
-      <div style={{ padding: "4px 10px 0" }}>
-        <div
+      <nav aria-label="Main" style={{ padding: "4px 10px 0" }}>
+        <h2
+          id="nav-observe"
           style={{
+            margin: 0,
             fontSize: "var(--fs-caption)",
             fontWeight: "var(--fw-bold)",
             letterSpacing: ".08em",
             textTransform: "uppercase",
-            color: "var(--mq-stone)",
+            color: "var(--text-3)",
             padding: "12px 14px 8px",
           }}
         >
           Observe
+        </h2>
+        <div role="group" aria-labelledby="nav-observe">
+          {renderGroup(observe)}
         </div>
-        {renderGroup(observe)}
-        <div
+        <h2
+          id="nav-manage"
           style={{
+            margin: 0,
             fontSize: "var(--fs-caption)",
             fontWeight: "var(--fw-bold)",
             letterSpacing: ".08em",
             textTransform: "uppercase",
-            color: "var(--mq-stone)",
+            color: "var(--text-3)",
             padding: "18px 14px 8px",
           }}
         >
           Manage
+        </h2>
+        <div role="group" aria-labelledby="nav-manage">
+          {renderGroup(manage)}
         </div>
-        {renderGroup(manage)}
-      </div>
+      </nav>
 
       <div style={{ marginTop: "auto", padding: 12, borderTop: "1px solid var(--border)" }}>
         {email && (

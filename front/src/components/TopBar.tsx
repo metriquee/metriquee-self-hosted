@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useApp } from "../lib/appContext";
+import { useDismiss } from "../lib/useDismiss";
 import { useDimensions } from "../lib/hooks";
 import { RANGES } from "../lib/time";
 import { healthMeta, relTime } from "../lib/format";
@@ -31,6 +32,7 @@ export function TopBar({ apps, appId }: { apps: AppSummary[]; appId: string | un
     refreshNow,
   } = useApp();
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useDismiss(menuOpen, () => setMenuOpen(false));
   const [traceQ, setTraceQ] = useState("");
 
   const current = apps.find((a) => a.appId === appId);
@@ -70,9 +72,12 @@ export function TopBar({ apps, appId }: { apps: AppSummary[]; appId: string | un
       }}
     >
       {/* app switcher */}
-      <div style={{ position: "relative" }}>
+      <div ref={menuRef} style={{ position: "relative" }}>
         <button
           onClick={() => setMenuOpen((o) => !o)}
+          aria-expanded={menuOpen}
+          aria-haspopup="true"
+          aria-label={`Application: ${current?.name ?? "none selected"}`}
           className="btn"
           style={{ display: "flex", alignItems: "center", gap: 9, padding: "7px 14px" }}
         >
@@ -90,7 +95,6 @@ export function TopBar({ apps, appId }: { apps: AppSummary[]; appId: string | un
         </button>
         {menuOpen && (
           <>
-            <div onClick={() => setMenuOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 30 }} />
             <div
               style={{
                 position: "absolute",
@@ -112,7 +116,7 @@ export function TopBar({ apps, appId }: { apps: AppSummary[]; appId: string | un
                   fontWeight: "var(--fw-bold)",
                   letterSpacing: ".07em",
                   textTransform: "uppercase",
-                  color: "var(--mq-stone)",
+                  color: "var(--text-3)",
                   padding: "8px 10px 6px",
                 }}
               >
@@ -223,6 +227,7 @@ export function TopBar({ apps, appId }: { apps: AppSummary[]; appId: string | un
       <button
         onClick={toggleAutoRefresh}
         title="Toggle auto-refresh"
+        aria-pressed={autoRefresh}
         style={{
           display: "flex",
           alignItems: "center",
@@ -231,7 +236,7 @@ export function TopBar({ apps, appId }: { apps: AppSummary[]; appId: string | un
           border: `2px solid ${autoRefresh ? "var(--ok)" : "var(--border-2)"}`,
           borderRadius: "var(--r-full)",
           background: autoRefresh ? "var(--ok-soft)" : "transparent",
-          color: autoRefresh ? "var(--ok)" : "var(--text-2)",
+          color: autoRefresh ? "var(--ok-text)" : "var(--text-2)",
           cursor: "pointer",
           font: "inherit",
           fontSize: "var(--fs-caption)",
@@ -255,6 +260,7 @@ export function TopBar({ apps, appId }: { apps: AppSummary[]; appId: string | un
       <button
         onClick={refreshNow}
         title="Refresh now"
+        aria-label="Refresh now"
         className="btn"
         style={{
           width: 40,
@@ -280,6 +286,7 @@ export function TopBar({ apps, appId }: { apps: AppSummary[]; appId: string | un
           onChange={(e) => setTraceQ(e.target.value)}
           onKeyDown={submitTrace}
           placeholder="Search by traceId…"
+          aria-label="Open a trace by its trace id"
           className="mono"
           style={{
             width: "100%",
@@ -297,6 +304,7 @@ export function TopBar({ apps, appId }: { apps: AppSummary[]; appId: string | un
       <button
         onClick={toggleTheme}
         title="Toggle theme"
+        aria-label={theme === "dark" ? "Switch to the light theme" : "Switch to the dark theme"}
         className="btn"
         style={{
           width: 40,
@@ -328,6 +336,7 @@ function FilterPicker({
   onChange: (v: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const ref = useDismiss(open, () => setOpen(false));
   const active = value !== "";
 
   const pick = (v: string) => {
@@ -336,11 +345,13 @@ function FilterPicker({
   };
 
   return (
-    <div style={{ position: "relative" }}>
+    <div ref={ref} style={{ position: "relative" }}>
       <button
         onClick={() => setOpen((o) => !o)}
         className="btn"
         title={`Filter by ${label}`}
+        aria-expanded={open}
+        aria-haspopup="true"
         style={{
           display: "flex",
           alignItems: "center",
@@ -358,7 +369,7 @@ function FilterPicker({
             fontWeight: "var(--fw-bold)",
             letterSpacing: ".05em",
             textTransform: "uppercase",
-            color: "var(--mq-stone)",
+            color: "var(--text-3)",
           }}
         >
           {label}
@@ -379,7 +390,6 @@ function FilterPicker({
       </button>
       {open && (
         <>
-          <div onClick={() => setOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 30 }} />
           <div
             style={{
               position: "absolute",

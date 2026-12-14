@@ -1,4 +1,4 @@
-// Lint: TypeScript, the rules of hooks and accessibility (jsx-a11y). Formatting is Prettier's job.
+// Lint: TypeScript, the rules of hooks and accessibility (jsx-a11y, as errors). Formatting is Prettier's job.
 import js from "@eslint/js";
 import jsxA11y from "eslint-plugin-jsx-a11y";
 import reactHooks from "eslint-plugin-react-hooks";
@@ -15,12 +15,6 @@ export default tseslint.config(
     rules: {
       ...reactHooks.configs.recommended.rules,
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
-      // Accessibility findings stay warnings until the WCAG pass (plan item 4.2) fixes them; then errors.
-      ...Object.fromEntries(
-        Object.entries(jsxA11y.flatConfigs.recommended.rules)
-          .filter(([, setting]) => (Array.isArray(setting) ? setting[0] : setting) !== "off")
-          .map(([rule, setting]) => [rule, Array.isArray(setting) ? ["warn", ...setting.slice(1)] : "warn"]),
-      ),
     },
   },
   {

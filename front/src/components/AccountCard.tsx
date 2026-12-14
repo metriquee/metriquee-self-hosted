@@ -105,7 +105,7 @@ function PasswordForm() {
         </div>
       )}
       {done && (
-        <div style={{ paddingTop: 10, fontSize: "var(--fs-caption)", color: "var(--ok)" }}>
+        <div style={{ paddingTop: 10, fontSize: "var(--fs-caption)", color: "var(--ok-text)" }}>
           Password changed. Your other sessions were signed out.
         </div>
       )}
@@ -124,7 +124,7 @@ function Sessions() {
         <div style={{ fontSize: "var(--fs-sm)", fontWeight: "var(--fw-medium)" }}>Signed-in sessions</div>
         <button
           className="btn"
-          style={{ padding: "6px 10px", fontSize: "var(--fs-caption)", color: "var(--err)" }}
+          style={{ padding: "6px 10px", fontSize: "var(--fs-caption)", color: "var(--err-text)" }}
           disabled={everywhere.isPending}
           onClick={() => {
             if (window.confirm("Sign out of every session, this one included?")) everywhere.mutate();
@@ -153,7 +153,7 @@ function Sessions() {
               <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {s.userAgent || "Unknown browser"}{" "}
                 {s.current && (
-                  <Badge color="var(--ok)" soft="var(--ok-soft)">
+                  <Badge color="var(--ok-text)" soft="var(--ok-soft)">
                     this browser
                   </Badge>
                 )}
@@ -291,7 +291,7 @@ function ApiTokens() {
               <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {t.name}{" "}
                 <Badge
-                  color={t.readOnly ? "var(--text-2)" : "var(--warn)"}
+                  color={t.readOnly ? "var(--text-2)" : "var(--warn-text)"}
                   soft={t.readOnly ? "var(--surface-2)" : "var(--warn-soft)"}
                 >
                   {t.readOnly ? "read-only" : "full"}
@@ -304,7 +304,7 @@ function ApiTokens() {
             </div>
             <button
               className="btn"
-              style={{ padding: "6px 10px", fontSize: "var(--fs-caption)", color: "var(--err)" }}
+              style={{ padding: "6px 10px", fontSize: "var(--fs-caption)", color: "var(--err-text)" }}
               disabled={revoke.isPending}
               onClick={() => {
                 if (window.confirm(`Revoke "${t.name}"? Scripts using it stop working at once.`)) revoke.mutate(t.id);

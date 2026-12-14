@@ -22,7 +22,7 @@ export function ConnectionStringOnce({ value, label, note }: { value: string; la
           padding: "9px 12px",
           marginBottom: 10,
           background: "var(--warn-soft)",
-          color: "var(--warn)",
+          color: "var(--warn-text)",
           borderRadius: "var(--r-lg)",
           fontSize: "var(--fs-caption)",
           lineHeight: 1.5,
@@ -71,7 +71,7 @@ export function ConnectionStringOnce({ value, label, note }: { value: string; la
             alignItems: "center",
             gap: 5,
             fontSize: "var(--fs-caption)",
-            color: copied ? "var(--ok)" : "var(--accent-2)",
+            color: copied ? "var(--ok-text)" : "var(--accent-2)",
             flex: "none",
           }}
         >

@@ -31,7 +31,7 @@ export function TraceWaterfall({ spans }: { spans: Span[] }) {
           <span style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>
             {fmtMs(w.totalMs)}
             {w.services.length > 0 && ` · ${w.services.join(", ")}`}
-            {w.errors > 0 && <span style={{ color: "var(--err)" }}> · {w.errors} failed</span>}
+            {w.errors > 0 && <span style={{ color: "var(--err-text)" }}> · {w.errors} failed</span>}
           </span>
         }
       />
@@ -126,7 +126,7 @@ export function TraceWaterfall({ spans }: { spans: Span[] }) {
                   textAlign: "right",
                   borderBottom: "1px solid var(--border)",
                   background: isOpen ? "var(--surface-2)" : undefined,
-                  color: s.status === "error" ? "var(--err)" : "var(--text-2)",
+                  color: s.status === "error" ? "var(--err-text)" : "var(--text-2)",
                 }}
               >
                 {fmtMs(s.durationMs)}
@@ -178,7 +178,7 @@ function SpanDetail({ span: s }: { span: Span }) {
               <span className="mono" style={{ color: "var(--text-3)" }}>
                 {fmtDateTime(e.timestamp)}
               </span>{" "}
-              <span style={{ color: e.name === "exception" ? "var(--err)" : "var(--text)" }}>{e.name}</span>
+              <span style={{ color: e.name === "exception" ? "var(--err-text)" : "var(--text)" }}>{e.name}</span>
               {e.attributes && <KeyValues rows={Object.entries(e.attributes)} mono />}
             </div>
           ))}

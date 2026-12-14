@@ -117,7 +117,7 @@ export function SlosPage() {
                 <Stat
                   label="Burn (1h)"
                   value={s.burnRate1h == null ? "—" : `${s.burnRate1h.toFixed(1)}×`}
-                  color={s.burnRate1h != null && s.burnRate1h >= 1 ? "var(--warn)" : undefined}
+                  color={s.burnRate1h != null && s.burnRate1h >= 1 ? "var(--warn-text)" : undefined}
                 />
                 <Stat label="Requests" value={fmtNum(s.requests)} />
               </button>
@@ -191,7 +191,7 @@ function SloDetail({ appId, id, onEdit }: { appId: string; id: string; onEdit?: 
           </button>
           <button
             className="btn"
-            style={{ fontSize: "var(--fs-caption)", color: "var(--err)" }}
+            style={{ fontSize: "var(--fs-caption)", color: "var(--err-text)" }}
             disabled={remove.isPending}
             onClick={() => {
               if (window.confirm("Delete this SLO?")) remove.mutate(id);

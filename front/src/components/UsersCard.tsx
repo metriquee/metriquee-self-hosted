@@ -71,7 +71,7 @@ export function UsersCard() {
                     {u.email} {self && <span style={{ color: "var(--text-3)" }}>(you)</span>}
                   </div>
                   {u.disabled && (
-                    <Badge color="var(--warn)" soft="var(--warn-soft)">
+                    <Badge color="var(--warn-text)" soft="var(--warn-soft)">
                       deactivated
                     </Badge>
                   )}
@@ -104,7 +104,7 @@ export function UsersCard() {
                 </button>
                 <button
                   className="btn"
-                  style={{ ...smallBtn, color: "var(--err)" }}
+                  style={{ ...smallBtn, color: "var(--err-text)" }}
                   disabled={self}
                   title={self ? "You cannot delete your own account" : undefined}
                   onClick={() => {
@@ -252,7 +252,7 @@ export function OneTimeLink({ link }: { link: CreatedLink }) {
             alignItems: "center",
             gap: 5,
             fontSize: "var(--fs-caption)",
-            color: copied ? "var(--ok)" : "var(--accent-2)",
+            color: copied ? "var(--ok-text)" : "var(--accent-2)",
             flex: "none",
           }}
         >

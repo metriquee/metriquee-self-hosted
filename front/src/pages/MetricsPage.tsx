@@ -4,6 +4,7 @@ import { useMetrics } from "../lib/hooks";
 import { rangePreset } from "../lib/time";
 import { bytesToMb, fmtNum } from "../lib/format";
 import { lastValue, line, lines } from "../lib/series";
+import { LegendItem } from "../components/charts/LegendItem";
 import { TimeChart } from "../components/charts/TimeChart";
 import { Card, ProblemBanner, Skeleton } from "../components/ui";
 
@@ -75,7 +76,7 @@ export function MetricsPage() {
           )}
         </ChartCard>
 
-        <ChartCard title="Memory" legend={<span style={{ color: "var(--info)" }}>● Working set MB</span>}>
+        <ChartCard title="Memory" legend={<LegendItem color="var(--info)" label="Working set MB" />}>
           {isLoading ? (
             <Skeleton height={170} />
           ) : (
@@ -93,9 +94,9 @@ export function MetricsPage() {
           title="GC collections per minute"
           legend={
             <>
-              <span style={{ color: "var(--info)" }}>● Gen 0</span>
-              <span style={{ color: "var(--warn)" }}>● Gen 1</span>
-              <span style={{ color: "var(--err)" }}>● Gen 2</span>
+              <LegendItem color="var(--info)" label="Gen 0" />
+              <LegendItem color="var(--warn)" label="Gen 1" />
+              <LegendItem color="var(--err)" label="Gen 2" />
             </>
           }
         >
@@ -118,8 +119,8 @@ export function MetricsPage() {
           title="ThreadPool (available)"
           legend={
             <>
-              <span style={{ color: "var(--accent-2)" }}>● Worker</span>
-              <span style={{ color: "var(--info)" }}>● Completion port</span>
+              <LegendItem color="var(--accent-2)" label="Worker" />
+              <LegendItem color="var(--info)" label="Completion port" />
             </>
           }
         >

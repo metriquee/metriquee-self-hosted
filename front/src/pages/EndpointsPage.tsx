@@ -186,7 +186,7 @@ export function EndpointsPage() {
                   textAlign: "right",
                   fontSize: "var(--fs-caption)",
                   fontWeight: "var(--fw-bold)",
-                  color: e.clientErrorPct > 0 ? "var(--warn)" : "var(--text-3)",
+                  color: e.clientErrorPct > 0 ? "var(--warn-text)" : "var(--text-3)",
                 }}
               >
                 {fmtPct(e.clientErrorPct)}
@@ -198,7 +198,7 @@ export function EndpointsPage() {
                   textAlign: "right",
                   fontSize: "var(--fs-caption)",
                   fontWeight: "var(--fw-bold)",
-                  color: e.serverErrorPct > 0 ? "var(--err)" : "var(--text-3)",
+                  color: e.serverErrorPct > 0 ? "var(--err-text)" : "var(--text-3)",
                 }}
               >
                 {fmtPct(e.serverErrorPct)}
@@ -214,7 +214,7 @@ export function EndpointsPage() {
                 style={{
                   textAlign: "right",
                   fontSize: "var(--fs-caption)",
-                  color: e.latencyMs.p95 > 500 ? "var(--warn)" : "var(--text-2)",
+                  color: e.latencyMs.p95 > 500 ? "var(--warn-text)" : "var(--text-2)",
                 }}
               >
                 {fmtMs(e.latencyMs.p95)}
@@ -224,7 +224,7 @@ export function EndpointsPage() {
                 style={{
                   textAlign: "right",
                   fontSize: "var(--fs-caption)",
-                  color: e.latencyMs.p99 > 1000 ? "var(--err)" : "var(--text-2)",
+                  color: e.latencyMs.p99 > 1000 ? "var(--err-text)" : "var(--text-2)",
                 }}
               >
                 {fmtMs(e.latencyMs.p99)}

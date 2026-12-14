@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useAcceptInvite, useInviteInfo } from "../lib/hooks";
 import { Icon } from "../components/Icon";
 import { ProblemBanner, Skeleton } from "../components/ui";
+import { focusOnMount } from "../lib/focus";
 
 // Opened from a one-time link (/invite/<token>): shows who the link is for, then asks for a password.
 // Accepting creates the account with the invited role and signs it in.
@@ -61,9 +62,12 @@ export function LinkPage({ token }: { token: string }) {
               {new Date(info.data!.expiresAt).toLocaleString()}.
             </div>
 
-            <label style={labelStyle}>Password</label>
+            <label htmlFor="link-password" style={labelStyle}>
+              Password
+            </label>
             <input
-              autoFocus
+              id="link-password"
+              ref={focusOnMount}
               type="password"
               autoComplete="new-password"
               value={password}
@@ -71,8 +75,11 @@ export function LinkPage({ token }: { token: string }) {
               placeholder="At least 8 characters"
               style={{ width: "100%", padding: "11px 12px", fontSize: "var(--fs-sm)", marginBottom: 14 }}
             />
-            <label style={labelStyle}>Confirm password</label>
+            <label htmlFor="link-confirm-password" style={labelStyle}>
+              Confirm password
+            </label>
             <input
+              id="link-confirm-password"
               type="password"
               autoComplete="new-password"
               value={confirm}

@@ -5,6 +5,7 @@ import { rangePreset, stepSeconds } from "../lib/time";
 import { fmtNum, fmtPct, fmtMs, fmtRps, healthMeta, relTime, exceptionLevelColor, bytesToMb } from "../lib/format";
 import { httpCounts, httpLatency, line } from "../lib/series";
 import { StatusBars } from "../components/charts/StatusBars";
+import { LegendItem } from "../components/charts/LegendItem";
 import { TimeChart } from "../components/charts/TimeChart";
 import { Icon } from "../components/Icon";
 import { KpiTile } from "../components/KpiTile";
@@ -87,7 +88,7 @@ export function OverviewPage() {
             marginBottom: 14,
             borderRadius: "var(--r-lg)",
             background: "var(--warn-soft)",
-            color: "var(--warn)",
+            color: "var(--warn-text)",
             fontSize: "var(--fs-caption)",
           }}
         >
@@ -151,10 +152,10 @@ export function OverviewPage() {
             title="Requests by status class"
             bars={[
               { label: "1xx", value: sc["1xx"], color: "var(--text-3)" },
-              { label: "2xx", value: sc["2xx"], color: "var(--ok)" },
-              { label: "3xx", value: sc["3xx"], color: "var(--info)" },
-              { label: "4xx", value: sc["4xx"], color: "var(--warn)" },
-              { label: "5xx", value: sc["5xx"], color: "var(--err)" },
+              { label: "2xx", value: sc["2xx"], color: "var(--ok-text)" },
+              { label: "3xx", value: sc["3xx"], color: "var(--info-text)" },
+              { label: "4xx", value: sc["4xx"], color: "var(--warn-text)" },
+              { label: "5xx", value: sc["5xx"], color: "var(--err-text)" },
             ]}
           />
         </Card>
@@ -165,9 +166,9 @@ export function OverviewPage() {
           <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
             <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>Latency</span>
             <div className="mono" style={{ display: "flex", gap: 12, fontSize: "var(--fs-caption)" }}>
-              <span style={{ color: "var(--info)" }}>● p50</span>
-              <span style={{ color: "var(--warn)" }}>● p95</span>
-              <span style={{ color: "var(--err)" }}>● p99</span>
+              <LegendItem color="var(--info)" label="p50" />
+              <LegendItem color="var(--warn)" label="p95" />
+              <LegendItem color="var(--err)" label="p99" />
               <span style={{ color: "var(--text-3)" }}>ms · gaps: no requests</span>
             </div>
           </div>

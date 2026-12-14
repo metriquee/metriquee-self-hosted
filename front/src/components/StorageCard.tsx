@@ -164,7 +164,7 @@ export function StorageCard() {
                       role="cell"
                       key={k.key}
                       className="mono"
-                      style={{ color: a.retention[k.key] === null ? "var(--warn)" : undefined }}
+                      style={{ color: a.retention[k.key] === null ? "var(--warn-text)" : undefined }}
                     >
                       {a.retention[k.key] ?? "∞"}
                     </span>

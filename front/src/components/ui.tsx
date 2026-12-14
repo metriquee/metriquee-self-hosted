@@ -53,9 +53,9 @@ export function CardHeader({ title, right }: { title: ReactNode; right?: ReactNo
       }}
     >
       {/* body-sm-bold — the shared weight for card headers and pill labels */}
-      <span style={{ fontSize: "var(--fs-sm)", fontWeight: "var(--fw-bold)", letterSpacing: "var(--ls-sm)" }}>
+      <h2 style={{ margin: 0, fontSize: "var(--fs-sm)", fontWeight: "var(--fw-bold)", letterSpacing: "var(--ls-sm)" }}>
         {title}
-      </span>
+      </h2>
       {right}
     </div>
   );
@@ -147,7 +147,7 @@ export function Badge({
 export function EmptyState({ title, hint, action }: { title: string; hint?: string; action?: ReactNode }) {
   return (
     <div style={{ padding: "48px 20px", textAlign: "center" }}>
-      <div style={{ display: "inline-flex", marginBottom: 12, color: "var(--mq-stone)" }}>
+      <div style={{ display: "inline-flex", marginBottom: 12, color: "var(--text-3)" }}>
         <Icon name="requests" size={32} strokeWidth={1.4} />
       </div>
       <div style={{ fontSize: "var(--fs-subtitle)", fontWeight: "var(--fw-bold)", color: "var(--text-2)" }}>
@@ -180,7 +180,7 @@ export function ProblemBanner({ error, onRetry }: { error: unknown; onRetry?: ()
         color: "var(--text)",
       }}
     >
-      <span style={{ color: "var(--err)", flex: "none", marginTop: 1 }}>
+      <span style={{ color: "var(--err-text)", flex: "none", marginTop: 1 }}>
         <Icon name="exceptions" size={18} stroke="var(--err)" strokeWidth={2} />
       </span>
       <div style={{ flex: 1, minWidth: 0 }}>

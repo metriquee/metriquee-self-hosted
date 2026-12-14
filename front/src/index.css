@@ -61,6 +61,13 @@
   --err: #e41e3f;
   --err-soft: rgba(228, 30, 63, 0.1);
 
+  /* Status colours as text. The fills above are too pale for small text on white (amber is
+     1.8:1, green 3.3:1); these darker shades keep 4.5:1 on the canvas and the soft fills (WCAG AA). */
+  --ok-text: #1e7b35;
+  --info-text: #1460c8;
+  --warn-text: #8a5a00;
+  --err-text: #c4122f;
+
   /* Elevation. Meta publishes only levels 1 and 2 (below); modals and
      drawers need more lift than a sticky panel, so --shadow extends the
      level-2 colour to a larger blur rather than inventing a new hue. */
@@ -113,6 +120,12 @@
   --warn-soft: rgba(255, 203, 77, 0.16);
   --err: #ff5c78;
   --err-soft: rgba(255, 92, 120, 0.15);
+
+  /* On the dark canvas the fills already read as text. */
+  --ok-text: var(--ok);
+  --info-text: var(--info);
+  --warn-text: var(--warn);
+  --err-text: var(--err);
 
   --shadow: rgba(0, 0, 0, 0.55) 0px 8px 28px 0px;
 }
@@ -385,7 +398,47 @@ select:focus {
 }
 input::placeholder,
 textarea::placeholder {
-  color: var(--mq-stone);
+  /* --mq-stone is 3:1 on white, too faint for text. */
+  color: var(--text-3);
+}
+
+/* Keyboard focus is always visible (WCAG 2.4.7); a mouse click does not draw the ring. */
+:focus-visible {
+  outline: 2px solid var(--mq-fb-blue);
+  outline-offset: 2px;
+}
+input:not([type="checkbox"]):not([type="radio"]):focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: none; /* these show focus with their 2px border instead */
+}
+
+/* Hidden until focused: the first Tab stop, which jumps past the sidebar and top bar. */
+.skip-link {
+  position: absolute;
+  left: var(--sp-base);
+  top: -100px;
+  z-index: 1000;
+  padding: var(--sp-xs) var(--sp-base);
+  border-radius: var(--r-full);
+  background: var(--accent);
+  color: var(--mq-on-primary);
+}
+.skip-link:focus {
+  top: var(--sp-xs);
+}
+
+/* Text for screen readers only. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 /* Checkboxes and radios keep the cobalt selection signal. */
 input[type="checkbox"],
@@ -397,4 +450,9 @@ input[type="radio"] {
 .mq-hl {
   color: var(--accent-2);
   font-weight: 600;
+}
+
+/* Containers focused by script (the skip link's target) do not draw the ring. */
+[tabindex="-1"]:focus {
+  outline: none;
 }

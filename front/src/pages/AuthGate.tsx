@@ -4,6 +4,7 @@ import { QUERY_API_BASE } from "../lib/auth";
 import { Icon } from "../components/Icon";
 import { ProblemBanner } from "../components/ui";
 import { LIMITS } from "../lib/limits";
+import { focusOnMount } from "../lib/focus";
 
 type Mode = "login" | "register";
 
@@ -194,9 +195,12 @@ export function AuthGate() {
           </>
         )}
 
-        <label style={labelStyle}>Email</label>
+        <label htmlFor="auth-email" style={labelStyle}>
+          Email
+        </label>
         <input
-          autoFocus
+          id="auth-email"
+          ref={focusOnMount}
           type="email"
           value={email}
           maxLength={LIMITS.email}
@@ -205,8 +209,11 @@ export function AuthGate() {
           style={{ width: "100%", padding: "11px 12px", fontSize: "var(--fs-sm)", marginBottom: 14 }}
         />
 
-        <label style={labelStyle}>Password</label>
+        <label htmlFor="auth-password" style={labelStyle}>
+          Password
+        </label>
         <input
+          id="auth-password"
           type="password"
           value={password}
           maxLength={LIMITS.password}
@@ -217,8 +224,11 @@ export function AuthGate() {
 
         {isRegister && (
           <>
-            <label style={labelStyle}>Confirm password</label>
+            <label htmlFor="auth-confirm-password" style={labelStyle}>
+              Confirm password
+            </label>
             <input
+              id="auth-confirm-password"
               type="password"
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}

@@ -151,7 +151,7 @@ export function AppsPage() {
                               alignItems: "center",
                               gap: 5,
                               fontSize: "var(--fs-caption)",
-                              color: "var(--err)",
+                              color: "var(--err-text)",
                             }}
                           >
                             <Icon name="trash" size={13} strokeWidth={2} /> Delete
@@ -235,7 +235,7 @@ function DeletingApp({ app }: { app: AppSummary }) {
           style={{
             fontSize: "var(--fs-caption)",
             fontWeight: "var(--fw-bold)",
-            color: failed ? "var(--err)" : "var(--warn)",
+            color: failed ? "var(--err-text)" : "var(--warn-text)",
           }}
         >
           {failed ? "Deletion failed" : "Deleting"}

@@ -22,8 +22,8 @@ const EMPTY: UptimeCheckInput = {
 };
 
 function statusColor(status: string) {
-  if (status === "up") return { color: "var(--ok)", soft: "var(--ok-soft)" };
-  if (status === "down") return { color: "var(--err)", soft: "var(--err-soft)" };
+  if (status === "up") return { color: "var(--ok-text)", soft: "var(--ok-soft)" };
+  if (status === "down") return { color: "var(--err-text)", soft: "var(--err-soft)" };
   return { color: "var(--text-2)", soft: "var(--surface-2)" };
 }
 
@@ -152,7 +152,7 @@ function CheckRow({
         </span>
         <span style={{ color: "var(--text-2)" }}>
           {c.lastLatencyMs != null ? fmtMs(c.lastLatencyMs) : "—"}
-          <div style={{ color: certDays != null && certDays < 14 ? "var(--warn)" : "var(--text-3)" }}>
+          <div style={{ color: certDays != null && certDays < 14 ? "var(--warn-text)" : "var(--text-3)" }}>
             {certDays != null
               ? `TLS ${plural(certDays, "day")}`
               : c.lastCheckedAt
@@ -187,7 +187,7 @@ function CheckDetail({ appId, check: c, onEdit }: { appId: string; check: Uptime
             {c.status} since {fmtDateTime(c.statusSince)}
           </span>
         )}
-        {c.lastError && <span style={{ color: "var(--err)" }}>Last error: {c.lastError}</span>}
+        {c.lastError && <span style={{ color: "var(--err-text)" }}>Last error: {c.lastError}</span>}
         {c.certExpiresAt && <span>Certificate expires {fmtDateTime(c.certExpiresAt)}</span>}
       </div>
       <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
@@ -232,7 +232,7 @@ function CheckDetail({ appId, check: c, onEdit }: { appId: string; check: Uptime
         history.data!.outages.map((o) => (
           <div key={o.startedAt} style={{ display: "flex", gap: 12, padding: "4px 0" }}>
             <span className="mono">{fmtDateTime(o.startedAt)}</span>
-            <span style={{ color: o.endedAt ? "var(--text-2)" : "var(--err)" }}>
+            <span style={{ color: o.endedAt ? "var(--text-2)" : "var(--err-text)" }}>
               {o.endedAt ? `lasted ${duration(o.startedAt, o.endedAt)}` : "ongoing"}
             </span>
             <span style={{ color: "var(--text-3)" }}>{o.reason}</span>
@@ -247,7 +247,7 @@ function CheckDetail({ appId, check: c, onEdit }: { appId: string; check: Uptime
           </button>
           <button
             className="btn"
-            style={{ fontSize: "var(--fs-caption)", color: "var(--err)" }}
+            style={{ fontSize: "var(--fs-caption)", color: "var(--err-text)" }}
             disabled={remove.isPending}
             onClick={() => {
               if (window.confirm(`Delete "${c.name}" with its runs and outages?`)) remove.mutate(c.id);

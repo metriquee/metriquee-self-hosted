@@ -209,7 +209,7 @@ function CheckCard({ name, c, timeline }: { name: string; c: HealthEntryView; ti
           className="mono"
           style={{
             fontSize: "var(--fs-caption)",
-            color: "var(--err)",
+            color: "var(--err-text)",
             marginTop: 7,
             padding: "8px 11px",
             marginLeft: 28,

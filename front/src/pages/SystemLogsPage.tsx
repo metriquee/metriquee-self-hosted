@@ -61,11 +61,11 @@ export function SystemLogsPage() {
             fontSize: "var(--fs-caption)",
             padding: "6px 11px",
             borderColor: live ? "var(--ok)" : "var(--border-2)",
-            color: live ? "var(--ok)" : "var(--text-2)",
+            color: live ? "var(--ok-text)" : "var(--text-2)",
             background: live ? "var(--ok-soft)" : "var(--surface-2)",
           }}
         >
-          <StatusDot color={live ? "var(--ok)" : "var(--text-3)"} pulse={live} />
+          <StatusDot color={live ? "var(--ok-text)" : "var(--text-3)"} pulse={live} />
           {live ? "Live" : "Paused"}
         </button>
       </div>
@@ -208,7 +208,7 @@ function SystemLogRow({ r, open, onToggle }: { r: SystemLogEntry; open: boolean;
         <span style={cell}>
           {r.message}
           {r.exceptionType && (
-            <span className="mono" style={{ color: "var(--err)" }}>
+            <span className="mono" style={{ color: "var(--err-text)" }}>
               {" "}
               · {r.exceptionType}
             </span>
@@ -241,7 +241,7 @@ function SystemLogRow({ r, open, onToggle }: { r: SystemLogEntry; open: boolean;
                 background: "var(--surface)",
                 border: "1px solid var(--border)",
                 borderRadius: "var(--r-md)",
-                color: "var(--err)",
+                color: "var(--err-text)",
                 whiteSpace: "pre-wrap",
                 wordBreak: "break-word",
               }}

@@ -34,11 +34,14 @@ export function AppShell() {
         overflow: "hidden",
       }}
     >
+      <a href="#main" className="skip-link">
+        Skip to content
+      </a>
       <Sidebar appId={resolvedAppId} />
       <main style={{ display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0 }}>
         <SystemBanner />
         <TopBar apps={apps ?? []} appId={resolvedAppId} />
-        <div style={{ flex: 1, overflow: "auto", minHeight: 0, position: "relative" }}>
+        <div id="main" tabIndex={-1} style={{ flex: 1, overflow: "auto", minHeight: 0, position: "relative" }}>
           {isLoading ? (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%" }}>
               <Spinner size={26} />
