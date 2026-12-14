@@ -74,14 +74,9 @@ async function request<T>(
 }
 
 export const api = {
-  get: <T>(path: string, query?: Query, signal?: AbortSignal) =>
-    request<T>("GET", path, { query, signal }),
-  post: <T>(path: string, body?: unknown, signal?: AbortSignal) =>
-    request<T>("POST", path, { body, signal }),
-  put: <T>(path: string, body?: unknown, signal?: AbortSignal) =>
-    request<T>("PUT", path, { body, signal }),
-  patch: <T>(path: string, body?: unknown, signal?: AbortSignal) =>
-    request<T>("PATCH", path, { body, signal }),
-  del: <T>(path: string, signal?: AbortSignal) =>
-    request<T>("DELETE", path, { signal }),
+  get: <T>(path: string, query?: Query, signal?: AbortSignal) => request<T>("GET", path, { query, signal }),
+  post: <T>(path: string, body?: unknown, signal?: AbortSignal) => request<T>("POST", path, { body, signal }),
+  put: <T>(path: string, body?: unknown, signal?: AbortSignal) => request<T>("PUT", path, { body, signal }),
+  patch: <T>(path: string, body?: unknown, signal?: AbortSignal) => request<T>("PATCH", path, { body, signal }),
+  del: <T>(path: string, signal?: AbortSignal) => request<T>("DELETE", path, { signal }),
 };

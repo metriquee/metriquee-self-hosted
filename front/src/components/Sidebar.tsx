@@ -20,16 +20,58 @@ export function Sidebar({ appId }: { appId: string | undefined }) {
   const base = appId ? `/apps/${appId}` : "/apps";
 
   const observe: NavItem[] = [
-    { key: "overview", label: "Overview", icon: "overview", to: `${base}/overview`, match: (p) => p.endsWith("/overview") },
-    { key: "requests", label: "HTTP requests", icon: "requests", to: `${base}/requests`, match: (p) => p.includes("/requests") },
-    { key: "endpoints", label: "Endpoints", icon: "endpoints", to: `${base}/endpoints`, match: (p) => p.includes("/endpoints") },
-    { key: "exceptions", label: "Exceptions", icon: "exceptions", to: `${base}/exceptions`, match: (p) => p.includes("/exceptions") },
+    {
+      key: "overview",
+      label: "Overview",
+      icon: "overview",
+      to: `${base}/overview`,
+      match: (p) => p.endsWith("/overview"),
+    },
+    {
+      key: "requests",
+      label: "HTTP requests",
+      icon: "requests",
+      to: `${base}/requests`,
+      match: (p) => p.includes("/requests"),
+    },
+    {
+      key: "endpoints",
+      label: "Endpoints",
+      icon: "endpoints",
+      to: `${base}/endpoints`,
+      match: (p) => p.includes("/endpoints"),
+    },
+    {
+      key: "exceptions",
+      label: "Exceptions",
+      icon: "exceptions",
+      to: `${base}/exceptions`,
+      match: (p) => p.includes("/exceptions"),
+    },
     { key: "logs", label: "Logs", icon: "logs", to: `${base}/logs`, match: (p) => p.includes("/logs") },
     { key: "search", label: "Search", icon: "search", to: `${base}/search`, match: (p) => p.includes("/search") },
-    { key: "metrics", label: "Runtime metrics", icon: "metrics", to: `${base}/metrics`, match: (p) => p.includes("/metrics") },
+    {
+      key: "metrics",
+      label: "Runtime metrics",
+      icon: "metrics",
+      to: `${base}/metrics`,
+      match: (p) => p.includes("/metrics"),
+    },
     { key: "health", label: "Health", icon: "health", to: `${base}/health`, match: (p) => p.includes("/health") },
-    { key: "alertHistory", label: "Alert history", icon: "history", to: `${base}/alerts/history`, match: (p) => p.includes("/alerts/history") },
-    { key: "appSettings", label: "App settings", icon: "settings", to: `${base}/settings`, match: (p) => /^\/apps\/[^/]+\/settings/.test(p) },
+    {
+      key: "alertHistory",
+      label: "Alert history",
+      icon: "history",
+      to: `${base}/alerts/history`,
+      match: (p) => p.includes("/alerts/history"),
+    },
+    {
+      key: "appSettings",
+      label: "App settings",
+      icon: "settings",
+      to: `${base}/settings`,
+      match: (p) => /^\/apps\/[^/]+\/settings/.test(p),
+    },
   ];
   const manage: NavItem[] = [
     { key: "apps", label: "Apps & API keys", icon: "apps", to: "/apps", match: (p) => p === "/apps" },
@@ -72,31 +114,109 @@ export function Sidebar({ appId }: { appId: string | undefined }) {
     });
 
   return (
-    <aside style={{ background: "var(--surface)", borderRight: "1px solid var(--border)", display: "flex", flexDirection: "column", minHeight: 0 }}>
+    <aside
+      style={{
+        background: "var(--surface)",
+        borderRight: "1px solid var(--border)",
+        display: "flex",
+        flexDirection: "column",
+        minHeight: 0,
+      }}
+    >
       <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "18px 16px 14px" }}>
         {/* Flat cobalt mark — the system has no gradients. */}
-        <div style={{ width: 30, height: 30, borderRadius: "var(--r-lg)", background: "var(--accent)", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+        <div
+          style={{
+            width: 30,
+            height: 30,
+            borderRadius: "var(--r-lg)",
+            background: "var(--accent)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            flex: "none",
+          }}
+        >
+          <svg
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="#fff"
+            strokeWidth={2.2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
             <path d="M3 13h3l2 5 4-13 2 8h2" />
             <circle cx="20" cy="13" r="1.4" fill="#fff" stroke="none" />
           </svg>
         </div>
         <div style={{ lineHeight: 1.15 }}>
-          <div style={{ fontWeight: "var(--fw-bold)", fontSize: "var(--fs-subtitle)", fontFeatureSettings: "var(--ff-heading)" }}>Metriquee</div>
-          <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", letterSpacing: ".06em", textTransform: "uppercase" }}>Self-hosted</div>
+          <div
+            style={{
+              fontWeight: "var(--fw-bold)",
+              fontSize: "var(--fs-subtitle)",
+              fontFeatureSettings: "var(--ff-heading)",
+            }}
+          >
+            Metriquee
+          </div>
+          <div
+            style={{
+              fontSize: "var(--fs-caption)",
+              color: "var(--text-3)",
+              letterSpacing: ".06em",
+              textTransform: "uppercase",
+            }}
+          >
+            Self-hosted
+          </div>
         </div>
       </div>
 
       <div style={{ padding: "4px 10px 0" }}>
-        <div style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", letterSpacing: ".08em", textTransform: "uppercase", color: "var(--mq-stone)", padding: "12px 14px 8px" }}>Observe</div>
+        <div
+          style={{
+            fontSize: "var(--fs-caption)",
+            fontWeight: "var(--fw-bold)",
+            letterSpacing: ".08em",
+            textTransform: "uppercase",
+            color: "var(--mq-stone)",
+            padding: "12px 14px 8px",
+          }}
+        >
+          Observe
+        </div>
         {renderGroup(observe)}
-        <div style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", letterSpacing: ".08em", textTransform: "uppercase", color: "var(--mq-stone)", padding: "18px 14px 8px" }}>Manage</div>
+        <div
+          style={{
+            fontSize: "var(--fs-caption)",
+            fontWeight: "var(--fw-bold)",
+            letterSpacing: ".08em",
+            textTransform: "uppercase",
+            color: "var(--mq-stone)",
+            padding: "18px 14px 8px",
+          }}
+        >
+          Manage
+        </div>
         {renderGroup(manage)}
       </div>
 
       <div style={{ marginTop: "auto", padding: 12, borderTop: "1px solid var(--border)" }}>
         {email && (
-          <div className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", padding: "0 6px 10px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={email}>
+          <div
+            className="mono"
+            style={{
+              fontSize: "var(--fs-caption)",
+              color: "var(--text-3)",
+              padding: "0 6px 10px",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+            }}
+            title={email}
+          >
             {email} · {me?.role}
           </div>
         )}
@@ -104,7 +224,14 @@ export function Sidebar({ appId }: { appId: string | undefined }) {
           onClick={() => logout.mutate()}
           disabled={logout.isPending}
           className="btn"
-          style={{ width: "100%", display: "flex", alignItems: "center", gap: 9, justifyContent: "center", color: "var(--text-2)" }}
+          style={{
+            width: "100%",
+            display: "flex",
+            alignItems: "center",
+            gap: 9,
+            justifyContent: "center",
+            color: "var(--text-2)",
+          }}
         >
           <Icon name="logout" size={15} strokeWidth={1.8} />
           {logout.isPending ? "Signing out…" : "Sign out"}
@@ -116,7 +243,12 @@ export function Sidebar({ appId }: { appId: string | undefined }) {
         {version.data && (
           <div
             className="mono"
-            style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", padding: "10px 6px 0", textAlign: "center" }}
+            style={{
+              fontSize: "var(--fs-caption)",
+              color: "var(--text-3)",
+              padding: "10px 6px 0",
+              textAlign: "center",
+            }}
             title={version.data.revision === "unknown" ? undefined : `commit ${version.data.revision}`}
           >
             v{version.data.version}

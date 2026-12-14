@@ -26,7 +26,15 @@ export function LinkPage({ token }: { token: string }) {
   };
 
   return (
-    <div style={{ height: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--bg)" }}>
+    <div
+      style={{
+        height: "100vh",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        background: "var(--bg)",
+      }}
+    >
       <form onSubmit={submit} className="card" style={{ width: 400, maxWidth: "92vw", padding: 28 }}>
         <div style={{ fontWeight: "var(--fw-bold)", fontSize: "var(--fs-body)", marginBottom: 6 }}>
           {info.data?.kind === "password-reset" ? "Set a new password" : "Join Metriquee"}
@@ -39,7 +47,9 @@ export function LinkPage({ token }: { token: string }) {
             <div style={{ fontSize: "var(--fs-sm)", color: "var(--text-2)", lineHeight: 1.5, marginBottom: 16 }}>
               This link is invalid, was already used, or has expired. Ask a superadmin for a new one.
             </div>
-            <button type="button" className="btn" onClick={leave}>Go to sign in</button>
+            <button type="button" className="btn" onClick={leave}>
+              Go to sign in
+            </button>
           </>
         ) : (
           <>
@@ -81,7 +91,14 @@ export function LinkPage({ token }: { token: string }) {
               type="submit"
               className="btn btn-primary"
               disabled={!password || accept.isPending}
-              style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "10px 0" }}
+              style={{
+                width: "100%",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 8,
+                padding: "10px 0",
+              }}
             >
               <Icon name="arrowRight" size={15} stroke="#fff" strokeWidth={2.2} />
               {accept.isPending ? "Saving…" : info.data!.kind === "password-reset" ? "Set password" : "Create account"}

@@ -19,11 +19,26 @@ export function KpiTile({ label, value, unit, delta, deltaColor, spark, sparkCol
   return (
     <div className="card" style={{ padding: "var(--sp-lg)", position: "relative", overflow: "hidden" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", letterSpacing: ".04em", textTransform: "uppercase", color: "var(--mq-stone)" }}>
+        <span
+          style={{
+            fontSize: "var(--fs-caption)",
+            fontWeight: "var(--fw-bold)",
+            letterSpacing: ".04em",
+            textTransform: "uppercase",
+            color: "var(--mq-stone)",
+          }}
+        >
           {label}
         </span>
         {delta && (
-          <span className="mono" style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", color: deltaColor ?? "var(--text-3)" }}>
+          <span
+            className="mono"
+            style={{
+              fontSize: "var(--fs-caption)",
+              fontWeight: "var(--fw-bold)",
+              color: deltaColor ?? "var(--text-3)",
+            }}
+          >
             {delta}
           </span>
         )}
@@ -32,7 +47,11 @@ export function KpiTile({ label, value, unit, delta, deltaColor, spark, sparkCol
         <span className="mono" style={{ fontSize: "var(--fs-h2)", fontWeight: "var(--fw-bold)", lineHeight: 1.1 }}>
           {value}
         </span>
-        {unit && <span style={{ fontSize: "var(--fs-sm)", color: "var(--text-3)", fontWeight: "var(--fw-regular)" }}>{unit}</span>}
+        {unit && (
+          <span style={{ fontSize: "var(--fs-sm)", color: "var(--text-3)", fontWeight: "var(--fw-regular)" }}>
+            {unit}
+          </span>
+        )}
       </div>
       {spark && spark.length > 1 && (
         <div style={{ marginTop: 8, height: 30 }}>

@@ -11,7 +11,9 @@ export const RETENTION_KINDS: { key: keyof Retention; label: string; hint: strin
 export const MAX_DAYS = 3650;
 
 export function retentionValid(r: Retention): boolean {
-  return RETENTION_KINDS.every(({ key }) => r[key] === null || (Number.isInteger(r[key]) && r[key]! >= 1 && r[key]! <= MAX_DAYS));
+  return RETENTION_KINDS.every(
+    ({ key }) => r[key] === null || (Number.isInteger(r[key]) && r[key]! >= 1 && r[key]! <= MAX_DAYS),
+  );
 }
 
 export function sameRetention(a: Retention, b: Retention): boolean {
@@ -23,7 +25,15 @@ export function fmtRetention(days: number | null): string {
 }
 
 // One row per kind of telemetry: a number of days, or "Unlimited".
-export function RetentionFields({ value, onChange, disabled }: { value: Retention; onChange: (r: Retention) => void; disabled?: boolean }) {
+export function RetentionFields({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: Retention;
+  onChange: (r: Retention) => void;
+  disabled?: boolean;
+}) {
   const unlimited = RETENTION_KINDS.some(({ key }) => value[key] === null);
   return (
     <div>
@@ -46,13 +56,34 @@ export function RetentionFields({ value, onChange, disabled }: { value: Retentio
                   disabled={disabled || days === null}
                   aria-label={`${label} retention in days`}
                   aria-invalid={bad}
-                  onChange={(e) => onChange({ ...value, [key]: e.target.value === "" ? 0 : Math.floor(Number(e.target.value)) })}
-                  style={{ width: 64, padding: "6px 8px", fontSize: "var(--fs-caption)", borderColor: bad ? "var(--err)" : undefined }}
+                  onChange={(e) =>
+                    onChange({ ...value, [key]: e.target.value === "" ? 0 : Math.floor(Number(e.target.value)) })
+                  }
+                  style={{
+                    width: 64,
+                    padding: "6px 8px",
+                    fontSize: "var(--fs-caption)",
+                    borderColor: bad ? "var(--err)" : undefined,
+                  }}
                 />
                 <span style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>d</span>
               </div>
-              <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "var(--fs-caption)", color: "var(--text-2)", cursor: disabled ? "default" : "pointer" }}>
-                <input type="checkbox" checked={days === null} disabled={disabled} onChange={(e) => onChange({ ...value, [key]: e.target.checked ? null : 7 })} />
+              <label
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 6,
+                  fontSize: "var(--fs-caption)",
+                  color: "var(--text-2)",
+                  cursor: disabled ? "default" : "pointer",
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={days === null}
+                  disabled={disabled}
+                  onChange={(e) => onChange({ ...value, [key]: e.target.checked ? null : 7 })}
+                />
                 Unlimited
               </label>
             </div>
@@ -60,8 +91,20 @@ export function RetentionFields({ value, onChange, disabled }: { value: Retentio
         })}
       </div>
       {unlimited && (
-        <div role="note" style={{ marginTop: 12, padding: "9px 12px", background: "var(--warn-soft)", border: "1px solid var(--warn)", borderRadius: "var(--r-lg)", fontSize: "var(--fs-caption)", lineHeight: 1.5 }}>
-          Data kept without limit is never deleted, so the disk keeps filling. Watch free space (Settings → Storage) and plan for it.
+        <div
+          role="note"
+          style={{
+            marginTop: 12,
+            padding: "9px 12px",
+            background: "var(--warn-soft)",
+            border: "1px solid var(--warn)",
+            borderRadius: "var(--r-lg)",
+            fontSize: "var(--fs-caption)",
+            lineHeight: 1.5,
+          }}
+        >
+          Data kept without limit is never deleted, so the disk keeps filling. Watch free space (Settings → Storage) and
+          plan for it.
         </div>
       )}
     </div>

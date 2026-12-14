@@ -36,11 +36,9 @@ describe("metric series", () => {
 
   it("keeps missing values missing through a transform", () => {
     expect(pointsToXY(points, (v) => v / 1024 / 1024).y).toEqual([1, null, 2]);
-    expect(multiSeries(points, [{ points, name: "MB", color: "x", transform: (v) => v / 1024 }]).series?.[0].y).toEqual([
-      1024,
-      null,
-      2048,
-    ]);
+    expect(multiSeries(points, [{ points, name: "MB", color: "x", transform: (v) => v / 1024 }]).series?.[0].y).toEqual(
+      [1024, null, 2048],
+    );
   });
 
   it("takes the last value that exists", () => {

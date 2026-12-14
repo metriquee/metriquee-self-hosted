@@ -20,7 +20,15 @@ export function Spinner({ size = 18 }: { size?: number }) {
   );
 }
 
-export function Skeleton({ height = 16, width = "100%", style }: { height?: number | string; width?: number | string; style?: CSSProperties }) {
+export function Skeleton({
+  height = 16,
+  width = "100%",
+  style,
+}: {
+  height?: number | string;
+  width?: number | string;
+  style?: CSSProperties;
+}) {
   return <div className="mq-skel" style={{ height, width, ...style }} />;
 }
 
@@ -45,7 +53,9 @@ export function CardHeader({ title, right }: { title: ReactNode; right?: ReactNo
       }}
     >
       {/* body-sm-bold — the shared weight for card headers and pill labels */}
-      <span style={{ fontSize: "var(--fs-sm)", fontWeight: "var(--fw-bold)", letterSpacing: "var(--ls-sm)" }}>{title}</span>
+      <span style={{ fontSize: "var(--fs-sm)", fontWeight: "var(--fw-bold)", letterSpacing: "var(--ls-sm)" }}>
+        {title}
+      </span>
       {right}
     </div>
   );
@@ -53,12 +63,31 @@ export function CardHeader({ title, right }: { title: ReactNode; right?: ReactNo
 
 export function PageHeader({ title, subtitle, right }: { title: ReactNode; subtitle?: ReactNode; right?: ReactNode }) {
   return (
-    <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: "var(--sp-xl)", gap: 12 }}>
+    <div
+      style={{
+        display: "flex",
+        alignItems: "flex-end",
+        justifyContent: "space-between",
+        marginBottom: "var(--sp-xl)",
+        gap: 12,
+      }}
+    >
       <div>
         {/* heading-md at the 500 display weight */}
-        <h1 style={{ margin: 0, fontSize: "var(--fs-h2)", fontWeight: "var(--fw-medium)", lineHeight: "var(--lh-h2)" }}>{title}</h1>
+        <h1 style={{ margin: 0, fontSize: "var(--fs-h2)", fontWeight: "var(--fw-medium)", lineHeight: "var(--lh-h2)" }}>
+          {title}
+        </h1>
         {subtitle && (
-          <p style={{ margin: "6px 0 0", fontSize: "var(--fs-sm)", letterSpacing: "var(--ls-sm)", color: "var(--text-2)" }}>{subtitle}</p>
+          <p
+            style={{
+              margin: "6px 0 0",
+              fontSize: "var(--fs-sm)",
+              letterSpacing: "var(--ls-sm)",
+              color: "var(--text-2)",
+            }}
+          >
+            {subtitle}
+          </p>
         )}
       </div>
       {right}
@@ -83,7 +112,17 @@ export function StatusDot({ color, pulse, size = 8 }: { color: string; pulse?: b
 
 // Badges are always pills at caption-bold — squared chips are not part of
 // this design language.
-export function Badge({ children, color = "var(--text-2)", soft = "var(--surface-3)", mono }: { children: ReactNode; color?: string; soft?: string; mono?: boolean }) {
+export function Badge({
+  children,
+  color = "var(--text-2)",
+  soft = "var(--surface-3)",
+  mono,
+}: {
+  children: ReactNode;
+  color?: string;
+  soft?: string;
+  mono?: boolean;
+}) {
   return (
     <span
       className={mono ? "mono" : undefined}
@@ -111,8 +150,14 @@ export function EmptyState({ title, hint, action }: { title: string; hint?: stri
       <div style={{ display: "inline-flex", marginBottom: 12, color: "var(--mq-stone)" }}>
         <Icon name="requests" size={32} strokeWidth={1.4} />
       </div>
-      <div style={{ fontSize: "var(--fs-subtitle)", fontWeight: "var(--fw-bold)", color: "var(--text-2)" }}>{title}</div>
-      {hint && <div style={{ fontSize: "var(--fs-sm)", letterSpacing: "var(--ls-sm)", color: "var(--text-3)", marginTop: 6 }}>{hint}</div>}
+      <div style={{ fontSize: "var(--fs-subtitle)", fontWeight: "var(--fw-bold)", color: "var(--text-2)" }}>
+        {title}
+      </div>
+      {hint && (
+        <div style={{ fontSize: "var(--fs-sm)", letterSpacing: "var(--ls-sm)", color: "var(--text-3)", marginTop: 6 }}>
+          {hint}
+        </div>
+      )}
       {action && <div style={{ marginTop: "var(--sp-base)" }}>{action}</div>}
     </div>
   );
@@ -121,7 +166,7 @@ export function EmptyState({ title, hint, action }: { title: string; hint?: stri
 export function ProblemBanner({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   const status = error instanceof ApiError ? error.status : undefined;
   const title = error instanceof ApiError ? error.title : "Something went wrong";
-  const detail = error instanceof Error ? (error as ApiError).detail ?? error.message : String(error);
+  const detail = error instanceof Error ? ((error as ApiError).detail ?? error.message) : String(error);
   return (
     <div
       style={{
@@ -143,7 +188,13 @@ export function ProblemBanner({ error, onRetry }: { error: unknown; onRetry?: ()
           {status ? `${status} · ` : ""}
           {title}
         </div>
-        {detail && <div style={{ fontSize: "var(--fs-sm)", letterSpacing: "var(--ls-sm)", color: "var(--text-2)", marginTop: 4 }}>{detail}</div>}
+        {detail && (
+          <div
+            style={{ fontSize: "var(--fs-sm)", letterSpacing: "var(--ls-sm)", color: "var(--text-2)", marginTop: 4 }}
+          >
+            {detail}
+          </div>
+        )}
       </div>
       {onRetry && (
         <button className="btn btn-ghost" onClick={onRetry} style={{ flex: "none" }}>
@@ -154,9 +205,28 @@ export function ProblemBanner({ error, onRetry }: { error: unknown; onRetry?: ()
   );
 }
 
-export function Segmented({ options, value, onChange, colorFor }: { options: string[]; value: string; onChange: (v: string) => void; colorFor?: (v: string) => string }) {
+export function Segmented({
+  options,
+  value,
+  onChange,
+  colorFor,
+}: {
+  options: string[];
+  value: string;
+  onChange: (v: string) => void;
+  colorFor?: (v: string) => string;
+}) {
   return (
-    <div style={{ display: "flex", gap: 2, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: "var(--r-lg)", padding: 2 }}>
+    <div
+      style={{
+        display: "flex",
+        gap: 2,
+        background: "var(--surface-2)",
+        border: "1px solid var(--border)",
+        borderRadius: "var(--r-lg)",
+        padding: 2,
+      }}
+    >
       {options.map((o) => {
         const active = value === o;
         return (
@@ -164,7 +234,17 @@ export function Segmented({ options, value, onChange, colorFor }: { options: str
             key={o}
             onClick={() => onChange(o)}
             className="mono"
-            style={{ padding: "5px 9px", border: "none", borderRadius: "var(--r-md)", cursor: "pointer", font: "inherit", fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", background: active ? "var(--surface)" : "transparent", color: active ? (colorFor ? colorFor(o) : "var(--text)") : "var(--text-3)" }}
+            style={{
+              padding: "5px 9px",
+              border: "none",
+              borderRadius: "var(--r-md)",
+              cursor: "pointer",
+              font: "inherit",
+              fontSize: "var(--fs-caption)",
+              fontWeight: "var(--fw-bold)",
+              background: active ? "var(--surface)" : "transparent",
+              color: active ? (colorFor ? colorFor(o) : "var(--text)") : "var(--text-3)",
+            }}
           >
             {o}
           </button>

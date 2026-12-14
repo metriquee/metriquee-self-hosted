@@ -19,7 +19,16 @@ export function BodySearchCard({ appId }: { appId: string }) {
         <ProblemBanner error={error} onRetry={() => refetch()} />
       ) : data ? (
         <>
-          <label style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 14, fontSize: "var(--fs-sm)", cursor: canEdit ? "pointer" : "default" }}>
+          <label
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+              marginTop: 14,
+              fontSize: "var(--fs-sm)",
+              cursor: canEdit ? "pointer" : "default",
+            }}
+          >
             <input
               type="checkbox"
               checked={data.includeBodies}
@@ -29,11 +38,15 @@ export function BodySearchCard({ appId }: { appId: string }) {
             Include request and response bodies in search
           </label>
           <p style={{ margin: "8px 0 0 26px", fontSize: "var(--fs-caption)", color: "var(--text-2)", lineHeight: 1.5 }}>
-            When on, text in request and response bodies can be found with Search. If the bodies hold personal data and you
-            do not need to search them, turn this off: bodies are still shown in a request's details, they just are not
-            found by Search. The change applies to requests stored from now on.
+            When on, text in request and response bodies can be found with Search. If the bodies hold personal data and
+            you do not need to search them, turn this off: bodies are still shown in a request's details, they just are
+            not found by Search. The change applies to requests stored from now on.
           </p>
-          {save.error && <div style={{ marginTop: 10 }}><ProblemBanner error={save.error} /></div>}
+          {save.error && (
+            <div style={{ marginTop: 10 }}>
+              <ProblemBanner error={save.error} />
+            </div>
+          )}
         </>
       ) : null}
     </Card>

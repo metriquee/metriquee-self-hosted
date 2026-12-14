@@ -36,8 +36,18 @@ export function App() {
   // A one-time invite or reset link wins over everything, signed in or not.
   const linkToken = linkTokenFromLocation();
   if (linkToken) return <LinkPage token={linkToken} />;
-  if (me.isLoading) return <FullPage><Spinner size={22} /></FullPage>;
-  if (me.error) return <FullPage><ProblemBanner error={me.error} onRetry={() => me.refetch()} /></FullPage>;
+  if (me.isLoading)
+    return (
+      <FullPage>
+        <Spinner size={22} />
+      </FullPage>
+    );
+  if (me.error)
+    return (
+      <FullPage>
+        <ProblemBanner error={me.error} onRetry={() => me.refetch()} />
+      </FullPage>
+    );
   if (!me.data) return <AuthGate />;
 
   return (
@@ -69,7 +79,16 @@ export function App() {
 
 function FullPage({ children }: { children: React.ReactNode }) {
   return (
-    <div style={{ height: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--bg)", padding: 24 }}>
+    <div
+      style={{
+        height: "100vh",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        background: "var(--bg)",
+        padding: 24,
+      }}
+    >
       <div style={{ maxWidth: 480, width: "100%", display: "flex", justifyContent: "center" }}>{children}</div>
     </div>
   );

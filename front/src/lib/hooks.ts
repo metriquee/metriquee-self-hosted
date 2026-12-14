@@ -397,8 +397,7 @@ export function useAddComment(appId: string) {
   return useMutation({
     mutationFn: ({ groupId, text }: { groupId: string; text: string }) =>
       api.post<IssueView>(`/api/apps/${appId}/exceptions/${groupId}/comments`, { text }),
-    onSuccess: (_data, { groupId }) =>
-      qc.invalidateQueries({ queryKey: ["exceptionGroup", appId, groupId] }),
+    onSuccess: (_data, { groupId }) => qc.invalidateQueries({ queryKey: ["exceptionGroup", appId, groupId] }),
   });
 }
 
@@ -598,7 +597,8 @@ export function useDeadLetters() {
 export function useRequeueDeadLetters() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (queue: string) => api.post<{ requeued: number }>(`/api/system/dead-letters/${encodeURIComponent(queue)}/requeue`),
+    mutationFn: (queue: string) =>
+      api.post<{ requeued: number }>(`/api/system/dead-letters/${encodeURIComponent(queue)}/requeue`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["deadLetters"] }),
   });
 }
@@ -650,9 +650,7 @@ export function useDeleteRule() {
 }
 
 // App-scoped fired/recovered alert history, most-recent-first, paged via cursor.
-export function useAlertHistory(
-  appId: string,
-): UseInfiniteQueryResult<{ pages: Paged<AlertHistoryEntry>[] }, Error> {
+export function useAlertHistory(appId: string): UseInfiniteQueryResult<{ pages: Paged<AlertHistoryEntry>[] }, Error> {
   const { range } = useApp();
   return useInfiniteQuery({
     queryKey: ["alertHistory", appId, range],
@@ -763,7 +761,8 @@ export function useSearchSettings(appId: string) {
 export function useSaveSearchSettings(appId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (includeBodies: boolean) => api.put<SearchSettings>(`/api/apps/${appId}/search-settings`, { includeBodies }),
+    mutationFn: (includeBodies: boolean) =>
+      api.put<SearchSettings>(`/api/apps/${appId}/search-settings`, { includeBodies }),
     onSuccess: (data) => qc.setQueryData(["searchSettings", appId], data),
   });
 }

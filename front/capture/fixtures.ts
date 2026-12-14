@@ -49,7 +49,7 @@ function makeRng(seed: number): () => number {
 
 const NOW = Date.now();
 const iso = (msAgo: number) => new Date(NOW - msAgo).toISOString();
-const pick = <T,>(rng: () => number, xs: readonly T[]): T => xs[Math.floor(rng() * xs.length)];
+const pick = <T>(rng: () => number, xs: readonly T[]): T => xs[Math.floor(rng() * xs.length)];
 
 export const PRIMARY_APP = "payments-api";
 
@@ -228,9 +228,7 @@ function statusFor(rng: () => number, method: string): number {
   const r = rng();
   if (r > 0.968) return method === "GET" ? pick(rng, [500, 503] as const) : pick(rng, [500, 502, 503] as const);
   if (r > 0.9) {
-    return method === "GET"
-      ? pick(rng, [401, 404, 404] as const)
-      : pick(rng, [400, 409, 422] as const);
+    return method === "GET" ? pick(rng, [401, 404, 404] as const) : pick(rng, [400, 409, 422] as const);
   }
   if (method === "GET") return r > 0.87 ? 304 : 200;
   return pick(rng, [200, 201, 201, 204] as const);
@@ -326,14 +324,86 @@ export const httpDetail: HttpDetail = {
 // ---------------------------------------------------------------- endpoints
 
 export const endpoints: EndpointAggregate[] = [
-  { method: "POST", route: "/api/v1/payments", count: 418_204, errorRatePct: 0.61, throughputRps: 4.84, avgResponseBytes: 412, latencyMs: { p50: 41, p95: 143, p99: 487 }, statusClasses: { "1xx": 0, "2xx": 402_119, "3xx": 0, "4xx": 13_534, "5xx": 2_551 } },
-  { method: "GET", route: "/api/v1/payments/{id}", count: 361_882, errorRatePct: 0.08, throughputRps: 4.19, avgResponseBytes: 1840, latencyMs: { p50: 12, p95: 38, p99: 96 }, statusClasses: { "1xx": 0, "2xx": 356_402, "3xx": 4_180, "4xx": 1_010, "5xx": 290 } },
-  { method: "POST", route: "/api/v1/webhooks/stripe", count: 184_226, errorRatePct: 1.94, throughputRps: 2.13, avgResponseBytes: 96, latencyMs: { p50: 88, p95: 402, p99: 1_284 }, statusClasses: { "1xx": 0, "2xx": 176_118, "3xx": 0, "4xx": 4_534, "5xx": 3_574 } },
-  { method: "GET", route: "/api/v1/customers/{id}/methods", count: 121_744, errorRatePct: 0.03, throughputRps: 1.41, avgResponseBytes: 2210, latencyMs: { p50: 18, p95: 54, p99: 121 }, statusClasses: { "1xx": 0, "2xx": 120_982, "3xx": 720, "4xx": 6, "5xx": 36 } },
-  { method: "POST", route: "/api/v1/refunds", count: 96_318, errorRatePct: 0.44, throughputRps: 1.11, avgResponseBytes: 388, latencyMs: { p50: 62, p95: 198, p99: 640 }, statusClasses: { "1xx": 0, "2xx": 93_902, "3xx": 0, "4xx": 1_992, "5xx": 424 } },
-  { method: "GET", route: "/api/v1/balance", count: 58_431, errorRatePct: 0.01, throughputRps: 0.67, avgResponseBytes: 154, latencyMs: { p50: 9, p95: 24, p99: 61 }, statusClasses: { "1xx": 0, "2xx": 58_402, "3xx": 21, "4xx": 2, "5xx": 6 } },
-  { method: "POST", route: "/api/v1/payouts", count: 27_904, errorRatePct: 2.81, throughputRps: 0.32, avgResponseBytes: 604, latencyMs: { p50: 214, p95: 892, p99: 2_410 }, statusClasses: { "1xx": 0, "2xx": 26_820, "3xx": 0, "4xx": 300, "5xx": 784 } },
-  { method: "GET", route: "/api/v1/mandates", count: 15_954, errorRatePct: 0.11, throughputRps: 0.18, avgResponseBytes: 8920, latencyMs: { p50: 22, p95: 71, p99: 154 }, statusClasses: { "1xx": 0, "2xx": 15_920, "3xx": 16, "4xx": 0, "5xx": 18 } },
+  {
+    method: "POST",
+    route: "/api/v1/payments",
+    count: 418_204,
+    errorRatePct: 0.61,
+    throughputRps: 4.84,
+    avgResponseBytes: 412,
+    latencyMs: { p50: 41, p95: 143, p99: 487 },
+    statusClasses: { "1xx": 0, "2xx": 402_119, "3xx": 0, "4xx": 13_534, "5xx": 2_551 },
+  },
+  {
+    method: "GET",
+    route: "/api/v1/payments/{id}",
+    count: 361_882,
+    errorRatePct: 0.08,
+    throughputRps: 4.19,
+    avgResponseBytes: 1840,
+    latencyMs: { p50: 12, p95: 38, p99: 96 },
+    statusClasses: { "1xx": 0, "2xx": 356_402, "3xx": 4_180, "4xx": 1_010, "5xx": 290 },
+  },
+  {
+    method: "POST",
+    route: "/api/v1/webhooks/stripe",
+    count: 184_226,
+    errorRatePct: 1.94,
+    throughputRps: 2.13,
+    avgResponseBytes: 96,
+    latencyMs: { p50: 88, p95: 402, p99: 1_284 },
+    statusClasses: { "1xx": 0, "2xx": 176_118, "3xx": 0, "4xx": 4_534, "5xx": 3_574 },
+  },
+  {
+    method: "GET",
+    route: "/api/v1/customers/{id}/methods",
+    count: 121_744,
+    errorRatePct: 0.03,
+    throughputRps: 1.41,
+    avgResponseBytes: 2210,
+    latencyMs: { p50: 18, p95: 54, p99: 121 },
+    statusClasses: { "1xx": 0, "2xx": 120_982, "3xx": 720, "4xx": 6, "5xx": 36 },
+  },
+  {
+    method: "POST",
+    route: "/api/v1/refunds",
+    count: 96_318,
+    errorRatePct: 0.44,
+    throughputRps: 1.11,
+    avgResponseBytes: 388,
+    latencyMs: { p50: 62, p95: 198, p99: 640 },
+    statusClasses: { "1xx": 0, "2xx": 93_902, "3xx": 0, "4xx": 1_992, "5xx": 424 },
+  },
+  {
+    method: "GET",
+    route: "/api/v1/balance",
+    count: 58_431,
+    errorRatePct: 0.01,
+    throughputRps: 0.67,
+    avgResponseBytes: 154,
+    latencyMs: { p50: 9, p95: 24, p99: 61 },
+    statusClasses: { "1xx": 0, "2xx": 58_402, "3xx": 21, "4xx": 2, "5xx": 6 },
+  },
+  {
+    method: "POST",
+    route: "/api/v1/payouts",
+    count: 27_904,
+    errorRatePct: 2.81,
+    throughputRps: 0.32,
+    avgResponseBytes: 604,
+    latencyMs: { p50: 214, p95: 892, p99: 2_410 },
+    statusClasses: { "1xx": 0, "2xx": 26_820, "3xx": 0, "4xx": 300, "5xx": 784 },
+  },
+  {
+    method: "GET",
+    route: "/api/v1/mandates",
+    count: 15_954,
+    errorRatePct: 0.11,
+    throughputRps: 0.18,
+    avgResponseBytes: 8920,
+    latencyMs: { p50: 22, p95: 71, p99: 154 },
+    statusClasses: { "1xx": 0, "2xx": 15_920, "3xx": 16, "4xx": 0, "5xx": 18 },
+  },
 ];
 
 // ---------------------------------------------------------------- exceptions
@@ -633,9 +703,10 @@ export const health: HealthResponse = {
       timestamp: iso(i * 1000 * 60 * 12),
       category: "ready",
       status,
-      entries: Object.fromEntries(
-        CHECK_NAMES.map((n) => [n, n === "postgres" ? status : "Healthy"]),
-      ) as Record<string, string>,
+      entries: Object.fromEntries(CHECK_NAMES.map((n) => [n, n === "postgres" ? status : "Healthy"])) as Record<
+        string,
+        string
+      >,
     };
   }),
 };
@@ -768,7 +839,13 @@ export const alertHistory: AlertHistoryEntry[] = [
     firedAt: iso(1000 * 60 * 12),
     deliveries: [
       { channelId: "ch_telegram_ops", channelName: "Ops Telegram", type: "telegram", success: true, error: null },
-      { channelId: "ch_webhook_pagerduty", channelName: "PagerDuty bridge", type: "webhook", success: true, error: null },
+      {
+        channelId: "ch_webhook_pagerduty",
+        channelName: "PagerDuty bridge",
+        type: "webhook",
+        success: true,
+        error: null,
+      },
     ],
   },
   {
@@ -851,10 +928,50 @@ const MB = 1024 * 1024;
 export const storage: StorageResponse = {
   defaults: retentionDefaults,
   apps: [
-    { appId: "checkout-web", name: "checkout-web", env: "prod", retention: retentionDefaults, mongoDocs: 412_380, mongoBytes: 610 * MB, searchDocs: 398_120, searchBytes: 288 * MB, job: null },
-    { appId: "legacy-billing", name: "legacy-billing", env: "prod", retention: { http: 30, exceptions: null, metrics: 7, health: 7, logs: 30 }, mongoDocs: 96_400, mongoBytes: 141 * MB, searchDocs: 95_210, searchBytes: 70 * MB, job: null },
-    { appId: "notifications-worker", name: "notifications-worker", env: "prod", retention: retentionDefaults, mongoDocs: 58_910, mongoBytes: 44 * MB, searchDocs: 58_880, searchBytes: 31 * MB, job: null },
-    { appId: PRIMARY_APP, name: "payments-api", env: "prod", retention: appRetention.retention, mongoDocs: 1_284_552, mongoBytes: 2_150 * MB, searchDocs: 1_251_007, searchBytes: 940 * MB, job: null },
+    {
+      appId: "checkout-web",
+      name: "checkout-web",
+      env: "prod",
+      retention: retentionDefaults,
+      mongoDocs: 412_380,
+      mongoBytes: 610 * MB,
+      searchDocs: 398_120,
+      searchBytes: 288 * MB,
+      job: null,
+    },
+    {
+      appId: "legacy-billing",
+      name: "legacy-billing",
+      env: "prod",
+      retention: { http: 30, exceptions: null, metrics: 7, health: 7, logs: 30 },
+      mongoDocs: 96_400,
+      mongoBytes: 141 * MB,
+      searchDocs: 95_210,
+      searchBytes: 70 * MB,
+      job: null,
+    },
+    {
+      appId: "notifications-worker",
+      name: "notifications-worker",
+      env: "prod",
+      retention: retentionDefaults,
+      mongoDocs: 58_910,
+      mongoBytes: 44 * MB,
+      searchDocs: 58_880,
+      searchBytes: 31 * MB,
+      job: null,
+    },
+    {
+      appId: PRIMARY_APP,
+      name: "payments-api",
+      env: "prod",
+      retention: appRetention.retention,
+      mongoDocs: 1_284_552,
+      mongoBytes: 2_150 * MB,
+      searchDocs: 1_251_007,
+      searchBytes: 940 * MB,
+      job: null,
+    },
   ],
   totals: { mongoDocs: 1_852_242, mongoBytes: 3_410 * MB, searchDocs: 1_803_217, searchBytes: 1_329 * MB },
   searchAvailable: true,
@@ -872,12 +989,33 @@ export const logLevels: LogLevelsConfig = {
 };
 
 const LOG_LINES: { level: string; category: string; message: string; exceptionType?: string }[] = [
-  { level: "Information", category: "Payments.Api.PaymentsController", message: "Payment pay_8f3k2 authorised for 49.90 EUR" },
-  { level: "Debug", category: "Payments.Gateway.StripeClient", message: "POST /v1/payment_intents answered 200 in 182 ms" },
-  { level: "Warning", category: "Payments.Api.RefundService", message: "Refund ref_19ac retried: gateway answered 429" },
+  {
+    level: "Information",
+    category: "Payments.Api.PaymentsController",
+    message: "Payment pay_8f3k2 authorised for 49.90 EUR",
+  },
+  {
+    level: "Debug",
+    category: "Payments.Gateway.StripeClient",
+    message: "POST /v1/payment_intents answered 200 in 182 ms",
+  },
+  {
+    level: "Warning",
+    category: "Payments.Api.RefundService",
+    message: "Refund ref_19ac retried: gateway answered 429",
+  },
   { level: "Information", category: "Payments.Api.PaymentsController", message: "Payment pay_2m9x1 captured" },
-  { level: "Error", category: "Payments.Api.WebhookHandler", message: "Webhook evt_77b signature check failed", exceptionType: "System.Security.SecurityException" },
-  { level: "Warning", category: "Microsoft.EntityFrameworkCore.Database.Command", message: "Query took 1240 ms: SELECT … FROM payments WHERE …" },
+  {
+    level: "Error",
+    category: "Payments.Api.WebhookHandler",
+    message: "Webhook evt_77b signature check failed",
+    exceptionType: "System.Security.SecurityException",
+  },
+  {
+    level: "Warning",
+    category: "Microsoft.EntityFrameworkCore.Database.Command",
+    message: "Query took 1240 ms: SELECT … FROM payments WHERE …",
+  },
 ];
 
 export const logs: LogEntry[] = Array.from({ length: 36 }, (_, i) => {
@@ -893,7 +1031,9 @@ export const logs: LogEntry[] = Array.from({ length: 36 }, (_, i) => {
     eventName: null,
     properties: { PaymentId: `pay_${(1000 + i * 37).toString(36)}`, Tenant: i % 3 === 0 ? "acme" : "globex" },
     exceptionType: line.exceptionType ?? null,
-    exception: line.exceptionType ? `${line.exceptionType}: Signature mismatch\n   at Payments.Api.WebhookHandler.Verify(String payload)` : null,
+    exception: line.exceptionType
+      ? `${line.exceptionType}: Signature mismatch\n   at Payments.Api.WebhookHandler.Verify(String payload)`
+      : null,
     traceId: `4bf92f3577b34da6a3ce929d0e0e${(4736 + i).toString(16)}`,
     spanId: null,
     environment: "prod",
@@ -904,7 +1044,7 @@ export const logs: LogEntry[] = Array.from({ length: 36 }, (_, i) => {
 
 // ---------------------------------------------------------------- router
 
-const paged = <T,>(items: T[]): Paged<T> => ({ items, nextCursor: null });
+const paged = <T>(items: T[]): Paged<T> => ({ items, nextCursor: null });
 
 /**
  * Maps a Query API path to its fixture. Returns `undefined` for anything the
@@ -931,7 +1071,7 @@ export function resolveFixture(method: string, path: string): unknown {
   const app = /^\/api\/apps\/([^/]+)(\/.*)?$/.exec(path);
   if (app) {
     const rest = app[2] ?? "";
-    if (rest === "" ) return apps[0];
+    if (rest === "") return apps[0];
     if (rest === "/dimensions") return dimensions;
     if (rest === "/overview") return overview;
     if (rest === "/metrics") return metrics;

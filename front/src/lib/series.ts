@@ -25,7 +25,10 @@ export function httpCounts(points: HttpSeriesPoint[] | undefined): ChartData {
   return { x: pts.map((p) => label(p.t)), y: pts.map((p) => p.count) };
 }
 
-export function httpLatency(points: HttpSeriesPoint[] | undefined, colors: { p50: string; p95: string; p99: string }): ChartData {
+export function httpLatency(
+  points: HttpSeriesPoint[] | undefined,
+  colors: { p50: string; p95: string; p99: string },
+): ChartData {
   const pts = points ?? [];
   return {
     x: pts.map((p) => label(p.t)),

@@ -75,9 +75,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function findChrome() {
   const hit = CHROME_CANDIDATES.find((p) => existsSync(p));
   if (!hit) {
-    throw new Error(
-      `No Chrome/Edge found. Tried:\n  ${CHROME_CANDIDATES.join("\n  ")}\nSet CHROME_PATH to override.`,
-    );
+    throw new Error(`No Chrome/Edge found. Tried:\n  ${CHROME_CANDIDATES.join("\n  ")}\nSet CHROME_PATH to override.`);
   }
   return hit;
 }
@@ -138,7 +136,10 @@ class Cdp {
     return new Promise((resolve) => {
       const list = this.#listeners.get(event) ?? [];
       const fn = (p) => {
-        this.#listeners.set(event, (this.#listeners.get(event) ?? []).filter((f) => f !== fn));
+        this.#listeners.set(
+          event,
+          (this.#listeners.get(event) ?? []).filter((f) => f !== fn),
+        );
         resolve(p);
       };
       this.#listeners.set(event, [...list, fn]);

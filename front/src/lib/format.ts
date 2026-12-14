@@ -96,15 +96,19 @@ export function healthMeta(status: HealthStatus | null | undefined): HealthMeta 
       icon: "M12 8v5M12 16h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z",
       label: "Unhealthy",
     };
-  return { color: "var(--text-3)", soft: "var(--surface-3)", icon: "M12 8v5M12 16h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z", label: status || "Unknown" };
+  return {
+    color: "var(--text-3)",
+    soft: "var(--surface-3)",
+    icon: "M12 8v5M12 16h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z",
+    label: status || "Unknown",
+  };
 }
 
 // Exceptions carry no severity in the API; classify heuristically so validation /
 // cancellation noise reads as "warn" and everything else as "error".
 export function exceptionLevelColor(type: string): string {
   const t = type.toLowerCase();
-  if (t.includes("validation") || t.includes("taskcanceled") || t.includes("operationcanceled"))
-    return "var(--warn)";
+  if (t.includes("validation") || t.includes("taskcanceled") || t.includes("operationcanceled")) return "var(--warn)";
   return "var(--err)";
 }
 

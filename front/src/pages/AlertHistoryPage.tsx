@@ -34,10 +34,7 @@ export function AlertHistoryPage() {
 
   return (
     <div style={{ padding: "18px 22px 40px" }}>
-      <PageHeader
-        title="Alert history"
-        subtitle={`Fired & recovered alerts · ${rangePreset(range).longLabel}`}
-      />
+      <PageHeader title="Alert history" subtitle={`Fired & recovered alerts · ${rangePreset(range).longLabel}`} />
 
       <Card style={{ overflow: "hidden" }}>
         <div
@@ -52,7 +49,9 @@ export function AlertHistoryPage() {
             color: "var(--text-3)",
           }}
         >
-          <span>{fmtNum(rows.length)} alert{rows.length === 1 ? "" : "s"} loaded{query.hasNextPage ? "+" : ""}</span>
+          <span>
+            {fmtNum(rows.length)} alert{rows.length === 1 ? "" : "s"} loaded{query.hasNextPage ? "+" : ""}
+          </span>
           {query.isFetching && !query.isFetchingNextPage && <span>Loading…</span>}
         </div>
 
@@ -71,7 +70,11 @@ export function AlertHistoryPage() {
             title="No alerts in this range"
             hint="When a rule fires (or recovers) it’ll be recorded here. Configure rules under Alerts."
             action={
-              <button onClick={() => navigate("/alerts")} className="btn-ghost" style={{ fontSize: "var(--fs-caption)" }}>
+              <button
+                onClick={() => navigate("/alerts")}
+                className="btn-ghost"
+                style={{ fontSize: "var(--fs-caption)" }}
+              >
                 Go to Alerts
               </button>
             }
@@ -82,7 +85,12 @@ export function AlertHistoryPage() {
 
         {query.hasNextPage && (
           <div style={{ padding: 12, textAlign: "center" }}>
-            <button onClick={() => query.fetchNextPage()} disabled={query.isFetchingNextPage} className="btn" style={{ fontSize: "var(--fs-caption)" }}>
+            <button
+              onClick={() => query.fetchNextPage()}
+              disabled={query.isFetchingNextPage}
+              className="btn"
+              style={{ fontSize: "var(--fs-caption)" }}
+            >
               {query.isFetchingNextPage ? "Loading…" : "Load more"}
             </button>
           </div>
@@ -110,19 +118,36 @@ function Row({ a }: { a: AlertHistoryEntry }) {
     >
       <span style={{ display: "flex", flexDirection: "column", gap: 5, paddingTop: 1 }}>
         {a.isRecovery ? (
-          <Badge color="var(--ok)" soft="var(--ok-soft)" mono>RESOLVED</Badge>
+          <Badge color="var(--ok)" soft="var(--ok-soft)" mono>
+            RESOLVED
+          </Badge>
         ) : (
-          <Badge color={sev.color} soft={sev.soft} mono>{a.severity.toUpperCase()}</Badge>
+          <Badge color={sev.color} soft={sev.soft} mono>
+            {a.severity.toUpperCase()}
+          </Badge>
         )}
-        <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }} title={a.firedAt}>{fmtClock(a.firedAt)}</span>
+        <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }} title={a.firedAt}>
+          {fmtClock(a.firedAt)}
+        </span>
       </span>
 
       <span style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 5 }}>
-        <span style={{ fontSize: "var(--fs-caption)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+        <span
+          style={{ fontSize: "var(--fs-caption)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
+        >
           {a.isRecovery && <span style={{ color: "var(--ok)", fontWeight: "var(--fw-bold)" }}>↩ </span>}
           {a.summary}
         </span>
-        <span style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>
+        <span
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            flexWrap: "wrap",
+            fontSize: "var(--fs-caption)",
+            color: "var(--text-3)",
+          }}
+        >
           <Badge mono>{condition}</Badge>
           <span style={{ color: "var(--text-2)" }}>{a.ruleName}</span>
           {a.observed && <span className="mono">· {a.observed}</span>}
@@ -132,7 +157,9 @@ function Row({ a }: { a: AlertHistoryEntry }) {
       <span style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
         {a.environment && <Badge mono>{a.environment}</Badge>}
         <DeliveryBadge total={a.deliveries.length} failed={failed.length} />
-        <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }} title={a.firedAt}>{relTime(a.firedAt)}</span>
+        <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }} title={a.firedAt}>
+          {relTime(a.firedAt)}
+        </span>
       </span>
     </div>
   );
@@ -140,8 +167,27 @@ function Row({ a }: { a: AlertHistoryEntry }) {
 
 // Compact per-alert delivery summary: how many channels it reached, and whether any failed.
 function DeliveryBadge({ total, failed }: { total: number; failed: number }) {
-  if (total === 0) return <Badge color="var(--text-3)" soft="var(--surface-3)" mono>no channels</Badge>;
-  if (failed === 0) return <Badge color="var(--ok)" soft="var(--ok-soft)" mono>✓ {total} sent</Badge>;
-  if (failed === total) return <Badge color="var(--err)" soft="var(--err-soft)" mono>✗ {failed} failed</Badge>;
-  return <Badge color="var(--warn)" soft="var(--warn-soft)" mono>{total - failed}✓ {failed}✗</Badge>;
+  if (total === 0)
+    return (
+      <Badge color="var(--text-3)" soft="var(--surface-3)" mono>
+        no channels
+      </Badge>
+    );
+  if (failed === 0)
+    return (
+      <Badge color="var(--ok)" soft="var(--ok-soft)" mono>
+        ✓ {total} sent
+      </Badge>
+    );
+  if (failed === total)
+    return (
+      <Badge color="var(--err)" soft="var(--err-soft)" mono>
+        ✗ {failed} failed
+      </Badge>
+    );
+  return (
+    <Badge color="var(--warn)" soft="var(--warn-soft)" mono>
+      {total - failed}✓ {failed}✗
+    </Badge>
+  );
 }

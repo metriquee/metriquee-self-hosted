@@ -20,7 +20,17 @@ export function AppShell() {
   const resolvedAppId = appId ?? localStorage.getItem(LAST_APP_KEY) ?? apps?.[0]?.appId;
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "244px 1fr", height: "100vh", width: "100%", background: "var(--bg)", color: "var(--text)", overflow: "hidden" }}>
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: "244px 1fr",
+        height: "100vh",
+        width: "100%",
+        background: "var(--bg)",
+        color: "var(--text)",
+        overflow: "hidden",
+      }}
+    >
       <Sidebar appId={resolvedAppId} />
       <main style={{ display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0 }}>
         <TopBar apps={apps ?? []} appId={resolvedAppId} />

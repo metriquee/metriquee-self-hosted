@@ -24,10 +24,16 @@ export function AppsPage() {
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
         <div>
           <h1 style={{ margin: 0, fontSize: "var(--fs-subtitle)", fontWeight: "var(--fw-bold)" }}>Applications</h1>
-          <p style={{ margin: "4px 0 0", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>{data?.length ?? 0} apps known to this ingest API</p>
+          <p style={{ margin: "4px 0 0", fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
+            {data?.length ?? 0} apps known to this ingest API
+          </p>
         </div>
         {canEdit && (
-          <button onClick={() => setRegisterOpen(true)} className="btn btn-primary" style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "8px 14px" }}>
+          <button
+            onClick={() => setRegisterOpen(true)}
+            className="btn btn-primary"
+            style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "8px 14px" }}
+          >
             <Icon name="plus" size={15} stroke="#fff" strokeWidth={2.2} /> Register app
           </button>
         )}
@@ -35,12 +41,30 @@ export function AppsPage() {
 
       {isLoading ? (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 12 }}>
-          {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} height={150} />)}
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} height={150} />
+          ))}
         </div>
       ) : error ? (
         <ProblemBanner error={error} onRetry={() => refetch()} />
       ) : !data || data.length === 0 ? (
-        <Card><EmptyState title="No applications yet" hint="Register an app to get its connection string, then put it in the app's Metriquee config." action={canEdit ? <button onClick={() => setRegisterOpen(true)} className="btn btn-primary" style={{ padding: "8px 14px" }}>Register app</button> : undefined} /></Card>
+        <Card>
+          <EmptyState
+            title="No applications yet"
+            hint="Register an app to get its connection string, then put it in the app's Metriquee config."
+            action={
+              canEdit ? (
+                <button
+                  onClick={() => setRegisterOpen(true)}
+                  className="btn btn-primary"
+                  style={{ padding: "8px 14px" }}
+                >
+                  Register app
+                </button>
+              ) : undefined
+            }
+          />
+        </Card>
       ) : (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 12 }}>
           {data.map((a) => {
@@ -50,30 +74,99 @@ export function AppsPage() {
               // minWidth:0 lets the 1fr track shrink below its content width.
               <div key={a.appId} className="card" style={{ padding: "16px 18px", minWidth: 0 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 11, marginBottom: 14 }}>
-                  <span style={{ width: 10, height: 10, borderRadius: "50%", background: hm.color, boxShadow: `0 0 0 4px ${hm.soft}`, flex: "none" }} />
+                  <span
+                    style={{
+                      width: 10,
+                      height: 10,
+                      borderRadius: "50%",
+                      background: hm.color,
+                      boxShadow: `0 0 0 4px ${hm.soft}`,
+                      flex: "none",
+                    }}
+                  />
                   <span style={{ fontSize: "var(--fs-body)", fontWeight: "var(--fw-bold)" }}>{a.name}</span>
-                  <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", padding: "2px 6px", borderRadius: "var(--r-sm)", background: "var(--surface-2)" }}>{a.env}</span>
+                  <span
+                    className="mono"
+                    style={{
+                      fontSize: "var(--fs-caption)",
+                      color: "var(--text-3)",
+                      padding: "2px 6px",
+                      borderRadius: "var(--r-sm)",
+                      background: "var(--surface-2)",
+                    }}
+                  >
+                    {a.env}
+                  </span>
                   <span style={{ flex: 1 }} />
-                  <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", color: hm.color }}>{hm.label}</span>
+                  <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", color: hm.color }}>
+                    {hm.label}
+                  </span>
                 </div>
 
-                <div className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>appId {a.appId}</div>
+                <div className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>
+                  appId {a.appId}
+                </div>
 
-                <div className="mono" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 11, fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>
+                <div
+                  className="mono"
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    marginTop: 11,
+                    fontSize: "var(--fs-caption)",
+                    color: "var(--text-3)",
+                  }}
+                >
                   <span>last seen {relTime(a.lastSeenAt)}</span>
                   <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
                     <>
-                        <button onClick={() => setKeysApp(a)} className="btn-ghost" title="Ingest keys" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
-                          <Icon name="apps" size={13} strokeWidth={2} /> Keys
-                        </button>
-                        {canEdit && <>
-                        <button onClick={() => setEditApp(a)} className="btn-ghost" title="Rename" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
-                          <Icon name="edit" size={13} strokeWidth={2} /> Edit
-                        </button>
-                        <button onClick={() => setDeleteApp(a)} className="btn-ghost" title="Delete" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: "var(--fs-caption)", color: "var(--err)" }}>
-                          <Icon name="trash" size={13} strokeWidth={2} /> Delete
-                        </button>
-                        </>}
+                      <button
+                        onClick={() => setKeysApp(a)}
+                        className="btn-ghost"
+                        title="Ingest keys"
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 5,
+                          fontSize: "var(--fs-caption)",
+                          color: "var(--text-2)",
+                        }}
+                      >
+                        <Icon name="apps" size={13} strokeWidth={2} /> Keys
+                      </button>
+                      {canEdit && (
+                        <>
+                          <button
+                            onClick={() => setEditApp(a)}
+                            className="btn-ghost"
+                            title="Rename"
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 5,
+                              fontSize: "var(--fs-caption)",
+                              color: "var(--text-2)",
+                            }}
+                          >
+                            <Icon name="edit" size={13} strokeWidth={2} /> Edit
+                          </button>
+                          <button
+                            onClick={() => setDeleteApp(a)}
+                            className="btn-ghost"
+                            title="Delete"
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 5,
+                              fontSize: "var(--fs-caption)",
+                              color: "var(--err)",
+                            }}
+                          >
+                            <Icon name="trash" size={13} strokeWidth={2} /> Delete
+                          </button>
+                        </>
+                      )}
                     </>
                     <button
                       onClick={() => navigate(`/apps/${a.appId}/overview`)}
@@ -106,10 +199,31 @@ function DeletingApp({ app }: { app: AppSummary }) {
   return (
     <div className="card" style={{ padding: "16px 18px", minWidth: 0, opacity: 0.85 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 11, marginBottom: 12 }}>
-        <span style={{ fontSize: "var(--fs-body)", fontWeight: "var(--fw-bold)", textDecoration: "line-through" }}>{app.name}</span>
-        <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)", padding: "2px 6px", borderRadius: "var(--r-sm)", background: "var(--surface-2)" }}>{app.env}</span>
+        <span style={{ fontSize: "var(--fs-body)", fontWeight: "var(--fw-bold)", textDecoration: "line-through" }}>
+          {app.name}
+        </span>
+        <span
+          className="mono"
+          style={{
+            fontSize: "var(--fs-caption)",
+            color: "var(--text-3)",
+            padding: "2px 6px",
+            borderRadius: "var(--r-sm)",
+            background: "var(--surface-2)",
+          }}
+        >
+          {app.env}
+        </span>
         <span style={{ flex: 1 }} />
-        <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", color: failed ? "var(--err)" : "var(--warn)" }}>{failed ? "Deletion failed" : "Deleting"}</span>
+        <span
+          style={{
+            fontSize: "var(--fs-caption)",
+            fontWeight: "var(--fw-bold)",
+            color: failed ? "var(--err)" : "var(--warn)",
+          }}
+        >
+          {failed ? "Deletion failed" : "Deleting"}
+        </span>
       </div>
       <div role="status" style={{ fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
         {failed

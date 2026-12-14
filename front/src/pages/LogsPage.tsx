@@ -62,7 +62,11 @@ export function LogsPage() {
   const categories = useLogCategories(appId);
   const rows = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data]);
 
-  const clearTrace = () => setSearchParams((p) => { p.delete("traceId"); return p; });
+  const clearTrace = () =>
+    setSearchParams((p) => {
+      p.delete("traceId");
+      return p;
+    });
   const clearFilters = () => {
     setMinLevel("Trace");
     setCategoryInput("");
@@ -85,7 +89,16 @@ export function LogsPage() {
           onClick={() => setLive((l) => !l)}
           className="btn"
           aria-pressed={live}
-          style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: "var(--fs-caption)", padding: "6px 11px", borderColor: live ? "var(--ok)" : "var(--border-2)", color: live ? "var(--ok)" : "var(--text-2)", background: live ? "var(--ok-soft)" : "var(--surface-2)" }}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 7,
+            fontSize: "var(--fs-caption)",
+            padding: "6px 11px",
+            borderColor: live ? "var(--ok)" : "var(--border-2)",
+            color: live ? "var(--ok)" : "var(--text-2)",
+            background: live ? "var(--ok-soft)" : "var(--surface-2)",
+          }}
         >
           <StatusDot color={live ? "var(--ok)" : "var(--text-3)"} pulse={live} />
           {live ? "Live" : "Paused"}
@@ -93,11 +106,27 @@ export function LogsPage() {
       </div>
 
       {traceId && (
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10, padding: "8px 12px", background: "var(--accent-soft)", border: "1px solid var(--accent)", borderRadius: "var(--r-lg)", fontSize: "var(--fs-caption)" }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            marginBottom: 10,
+            padding: "8px 12px",
+            background: "var(--accent-soft)",
+            border: "1px solid var(--accent)",
+            borderRadius: "var(--r-lg)",
+            fontSize: "var(--fs-caption)",
+          }}
+        >
           <span>Showing logs of trace</span>
-          <span className="mono" style={{ fontWeight: "var(--fw-bold)" }}>{traceId}</span>
+          <span className="mono" style={{ fontWeight: "var(--fw-bold)" }}>
+            {traceId}
+          </span>
           <span style={{ flex: 1 }} />
-          <button onClick={clearTrace} className="btn-ghost" style={{ fontSize: "var(--fs-caption)" }}>Show all</button>
+          <button onClick={clearTrace} className="btn-ghost" style={{ fontSize: "var(--fs-caption)" }}>
+            Show all
+          </button>
         </div>
       )}
 
@@ -105,7 +134,13 @@ export function LogsPage() {
         <Segmented options={LEVELS} value={minLevel} onChange={setMinLevel} colorFor={(l) => levelColor(l).color} />
         <div style={{ position: "relative", width: 240 }}>
           <SearchIcon style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)" }} />
-          <input value={textInput} onChange={(e) => setTextInput(e.target.value)} placeholder="Message or exception text…" aria-label="Text" style={{ width: "100%", padding: "7px 10px 7px 31px", fontSize: "var(--fs-caption)" }} />
+          <input
+            value={textInput}
+            onChange={(e) => setTextInput(e.target.value)}
+            placeholder="Message or exception text…"
+            aria-label="Text"
+            style={{ width: "100%", padding: "7px 10px 7px 31px", fontSize: "var(--fs-caption)" }}
+          />
         </div>
         <input
           value={categoryInput}
@@ -117,7 +152,9 @@ export function LogsPage() {
           style={{ width: 220, padding: "7px 10px", fontSize: "var(--fs-caption)" }}
         />
         <datalist id="log-categories">
-          {(categories.data ?? []).map((c) => <option key={c} value={c} />)}
+          {(categories.data ?? []).map((c) => (
+            <option key={c} value={c} />
+          ))}
         </datalist>
         <input
           value={propInput}
@@ -126,13 +163,36 @@ export function LogsPage() {
           aria-label="Property filter"
           aria-invalid={!propValid}
           className="mono"
-          style={{ width: 200, padding: "7px 10px", fontSize: "var(--fs-caption)", borderColor: propValid ? undefined : "var(--err)" }}
+          style={{
+            width: 200,
+            padding: "7px 10px",
+            fontSize: "var(--fs-caption)",
+            borderColor: propValid ? undefined : "var(--err)",
+          }}
         />
-        {hasFilter && <button onClick={clearFilters} className="btn-ghost" style={{ fontSize: "var(--fs-caption)" }}>Clear</button>}
+        {hasFilter && (
+          <button onClick={clearFilters} className="btn-ghost" style={{ fontSize: "var(--fs-caption)" }}>
+            Clear
+          </button>
+        )}
       </div>
 
       <Card style={{ overflow: "hidden" }}>
-        <div className="mono" style={{ display: "grid", gridTemplateColumns: GRID, padding: "9px 14px", borderBottom: "1px solid var(--border)", background: "var(--surface-2)", fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", letterSpacing: ".04em", textTransform: "uppercase", color: "var(--text-3)" }}>
+        <div
+          className="mono"
+          style={{
+            display: "grid",
+            gridTemplateColumns: GRID,
+            padding: "9px 14px",
+            borderBottom: "1px solid var(--border)",
+            background: "var(--surface-2)",
+            fontSize: "var(--fs-caption)",
+            fontWeight: "var(--fw-bold)",
+            letterSpacing: ".04em",
+            textTransform: "uppercase",
+            color: "var(--text-3)",
+          }}
+        >
           <span>Time</span>
           <span>Level</span>
           <span>Category</span>
@@ -142,25 +202,48 @@ export function LogsPage() {
 
         {query.isLoading ? (
           Array.from({ length: 12 }).map((_, i) => (
-            <div key={i} style={{ padding: "10px 14px", borderBottom: "1px solid var(--border)" }}><Skeleton height={16} /></div>
+            <div key={i} style={{ padding: "10px 14px", borderBottom: "1px solid var(--border)" }}>
+              <Skeleton height={16} />
+            </div>
           ))
         ) : query.error ? (
-          <div style={{ padding: 16 }}><ProblemBanner error={query.error} onRetry={() => query.refetch()} /></div>
+          <div style={{ padding: 16 }}>
+            <ProblemBanner error={query.error} onRetry={() => query.refetch()} />
+          </div>
         ) : rows.length === 0 ? (
           <EmptyState
             title={hasFilter ? "No logs match your filters" : "No logs in this time range"}
-            hint={hasFilter ? undefined : "Logs appear once the app runs Metriquee.NetCore with Logs enabled (the default)."}
-            action={hasFilter ? <button onClick={clearFilters} className="btn-ghost" style={{ fontSize: "var(--fs-caption)" }}>Clear filters</button> : undefined}
+            hint={
+              hasFilter ? undefined : "Logs appear once the app runs Metriquee.NetCore with Logs enabled (the default)."
+            }
+            action={
+              hasFilter ? (
+                <button onClick={clearFilters} className="btn-ghost" style={{ fontSize: "var(--fs-caption)" }}>
+                  Clear filters
+                </button>
+              ) : undefined
+            }
           />
         ) : (
           rows.map((r) => (
-            <LogRow key={r.id} r={r} appId={appId} open={open === r.id} onToggle={() => setOpen((o) => (o === r.id ? null : r.id))} />
+            <LogRow
+              key={r.id}
+              r={r}
+              appId={appId}
+              open={open === r.id}
+              onToggle={() => setOpen((o) => (o === r.id ? null : r.id))}
+            />
           ))
         )}
 
         {query.hasNextPage && (
           <div style={{ padding: 12, textAlign: "center" }}>
-            <button onClick={() => query.fetchNextPage()} disabled={query.isFetchingNextPage} className="btn" style={{ fontSize: "var(--fs-caption)" }}>
+            <button
+              onClick={() => query.fetchNextPage()}
+              disabled={query.isFetchingNextPage}
+              className="btn"
+              style={{ fontSize: "var(--fs-caption)" }}
+            >
               {query.isFetchingNextPage ? "Loading…" : "Load more"}
             </button>
           </div>
@@ -180,21 +263,65 @@ function LogRow({ r, appId, open, onToggle }: { r: LogEntry; appId: string; open
         onClick={onToggle}
         aria-expanded={open}
         className="row-hover"
-        style={{ display: "grid", gridTemplateColumns: GRID, alignItems: "center", width: "100%", padding: "7px 14px", border: "none", background: open ? "var(--surface-2)" : "none", color: "var(--text)", cursor: "pointer", textAlign: "left", font: "inherit" }}
+        style={{
+          display: "grid",
+          gridTemplateColumns: GRID,
+          alignItems: "center",
+          width: "100%",
+          padding: "7px 14px",
+          border: "none",
+          background: open ? "var(--surface-2)" : "none",
+          color: "var(--text)",
+          cursor: "pointer",
+          textAlign: "left",
+          font: "inherit",
+        }}
       >
-        <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>{fmtDateTime(r.timestamp)}</span>
-        <span className="mono" style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", color: lc.color }}>{r.level}</span>
-        <span className="mono" title={r.category} style={{ fontSize: "var(--fs-caption)", color: "var(--text-2)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", paddingRight: 10 }}>{r.category}</span>
-        <span style={{ fontSize: "var(--fs-caption)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", paddingRight: 10 }}>
+        <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-2)" }}>
+          {fmtDateTime(r.timestamp)}
+        </span>
+        <span className="mono" style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)", color: lc.color }}>
+          {r.level}
+        </span>
+        <span
+          className="mono"
+          title={r.category}
+          style={{
+            fontSize: "var(--fs-caption)",
+            color: "var(--text-2)",
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            paddingRight: 10,
+          }}
+        >
+          {r.category}
+        </span>
+        <span
+          style={{
+            fontSize: "var(--fs-caption)",
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            paddingRight: 10,
+          }}
+        >
           {r.message}
-          {r.exceptionType && <span className="mono" style={{ color: "var(--err)" }}> · {r.exceptionType}</span>}
+          {r.exceptionType && (
+            <span className="mono" style={{ color: "var(--err)" }}>
+              {" "}
+              · {r.exceptionType}
+            </span>
+          )}
         </span>
         <Icon name={open ? "chevronDown" : "chevronRight"} size={14} stroke="var(--text-3)" strokeWidth={2} />
       </button>
 
       {open && (
         <div style={{ padding: "10px 14px 14px", background: "var(--surface-2)", fontSize: "var(--fs-caption)" }}>
-          <pre className="mono" style={{ margin: "0 0 10px", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{r.message}</pre>
+          <pre className="mono" style={{ margin: "0 0 10px", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+            {r.message}
+          </pre>
           <dl style={{ display: "grid", gridTemplateColumns: "140px 1fr", gap: "4px 12px", margin: 0 }}>
             <Meta k="Category" v={r.category} />
             {r.messageTemplate && <Meta k="Template" v={r.messageTemplate} />}
@@ -203,16 +330,46 @@ function LogRow({ r, appId, open, onToggle }: { r: LogEntry; appId: string; open
             {r.release && <Meta k="Release" v={r.release} />}
             {r.host && <Meta k="Host" v={r.host} />}
             {r.spanId && <Meta k="Span" v={r.spanId} />}
-            {props.map(([k, v]) => <Meta key={k} k={k} v={v ?? "null"} />)}
+            {props.map(([k, v]) => (
+              <Meta key={k} k={k} v={v ?? "null"} />
+            ))}
           </dl>
           {r.traceId && (
             <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-              <button onClick={() => navigate(`/apps/${appId}/traces/${r.traceId}`)} className="btn" style={{ fontSize: "var(--fs-caption)" }}>Open trace</button>
-              <button onClick={() => navigate(`/apps/${appId}/logs?traceId=${encodeURIComponent(r.traceId!)}`)} className="btn-ghost" style={{ fontSize: "var(--fs-caption)" }}>All logs of this trace</button>
+              <button
+                onClick={() => navigate(`/apps/${appId}/traces/${r.traceId}`)}
+                className="btn"
+                style={{ fontSize: "var(--fs-caption)" }}
+              >
+                Open trace
+              </button>
+              <button
+                onClick={() => navigate(`/apps/${appId}/logs?traceId=${encodeURIComponent(r.traceId!)}`)}
+                className="btn-ghost"
+                style={{ fontSize: "var(--fs-caption)" }}
+              >
+                All logs of this trace
+              </button>
             </div>
           )}
           {r.exception && (
-            <pre className="mono" style={{ margin: "10px 0 0", padding: 10, maxHeight: 360, overflow: "auto", background: "var(--surface)", border: "1px solid var(--border)", borderRadius: "var(--r-md)", color: "var(--err)", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{r.exception}</pre>
+            <pre
+              className="mono"
+              style={{
+                margin: "10px 0 0",
+                padding: 10,
+                maxHeight: 360,
+                overflow: "auto",
+                background: "var(--surface)",
+                border: "1px solid var(--border)",
+                borderRadius: "var(--r-md)",
+                color: "var(--err)",
+                whiteSpace: "pre-wrap",
+                wordBreak: "break-word",
+              }}
+            >
+              {r.exception}
+            </pre>
           )}
         </div>
       )}
@@ -223,8 +380,12 @@ function LogRow({ r, appId, open, onToggle }: { r: LogEntry; appId: string; open
 function Meta({ k, v }: { k: string; v: string }) {
   return (
     <>
-      <dt className="mono" style={{ color: "var(--text-3)" }}>{k}</dt>
-      <dd className="mono" style={{ margin: 0, wordBreak: "break-word" }}>{v}</dd>
+      <dt className="mono" style={{ color: "var(--text-3)" }}>
+        {k}
+      </dt>
+      <dd className="mono" style={{ margin: 0, wordBreak: "break-word" }}>
+        {v}
+      </dd>
     </>
   );
 }

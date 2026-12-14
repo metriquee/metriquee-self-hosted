@@ -11,12 +11,12 @@ Output is 16 PNGs at **2880×1800** — 1440×900 CSS pixels at `deviceScaleFact
 
 ## How it works
 
-| File | Role |
-| --- | --- |
-| `fixtures.ts` | A deterministic demo dataset shaped exactly like `src/lib/types.ts`. |
-| `mockApi.ts` | Drop-in replacement for `src/lib/api.ts` that answers from the fixtures. |
-| `capture.mjs` | Starts Vite, drives headless Chrome over CDP, writes the PNGs. |
-| `../vite.capture.config.ts` | Aliases `lib/api` → `mockApi` for this run only. |
+| File                        | Role                                                                     |
+| --------------------------- | ------------------------------------------------------------------------ |
+| `fixtures.ts`               | A deterministic demo dataset shaped exactly like `src/lib/types.ts`.     |
+| `mockApi.ts`                | Drop-in replacement for `src/lib/api.ts` that answers from the fixtures. |
+| `capture.mjs`               | Starts Vite, drives headless Chrome over CDP, writes the PNGs.           |
+| `../vite.capture.config.ts` | Aliases `lib/api` → `mockApi` for this run only.                         |
 
 The **real app renders unmodified** — only its Query API client is swapped, so the
 screenshots show exactly what ships. None of this reaches the production bundle:
