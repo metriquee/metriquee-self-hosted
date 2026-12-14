@@ -1,3 +1,4 @@
+using Metriquee.Shared.Contracts;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
 
@@ -29,6 +30,9 @@ public sealed class HttpEventReadModel
     public string? RequestContentType { get; set; }
     public string? ResponseContentType { get; set; }
     public string TraceId { get; set; } = "";
+    public EventUser? User { get; set; }
+    public Dictionary<string, string>? Tags { get; set; }
+    public double? Weight { get; set; }
 }
 
 [BsonIgnoreExtraElements]
@@ -49,6 +53,9 @@ public sealed class ExceptionEventReadModel
     public string? Route { get; set; }
     public string? Method { get; set; }
     public string? IssueKey { get; set; }
+    public EventUser? User { get; set; }
+    public Dictionary<string, string>? Tags { get; set; }
+    public bool Handled { get; set; }
 }
 
 [BsonIgnoreExtraElements]

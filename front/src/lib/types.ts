@@ -151,6 +151,14 @@ export interface HttpListItem {
   traceId: string;
   environment?: string | null;
   release?: string | null;
+  user?: EventUser | null;
+}
+
+// Set by the app with IMetriquee.SetUser (every field optional).
+export interface EventUser {
+  id?: string | null;
+  email?: string | null;
+  name?: string | null;
 }
 
 export interface HttpDetail extends HttpListItem {
@@ -165,6 +173,9 @@ export interface HttpDetail extends HttpListItem {
   responseBodyStatus?: BodyStatus | null;
   requestContentType?: string | null;
   responseContentType?: string | null;
+  tags?: Record<string, string> | null;
+  // How many requests this sampled one stands for (1 / the SDK's sample rate); null when not sampled.
+  weight?: number | null;
 }
 
 export type BodyStatus = "full" | "truncated" | "binary" | "too_large" | "unmaskable";
@@ -253,6 +264,10 @@ export interface ExceptionOccurrence {
   innerException: InnerExceptionView | null;
   environment?: string | null;
   release?: string | null;
+  user?: EventUser | null;
+  tags?: Record<string, string> | null;
+  // Sent with IMetriquee.CaptureException (the app handled it) rather than unhandled.
+  handled?: boolean;
 }
 
 export interface ExceptionGroupDetail {

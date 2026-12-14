@@ -242,3 +242,13 @@ export function fmtUptime(seconds: number | null | undefined): string {
   if (h > 0) return `${h}h ${m}m`;
   return `${m}m`;
 }
+
+/** "Ada <ada@example.com> (u-7)" from whatever the app set with IMetriquee.SetUser; null when nothing. */
+export function userLabel(
+  user: { id?: string | null; email?: string | null; name?: string | null } | null | undefined,
+) {
+  if (!user) return null;
+  const parts = [user.name, user.email && user.name ? `<${user.email}>` : user.email, user.id && `(${user.id})`];
+  const label = parts.filter(Boolean).join(" ");
+  return label || null;
+}

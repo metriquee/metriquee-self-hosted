@@ -66,6 +66,25 @@ public sealed record HttpEventDto
 
     public string? ResponseContentType { get; init; }
     public required string TraceId { get; init; }
+
+    /// <summary>The request's user and tags, set by the app with <c>IMetriquee.SetUser / SetTag</c>.</summary>
+    public EventUserDto? User { get; init; }
+
+    public IReadOnlyDictionary<string, string>? Tags { get; init; }
+
+    /// <summary>
+    ///     The SDK's HTTP sample rate this request was kept at (0 &lt; rate &lt; 1); null when every such request
+    ///     is sent. The request is counted as 1 / rate requests.
+    /// </summary>
+    public double? SampleRate { get; init; }
+}
+
+/// <summary>Who made a request (every field optional).</summary>
+public sealed record EventUserDto
+{
+    public string? Id { get; init; }
+    public string? Email { get; init; }
+    public string? Name { get; init; }
 }
 
 /// <summary>Body status values the SDK reports for a captured request or response body.</summary>
@@ -104,6 +123,11 @@ public sealed record ExceptionEventDto
     public string? Path { get; init; }
     public string? Route { get; init; }
     public string? Method { get; init; }
+    public EventUserDto? User { get; init; }
+    public IReadOnlyDictionary<string, string>? Tags { get; init; }
+
+    /// <summary>True when the app sent it with <c>IMetriquee.CaptureException</c>, false when it was unhandled.</summary>
+    public bool Handled { get; init; }
 }
 
 public sealed record InnerExceptionInfoDto

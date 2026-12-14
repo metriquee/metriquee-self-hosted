@@ -13,6 +13,7 @@ internal sealed class AlertMetrics(IMongoDatabase database)
 {
     private const string HttpEvents = "http_events";
     private const string MetricsEvents = "metrics_events";
+    private static readonly BsonDocument Weight = new("$ifNull", new BsonArray { "$Weight", 1 });
 
     /// <summary>Request count and 5xx percentage over the window.</summary>
     public async Task<(long Count, double FiveXxPercent)> ErrorRateAsync(
@@ -24,7 +25,8 @@ internal sealed class AlertMetrics(IMongoDatabase database)
             new BsonDocument("$group", new BsonDocument
             {
                 { "_id", BsonNull.Value },
-                { "count", new BsonDocument("$sum", 1) },
+                // A sampled request counts as 1 / its sample rate (Weight).
+                { "count", new BsonDocument("$sum", Weight) },
                 {
                     "fiveXx", new BsonDocument("$sum", new BsonDocument("$cond", new BsonArray
                     {
@@ -33,7 +35,7 @@ internal sealed class AlertMetrics(IMongoDatabase database)
                             new BsonDocument("$gte", new BsonArray { "$StatusCode", 500 }),
                             new BsonDocument("$lte", new BsonArray { "$StatusCode", 599 })
                         }),
-                        1, 0
+                        Weight, 0
                     }))
                 }
             })
@@ -42,8 +44,8 @@ internal sealed class AlertMetrics(IMongoDatabase database)
         var doc = await FirstAsync(HttpEvents, pipeline, ct);
         if (doc is null) return (0, 0);
 
-        var count = doc.GetValue("count", 0).ToInt64();
-        var fiveXx = doc.GetValue("fiveXx", 0).ToInt64();
+        var count = (long)Math.Round(doc.GetValue("count", 0).ToDouble());
+        var fiveXx = doc.GetValue("fiveXx", 0).ToDouble();
         return (count, count > 0 ? fiveXx / (double)count * 100 : 0);
     }
 

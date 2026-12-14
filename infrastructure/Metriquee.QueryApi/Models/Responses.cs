@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 using Metriquee.QueryApi.Auth;
+using Metriquee.Shared.Contracts;
 using Metriquee.Shared.Jobs;
 using Metriquee.Shared.Retention;
 
@@ -211,7 +212,8 @@ public record HttpListItem(
     double DurationMs,
     string TraceId,
     string? Environment = null,
-    string? Release = null);
+    string? Release = null,
+    EventUser? User = null);
 
 public sealed record HttpDetail(
     string Id,
@@ -233,7 +235,12 @@ public sealed record HttpDetail(
     string? RequestBodyStatus = null,
     string? ResponseBodyStatus = null,
     string? RequestContentType = null,
-    string? ResponseContentType = null);
+    string? ResponseContentType = null,
+    // Set by the app with IMetriquee.SetUser / SetTag.
+    EventUser? User = null,
+    IReadOnlyDictionary<string, string>? Tags = null,
+    // How many requests this sampled one stands for (1 / the SDK's sample rate); null when not sampled.
+    double? Weight = null);
 
 // One route (template, or the normalized path when no routed endpoint ran) and method.
 public sealed record EndpointAggregate(
@@ -311,7 +318,11 @@ public sealed record ExceptionOccurrence(
     string StackTrace,
     InnerExceptionView? InnerException,
     string? Environment = null,
-    string? Release = null);
+    string? Release = null,
+    EventUser? User = null,
+    IReadOnlyDictionary<string, string>? Tags = null,
+    // Sent with IMetriquee.CaptureException (the app handled it) rather than unhandled.
+    bool Handled = false);
 
 public sealed record ExceptionGroupDetail(
     ExceptionGroup Group,

@@ -274,7 +274,7 @@ public static class QueryEndpoints
     {
         api.MapGet("/apps/{appId}/http", async Task<IResult> (
             string appId, string? from, string? to, string? path, string? route, string? method, string? status,
-            double? minDuration, string? env, string? release, string? cursor, int? limit,
+            double? minDuration, string? env, string? release, string? user, string? tag, string? cursor, int? limit,
             AppRegistry registry, HttpReads http, IOptions<QueryLimitsSettings> limits, CancellationToken ct) =>
         {
             if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
@@ -288,11 +288,21 @@ public static class QueryEndpoints
                 statusFilter = parsed;
             }
 
+            // tag=key:value matches requests carrying that tag (IMetriquee.SetTag).
+            (string, string)? tagFilter = null;
+            if (!string.IsNullOrEmpty(tag))
+            {
+                var colon = tag.IndexOf(':');
+                if (colon <= 0 || !EventContext.IsSafeKey(tag[..colon]))
+                    return ApiResults.BadRequest("Parameter 'tag' must look like key:value.");
+                tagFilter = (tag[..colon], tag[(colon + 1)..]);
+            }
+
             Cursor? keyset = null;
             if (Cursor.TryDecode(cursor, out var c)) keyset = c;
 
             var page = await http.ListAsync(resolved.AppId, range, path, route, method, statusFilter, minDuration,
-                keyset, ResolveLimit(limit, limits.Value), ct, env, release);
+                keyset, ResolveLimit(limit, limits.Value), ct, env, release, user, tagFilter);
             return Results.Ok(page);
         });
 

@@ -307,4 +307,62 @@ public sealed class WorkerTests(WorkerFixture fixture)
         Assert.DoesNotContain(indices.EnumerateArray(), i => i.GetProperty("index_name").GetString() == deleted[0]);
         Assert.Equal(8, (await fixture.SearchDocsAsync(appId)).Count);
     }
+    [SkippableFact]
+    public async Task User_tags_and_sample_weight_are_stored_and_counted()
+    {
+        Skip.IfNot(fixture.Available, "Docker is not available.");
+        await using var factory = new WorkerFactory(fixture);
+        var appId = await factory.RegisterAppAsync();
+        var at = Now.AddMinutes(-30);
+        var user = new EventUserDto { Id = "u-7", Email = " ada@example.com ", Name = "  " };
+        var tags = new Dictionary<string, string> { ["tenant"] = "acme", ["$bad"] = "x", ["a.b"] = "y", ["long"] = new string('v', 300) };
+        var batch = Batch(appId, at) with
+        {
+            HttpEvents =
+            [
+                new HttpEventDto
+                {
+                    Id = Guid.NewGuid(), Timestamp = at, Path = "/orders/1", Route = "/orders/{id}", Method = "GET",
+                    StatusCode = 200, DurationMs = 5, Headers = new Dictionary<string, string?[]>(), TraceId = "t-1",
+                    User = user, Tags = tags, SampleRate = 0.25
+                },
+                new HttpEventDto
+                {
+                    Id = Guid.NewGuid(), Timestamp = at, Path = "/orders/2", Route = "/orders/{id}", Method = "GET",
+                    StatusCode = 500, DurationMs = 5, Headers = new Dictionary<string, string?[]>(), TraceId = "t-2"
+                }
+            ],
+            ExceptionEvents =
+            [
+                new ExceptionEventDto
+                {
+                    Id = Guid.NewGuid(), Timestamp = at, Type = "System.TimeoutException", Message = "slow",
+                    StackTrace = "", TraceId = "t-1", User = user, Tags = tags, Handled = true
+                }
+            ]
+        };
+        await ProcessAsync(factory, batch);
+
+        var sampled = await factory.Raw(TelemetryCollections.HttpEvents).Find(new BsonDocument("TraceId", "t-1")).SingleAsync();
+        Assert.Equal(4, sampled["Weight"].ToDouble());
+        Assert.Equal("u-7", sampled["User"]["Id"].AsString);
+        Assert.Equal("ada@example.com", sampled["User"]["Email"].AsString);
+        Assert.False(sampled["User"].AsBsonDocument.Contains("Name"));
+        var stored = sampled["Tags"].AsBsonDocument;
+        Assert.Equal(["tenant", "long"], stored.Names.ToArray());
+        Assert.Equal(200, stored["long"].AsString.Length);
+        Assert.False((await factory.Raw(TelemetryCollections.HttpEvents).Find(new BsonDocument("TraceId", "t-2")).SingleAsync())
+            .Contains("Weight"));
+
+        // The sampled request counts as 4 in the rollups.
+        var minute = await factory.Raw(HttpRollups.Minute).Find(OfApp(appId)).ToListAsync();
+        Assert.Equal(5, minute.Sum(d => d["Count"].ToDouble()));
+
+        var ex = await factory.Raw(TelemetryCollections.ExceptionEvents).Find(OfApp(appId)).SingleAsync();
+        Assert.True(ex["Handled"].AsBoolean);
+        Assert.Equal("acme", ex["Tags"]["tenant"].AsString);
+
+        var search = await fixture.SearchDocsAsync(appId);
+        Assert.Contains(search, d => d.GetProperty("searchText").GetString()!.Contains("tenant:acme"));
+    }
 }

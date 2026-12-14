@@ -38,7 +38,7 @@ app reports as resource tags — see `GET .../dimensions`).
 | PUT | `/api/apps/{appId}` | Rename an app (name only; `connectionString`/`appId` are immutable). Body `{ name }`. |
 | DELETE | `/api/apps/{appId}` | Delete an app: invalidates its ingest key and removes it from the list. |
 | GET | `/api/apps/{appId}/overview` | Volume, RPS, 4xx/5xx rate, latency p50/p95/p99, health, CPU/mem. |
-| GET | `/api/apps/{appId}/http` | Filterable request list (`path,method,status,minDuration,cursor,limit`). |
+| GET | `/api/apps/{appId}/http` | Filterable request list (`path,route,method,status,minDuration,user,tag,cursor,limit`); sampled requests carry a `weight` and every count sums it. |
 | GET | `/api/apps/{appId}/http/{eventId}` | Full request detail incl. headers + bodies. |
 | GET | `/api/apps/{appId}/endpoints` | Per `path`+`method`: count, error %, latency percentiles, throughput. |
 | GET | `/api/apps/{appId}/exceptions` | Groups by `type`+`message` with workflow state (`type,path,status,assignee,cursor`). `status` = `open\|resolved\|ignored\|regressed\|unresolved`. |

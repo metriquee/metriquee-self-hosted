@@ -240,7 +240,7 @@ public sealed class ExceptionReads(MongoCollections collections)
         return new ExceptionOccurrence(d.Id.ToString(), d.Timestamp, d.TraceId, d.Path, d.Method, d.Type, d.Message,
             d.StackTrace,
             MapInner(d.InnerException),
-            d.Environment, d.Release);
+            d.Environment, d.Release, d.User, d.Tags, d.Handled);
     }
 
     private static InnerExceptionView? MapInner(InnerExceptionReadModel? inner)

@@ -12,7 +12,7 @@ public sealed class HttpReads(MongoCollections collections, BodyStore bodies)
     public async Task<Paged<HttpListItem>> ListAsync(
         string appId, TimeRange range, string? path, string? route, string? method, StatusFilter? status,
         double? minDuration, Cursor? cursor, int limit, CancellationToken ct,
-        string? env = null, string? release = null)
+        string? env = null, string? release = null, string? user = null, (string Key, string Value)? tag = null)
     {
         var fb = Builders<HttpEventReadModel>.Filter;
         var filters = new List<FilterDefinition<HttpEventReadModel>>
@@ -32,6 +32,10 @@ public sealed class HttpReads(MongoCollections collections, BodyStore bodies)
         if (status is { } s)
             filters.Add(fb.And(fb.Gte(x => x.StatusCode, s.Min), fb.Lte(x => x.StatusCode, s.Max)));
         if (minDuration is { } md) filters.Add(fb.Gte(x => x.DurationMs, md));
+        // The user filter matches the id or the email the app set (IMetriquee.SetUser), exactly.
+        if (!string.IsNullOrWhiteSpace(user))
+            filters.Add(fb.Or(fb.Eq("User.Id", user.Trim()), fb.Eq("User.Email", user.Trim())));
+        if (tag is { } t) filters.Add(fb.Eq($"Tags.{t.Key}", t.Value));
         if (cursor is { } c)
             filters.Add(fb.Or(
                 fb.Lt(x => x.Timestamp, c.Timestamp),
@@ -60,7 +64,8 @@ public sealed class HttpReads(MongoCollections collections, BodyStore bodies)
             doc.RequestSizeBytes, doc.ResponseSizeBytes,
             body?.Request, body?.Response,
             doc.Environment, doc.Release, doc.Host,
-            doc.RequestBodyStatus, doc.ResponseBodyStatus, doc.RequestContentType, doc.ResponseContentType);
+            doc.RequestBodyStatus, doc.ResponseBodyStatus, doc.RequestContentType, doc.ResponseContentType,
+            doc.User, doc.Tags, doc.Weight);
     }
 
     public async Task<IReadOnlyList<HttpListItem>> ByTraceAsync(string appId, string traceId, CancellationToken ct)
@@ -244,7 +249,8 @@ public sealed class HttpReads(MongoCollections collections, BodyStore bodies)
             var histogram = new Dictionary<int, long>();
             foreach (var cell in doc["cells"].AsBsonArray.Select(c => c.AsBsonDocument))
             {
-                var n = cell["n"].ToInt64();
+                // Sampled requests count by weight, so a sum may be fractional.
+                var n = (long)Math.Round(cell["n"].ToDouble());
                 classes[Math.Clamp(cell["c"].ToInt32(), 1, 5)] += n;
                 var index = int.Parse(cell["i"].AsString);
                 histogram[index] = histogram.GetValueOrDefault(index) + n;
@@ -282,7 +288,7 @@ public sealed class HttpReads(MongoCollections collections, BodyStore bodies)
     {
         public static HttpCell FromRaw(BsonDocument doc)
         {
-            var count = doc.GetValue("count", 0).ToInt64();
+            var count = Agg.Rounded(doc.GetValue("count", 0));
             return new HttpCell(count, Agg.ReadStatusClasses(doc),
                 count > 0 ? Agg.ReadPercentiles(doc.GetValue("p", BsonNull.Value)) : null,
                 doc.GetValue("avgResponseBytes", BsonNull.Value) is { IsNumeric: true } avg ? avg.ToDouble() : null);
@@ -311,6 +317,6 @@ public sealed class HttpReads(MongoCollections collections, BodyStore bodies)
     private static HttpListItem Map(HttpEventReadModel d)
     {
         return new HttpListItem(d.Id.ToString(), d.Timestamp, d.Path, d.Route, d.Method, d.StatusCode, d.DurationMs, d.TraceId,
-            d.Environment, d.Release);
+            d.Environment, d.Release, d.User);
     }
 }

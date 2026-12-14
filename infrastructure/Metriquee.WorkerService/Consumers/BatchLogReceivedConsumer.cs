@@ -145,6 +145,9 @@ public sealed class BatchLogReceivedConsumer(
                 ResponseBody = TruncateToUtf8Bytes(events[i].ResponseBody, MaxStoredBodyBytes)
             };
             var docId = EventId(appId, messageKey, "http", i, e.Id);
+            var user = EventContext.User(e.User);
+            var eventTags = EventContext.Tags(e.Tags);
+            var context = EventContext.SearchText(user, eventTags);
 
             // Bodies live in their own collection under the event's _id, so list queries on
             // http_events never load them; the detail view reads them by id.
@@ -180,7 +183,10 @@ public sealed class BatchLogReceivedConsumer(
                 ResponseBodyStatus = KnownStatus(e.ResponseBodyStatus),
                 RequestContentType = Short(e.RequestContentType),
                 ResponseContentType = Short(e.ResponseContentType),
-                TraceId = e.TraceId
+                TraceId = e.TraceId,
+                User = user,
+                Tags = eventTags,
+                Weight = EventContext.Weight(e.SampleRate)
             });
 
             var headersNormalized =
@@ -201,8 +207,8 @@ public sealed class BatchLogReceivedConsumer(
                 DurationMs = e.DurationMs,
                 // Bodies go to the search index only while the app allows it; they are stored in http_bodies either way.
                 SearchText = tags.IncludeBodiesInSearch
-                    ? $"headers: {headersNormalized} request: {e.RequestBody} response: {e.ResponseBody}"
-                    : $"headers: {headersNormalized}"
+                    ? $"{context} headers: {headersNormalized} request: {e.RequestBody} response: {e.ResponseBody}"
+                    : $"{context} headers: {headersNormalized}"
             });
         }
 
@@ -225,7 +231,8 @@ public sealed class BatchLogReceivedConsumer(
 
         var (minute, hour) = HttpRollups.Upserts(appId,
             documents.Where(d => claimed.Contains(d.Id)).Select(d => new RollupInput(d.Environment, d.Release,
-                d.Route, d.Method, d.StatusCode, d.Timestamp.UtcDateTime, d.DurationMs, d.ResponseSizeBytes)),
+                d.Route, d.Method, d.StatusCode, d.Timestamp.UtcDateTime, d.DurationMs, d.ResponseSizeBytes,
+                d.Weight ?? 1)),
             tags.Retention);
         try
         {
@@ -291,6 +298,8 @@ public sealed class BatchLogReceivedConsumer(
         {
             var docId = EventId(appId, messageKey, "exception", i, e.Id);
             var issueKey = IssueKey.Compute(appId, e.Type, e.Message, e.StackTrace);
+            var user = EventContext.User(e.User);
+            var eventTags = EventContext.Tags(e.Tags);
 
             searchDocs.Add(new LogSearchDocument
             {
@@ -306,7 +315,7 @@ public sealed class BatchLogReceivedConsumer(
                 Method = e.Method,
                 ExceptionType = e.Type,
                 ExceptionMessage = e.Message,
-                SearchText = $"{e.Type} {e.Message}"
+                SearchText = $"{e.Type} {e.Message} {EventContext.SearchText(user, eventTags)}"
             });
 
             return new ExceptionEventDocument
@@ -326,6 +335,9 @@ public sealed class BatchLogReceivedConsumer(
                 Path = e.Path,
                 Route = e.Path is null ? null : Routes.Of(e.Route, e.Path),
                 Method = e.Method,
+                User = user,
+                Tags = eventTags,
+                Handled = e.Handled,
                 IssueKey = issueKey
             };
         }).ToList();

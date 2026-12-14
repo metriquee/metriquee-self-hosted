@@ -266,6 +266,39 @@ public class QueryApiTests(MongoFixture mongo)
     }
 
     [SkippableFact]
+    public async Task Requests_carry_user_and_tags_filter_by_them_and_sampled_ones_count_by_weight()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var now = DateTimeOffset.UtcNow;
+        var sampled = Http("/orders/1", "GET", 200, 5, now, "t1");
+        sampled.User = new EventUser { Id = "u-7", Email = "ada@example.com" };
+        sampled.Tags = new Dictionary<string, string> { ["tenant"] = "acme" };
+        sampled.Weight = 4;
+        await ctx.Http().InsertManyAsync(new[] { sampled, Http("/orders/2", "GET", 500, 7, now, "t2") });
+
+        var client = await AuthedAsync(ctx);
+        var byUser = await client.GetFromJsonAsync<Paged<HttpListItem>>($"/api/apps/{AppId}/http{Window()}&user=ada@example.com", Json);
+        Assert.Equal("u-7", Assert.Single(byUser!.Items).User!.Id);
+        var byTag = await client.GetFromJsonAsync<Paged<HttpListItem>>($"/api/apps/{AppId}/http{Window()}&tag=tenant:acme", Json);
+        Assert.Equal("/orders/1", Assert.Single(byTag!.Items).Path);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.GetAsync($"/api/apps/{AppId}/http{Window()}&tag=$where:1")).StatusCode);
+
+        var detail = await client.GetFromJsonAsync<HttpDetail>($"/api/apps/{AppId}/http/{sampled.Id}", Json);
+        Assert.Equal("acme", detail!.Tags!["tenant"]);
+        Assert.Equal(4, detail.Weight);
+
+        // The sampled request stands for 4: 5 requests, 1 of them a 5xx.
+        var overview = await client.GetFromJsonAsync<JsonElement>($"/api/apps/{AppId}/overview{Window()}", Json);
+        var http = overview.GetProperty("http");
+        Assert.Equal(5, http.GetProperty("count").GetInt64());
+        Assert.Equal(0.2, http.GetProperty("errorRate5xx").GetDouble(), 3);
+        var endpoints = await client.GetFromJsonAsync<List<EndpointAggregate>>($"/api/apps/{AppId}/endpoints{Window()}", Json);
+        Assert.Equal(5, Assert.Single(endpoints!).Count);
+    }
+
+    [SkippableFact]
     public async Task Logs_filter_by_level_category_text_trace_and_property()
     {
         Skip.IfNot(mongo.Available, "Docker is not available.");

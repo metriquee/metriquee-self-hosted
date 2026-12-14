@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fmtBytes, fmtMs, fmtNum, fmtPct, fmtUptime, timespanToMs } from "./format";
+import { fmtBytes, fmtMs, fmtNum, fmtPct, fmtUptime, timespanToMs, userLabel } from "./format";
 
 describe("fmtMs", () => {
   it.each([
@@ -75,5 +75,15 @@ describe("fmtUptime", () => {
 
   it("shows an unknown uptime as a dash", () => {
     expect(fmtUptime(null)).toBe("—");
+  });
+});
+
+describe("userLabel", () => {
+  it("joins what the app set", () => {
+    expect(userLabel({ id: "u-7", email: "ada@example.com", name: "Ada" })).toBe("Ada <ada@example.com> (u-7)");
+    expect(userLabel({ email: "ada@example.com" })).toBe("ada@example.com");
+    expect(userLabel({ id: "u-7" })).toBe("(u-7)");
+    expect(userLabel(null)).toBeNull();
+    expect(userLabel({})).toBeNull();
   });
 });

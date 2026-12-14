@@ -248,6 +248,8 @@ export interface HttpFilters {
   method?: string;
   status?: string;
   minDuration?: number;
+  user?: string; // the id or email the app set with IMetriquee.SetUser
+  tag?: string; // key:value set with IMetriquee.SetTag
 }
 
 // Registered apps. Apps being deleted are left out unless asked for (the Apps page shows their
@@ -302,6 +304,8 @@ export function useHttpList(
         method: filters.method,
         status: filters.status,
         minDuration: filters.minDuration,
+        user: filters.user,
+        tag: filters.tag,
         cursor: pageParam,
         limit: 50,
       };

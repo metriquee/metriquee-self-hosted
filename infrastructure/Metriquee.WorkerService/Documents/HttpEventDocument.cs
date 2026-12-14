@@ -1,3 +1,4 @@
+using Metriquee.Shared.Contracts;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
 
@@ -42,4 +43,12 @@ public sealed class HttpEventDocument
     public string? RequestContentType { get; set; }
     public string? ResponseContentType { get; set; }
     public required string TraceId { get; set; }
+
+    /// <summary>The request's user and tags (SDK <c>IMetriquee.SetUser / SetTag</c>).</summary>
+    [BsonIgnoreIfNull] public EventUser? User { get; set; }
+
+    [BsonIgnoreIfNull] public Dictionary<string, string>? Tags { get; set; }
+
+    /// <summary>How many requests this sampled one stands for (1 / sample rate); absent counts as 1.</summary>
+    [BsonIgnoreIfNull] public double? Weight { get; set; }
 }
