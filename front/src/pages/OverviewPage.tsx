@@ -3,8 +3,9 @@ import { useApp, usePalette } from "../lib/appContext";
 import { useApps, useExceptions, useHttpSeries, useMetrics, useOverview } from "../lib/hooks";
 import { rangePreset, stepSeconds } from "../lib/time";
 import { fmtNum, fmtPct, fmtMs, fmtRps, healthMeta, relTime, exceptionLevelColor, bytesToMb } from "../lib/format";
-import { httpCounts, httpLatency, pointsToXY } from "../lib/series";
-import { Chart } from "../components/Chart";
+import { httpCounts, httpLatency, line } from "../lib/series";
+import { StatusBars } from "../components/charts/StatusBars";
+import { TimeChart } from "../components/charts/TimeChart";
 import { Icon } from "../components/Icon";
 import { KpiTile } from "../components/KpiTile";
 import { Card, CardHeader, ProblemBanner, Skeleton } from "../components/ui";
@@ -12,7 +13,7 @@ import { Card, CardHeader, ProblemBanner, Skeleton } from "../components/ui";
 export function OverviewPage() {
   const { appId = "" } = useParams();
   const navigate = useNavigate();
-  const { theme, range } = useApp();
+  const { range } = useApp();
   const pal = usePalette();
 
   const overview = useOverview(appId);
@@ -35,10 +36,11 @@ export function OverviewPage() {
   const sc = o.http.statusClasses;
   const recent = exceptions.data?.pages[0]?.items.slice(0, 4) ?? [];
 
-  const requests = httpCounts(httpSeries.data?.points);
+  const requests = httpCounts(httpSeries.data?.points, pal.accent);
+  const counts = requests.lines[0].values;
   // Requests per second in each step of the range: the throughput trend.
   const step = stepSeconds(httpSeries.data?.step);
-  const rpsTrend = step ? requests.y?.map((n) => (n == null ? null : n / step)) : undefined;
+  const rpsTrend = step ? counts.map((n) => (n == null ? null : n / step)) : undefined;
   const latency = httpLatency(httpSeries.data?.points, { p50: pal.info, p95: pal.warn, p99: pal.err });
   const noRequests = o.http.count === 0;
 
@@ -101,13 +103,7 @@ export function OverviewPage() {
       )}
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 12, marginBottom: 14 }}>
-        <KpiTile
-          label="Requests"
-          value={fmtNum(o.http.count)}
-          unit="total"
-          spark={requests.y}
-          sparkColor={pal.accent}
-        />
+        <KpiTile label="Requests" value={fmtNum(o.http.count)} unit="total" spark={counts} sparkColor={pal.accent} />
         <KpiTile
           label="Throughput"
           value={fmtRps(o.http.rpsLastMinute)}
@@ -140,7 +136,7 @@ export function OverviewPage() {
           {httpSeries.isLoading ? (
             <Skeleton height={180} />
           ) : (
-            <Chart kind="area" height={180} line={pal.accent} theme={theme} data={requests} />
+            <TimeChart area height={180} title={`Requests per ${httpSeries.data?.step ?? "step"}`} data={requests} />
           )}
         </Card>
         <Card style={{ padding: "14px 16px 8px" }}>
@@ -150,15 +146,16 @@ export function OverviewPage() {
               {rangePreset(range).label}
             </span>
           </div>
-          <Chart
-            kind="bar"
+          <StatusBars
             height={180}
-            theme={theme}
-            data={{
-              labels: ["1xx", "2xx", "3xx", "4xx", "5xx"],
-              values: [sc["1xx"], sc["2xx"], sc["3xx"], sc["4xx"], sc["5xx"]],
-              colors: [pal.text3, pal.ok, pal.info, pal.warn, pal.err],
-            }}
+            title="Requests by status class"
+            bars={[
+              { label: "1xx", value: sc["1xx"], color: "var(--text-3)" },
+              { label: "2xx", value: sc["2xx"], color: "var(--ok)" },
+              { label: "3xx", value: sc["3xx"], color: "var(--info)" },
+              { label: "4xx", value: sc["4xx"], color: "var(--warn)" },
+              { label: "5xx", value: sc["5xx"], color: "var(--err)" },
+            ]}
           />
         </Card>
       </div>
@@ -177,7 +174,7 @@ export function OverviewPage() {
           {httpSeries.isLoading ? (
             <Skeleton height={180} />
           ) : (
-            <Chart kind="multiline" height={180} theme={theme} unit=" ms" data={latency} />
+            <TimeChart height={180} title="Latency" unit=" ms" data={latency} />
           )}
         </Card>
         <Card style={{ padding: "14px 16px 8px" }}>
@@ -190,13 +187,12 @@ export function OverviewPage() {
           {metrics.isLoading ? (
             <Skeleton height={180} />
           ) : (
-            <Chart
-              kind="area"
+            <TimeChart
+              area
               height={180}
-              line={pal.accent2}
-              theme={theme}
+              title="CPU, % of the machine"
               unit="%"
-              data={pointsToXY(metrics.data?.series.cpu)}
+              data={line(metrics.data?.series.cpu, "CPU", pal.accent2)}
             />
           )}
         </Card>
@@ -210,13 +206,12 @@ export function OverviewPage() {
           {metrics.isLoading ? (
             <Skeleton height={180} />
           ) : (
-            <Chart
-              kind="area"
+            <TimeChart
+              area
               height={180}
-              line={pal.info}
-              theme={theme}
+              title="Memory, working set"
               unit=" MB"
-              data={pointsToXY(metrics.data?.series.memory, bytesToMb)}
+              data={line(metrics.data?.series.memory, "Memory", pal.info, bytesToMb)}
             />
           )}
         </Card>

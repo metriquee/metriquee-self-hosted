@@ -3,13 +3,13 @@ import { useApp, usePalette } from "../lib/appContext";
 import { useMetrics } from "../lib/hooks";
 import { rangePreset } from "../lib/time";
 import { bytesToMb, fmtNum } from "../lib/format";
-import { lastValue, multiSeries, pointsToXY } from "../lib/series";
-import { Chart } from "../components/Chart";
+import { lastValue, line, lines } from "../lib/series";
+import { TimeChart } from "../components/charts/TimeChart";
 import { Card, ProblemBanner, Skeleton } from "../components/ui";
 
 export function MetricsPage() {
   const { appId = "" } = useParams();
-  const { theme, range } = useApp();
+  const { range } = useApp();
   const pal = usePalette();
   const { data, isLoading, error, refetch } = useMetrics(appId, ["cpu", "memory", "gc", "threadpool", "rps"]);
 
@@ -71,7 +71,7 @@ export function MetricsPage() {
           {isLoading ? (
             <Skeleton height={170} />
           ) : (
-            <Chart kind="area" height={170} line={pal.accent} theme={theme} unit="%" data={pointsToXY(s?.cpu)} />
+            <TimeChart area height={170} title="CPU usage" unit="%" data={line(s?.cpu, "CPU", pal.accent)} />
           )}
         </ChartCard>
 
@@ -79,13 +79,12 @@ export function MetricsPage() {
           {isLoading ? (
             <Skeleton height={170} />
           ) : (
-            <Chart
-              kind="area"
+            <TimeChart
+              area
               height={170}
-              line={pal.info}
-              theme={theme}
-              unit="MB"
-              data={pointsToXY(s?.memory, bytesToMb)}
+              title="Memory, working set"
+              unit=" MB"
+              data={line(s?.memory, "Working set", pal.info, bytesToMb)}
             />
           )}
         </ChartCard>
@@ -103,11 +102,10 @@ export function MetricsPage() {
           {isLoading ? (
             <Skeleton height={170} />
           ) : (
-            <Chart
-              kind="multiline"
+            <TimeChart
               height={170}
-              theme={theme}
-              data={multiSeries(s?.gcGen0, [
+              title="GC collections per minute"
+              data={lines([
                 { points: s?.gcGen0, name: "Gen 0", color: pal.info },
                 { points: s?.gcGen1, name: "Gen 1", color: pal.warn },
                 { points: s?.gcGen2, name: "Gen 2", color: pal.err },
@@ -128,11 +126,10 @@ export function MetricsPage() {
           {isLoading ? (
             <Skeleton height={170} />
           ) : (
-            <Chart
-              kind="multiline"
+            <TimeChart
               height={170}
-              theme={theme}
-              data={multiSeries(s?.threadpoolAvailableWorker, [
+              title="ThreadPool threads available"
+              data={lines([
                 { points: s?.threadpoolAvailableWorker, name: "Worker", color: pal.accent2 },
                 { points: s?.threadpoolAvailableIo, name: "IO", color: pal.info },
               ])}

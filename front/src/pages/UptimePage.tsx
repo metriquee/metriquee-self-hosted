@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useParams } from "react-router-dom";
-import { useApp, usePalette } from "../lib/appContext";
+import { usePalette } from "../lib/appContext";
 import { useDeleteUptimeCheck, useRole, useSaveUptimeCheck, useUptimeChecks, useUptimeHistory } from "../lib/hooks";
 import { daysUntil, fmtDateTime, fmtMs, relTime } from "../lib/format";
 import type { UptimeCheck, UptimeCheckInput } from "../lib/types";
-import { Chart } from "../components/Chart";
+import { TimeChart } from "../components/charts/TimeChart";
+import { epochSeconds } from "../lib/series";
 import { Badge, Card, EmptyState, ProblemBanner, Skeleton } from "../components/ui";
 
 const EMPTY: UptimeCheckInput = {
@@ -162,7 +163,6 @@ function CheckRow({
 }
 
 function CheckDetail({ appId, check: c, onEdit }: { appId: string; check: UptimeCheck; onEdit?: () => void }) {
-  const { theme } = useApp();
   const pal = usePalette();
   const [hours, setHours] = useState(24);
   const history = useUptimeHistory(appId, c.id, hours);
@@ -208,15 +208,14 @@ function CheckDetail({ appId, check: c, onEdit }: { appId: string; check: Uptime
       ) : (
         <>
           <div style={{ color: "var(--text-3)", marginBottom: 4 }}>Response time (failed runs are gaps)</div>
-          <Chart
-            kind="area"
+          <TimeChart
+            area
             height={140}
-            line={pal.accent}
-            theme={theme}
-            unit="ms"
+            title="Response time"
+            unit=" ms"
             data={{
-              x: runs.map((r) => r.at),
-              y: runs.map((r) => (r.up ? r.latencyMs : null)),
+              t: epochSeconds(runs.map((r) => r.at)),
+              lines: [{ name: "Response", color: pal.accent, values: runs.map((r) => (r.up ? r.latencyMs : null)) }],
             }}
           />
         </>

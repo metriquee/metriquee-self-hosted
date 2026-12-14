@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
 import { Link, Navigate } from "react-router-dom";
-import { useApp, usePalette } from "../lib/appContext";
+import { usePalette } from "../lib/appContext";
 import { useRole, useSystemStatus } from "../lib/hooks";
 import { fmtBytes, fmtMs, fmtNum, fmtUptime, relTime, systemLevelColor as levelColor } from "../lib/format";
 import type { SystemHostPoint, SystemInstance, SystemLevel, SystemStatus } from "../lib/types";
-import type { ChartData } from "../components/Chart";
-import { Chart } from "../components/Chart";
+import { TimeChart } from "../components/charts/TimeChart";
+import { epochSeconds, type TimeSeries } from "../lib/series";
 import { DeadLettersCard } from "../components/DeadLettersCard";
 import { Badge, Card, CardHeader, ProblemBanner, Skeleton, StatusDot } from "../components/ui";
 
@@ -290,15 +290,16 @@ function diskColor(percent: number): string {
   return "var(--ok)";
 }
 
-function series(history: SystemHostPoint[], pick: (p: SystemHostPoint) => number): ChartData {
-  return {
-    x: history.map((p) => new Date(p.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })),
-    y: history.map(pick),
-  };
+function series(
+  history: SystemHostPoint[],
+  name: string,
+  color: string,
+  pick: (p: SystemHostPoint) => number,
+): TimeSeries {
+  return { t: epochSeconds(history.map((p) => p.t)), lines: [{ name, color, values: history.map(pick) }] };
 }
 
 function Host({ s }: { s: SystemStatus }) {
-  const { theme } = useApp();
   const pal = usePalette();
   const h = s.host;
   const now = h.now;
@@ -360,16 +361,16 @@ function Host({ s }: { s: SystemStatus }) {
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12 }}>
               {[
-                { title: "CPU %", data: series(h.history, (p) => p.cpu), unit: "%", color: pal.accent },
-                { title: "Memory %", data: series(h.history, (p) => p.memory), unit: "%", color: pal.info },
-                { title: "Disk %", data: series(h.history, (p) => p.disk), unit: "%", color: pal.warn },
-                { title: "Load (1 min)", data: series(h.history, (p) => p.load1), unit: "", color: pal.ok },
+                { title: "CPU %", data: series(h.history, "CPU", pal.accent, (p) => p.cpu), unit: "%" },
+                { title: "Memory %", data: series(h.history, "Memory", pal.info, (p) => p.memory), unit: "%" },
+                { title: "Disk %", data: series(h.history, "Disk", pal.warn, (p) => p.disk), unit: "%" },
+                { title: "Load (1 min)", data: series(h.history, "Load", pal.ok, (p) => p.load1), unit: "" },
               ].map((c) => (
                 <div key={c.title}>
                   <div style={{ fontSize: "var(--fs-caption)", color: "var(--text-2)", marginBottom: 4 }}>
                     {c.title} · 24 h
                   </div>
-                  <Chart kind="area" height={110} line={c.color} theme={theme} unit={c.unit} data={c.data} />
+                  <TimeChart area height={110} title={`${c.title}, last 24 hours`} unit={c.unit} data={c.data} />
                 </div>
               ))}
             </div>

@@ -1,5 +1,5 @@
-import { useApp, usePalette } from "../lib/appContext";
-import { Chart } from "./Chart";
+import { usePalette } from "../lib/appContext";
+import { Sparkline } from "./charts/Sparkline";
 
 interface KpiTileProps {
   label: string;
@@ -14,9 +14,7 @@ interface KpiTileProps {
 }
 
 export function KpiTile({ label, value, unit, delta, deltaColor, sub, spark, sparkColor }: KpiTileProps) {
-  const { theme } = useApp();
-  // Charts paint into SVG attributes, which are not var()-substituted, so the
-  // accent has to arrive as a resolved colour rather than a token reference.
+  // Charts paint on a canvas, which does not resolve var(), so the colour arrives resolved.
   const palette = usePalette();
   return (
     <div className="card" style={{ padding: "var(--sp-lg)", position: "relative", overflow: "hidden" }}>
@@ -62,7 +60,7 @@ export function KpiTile({ label, value, unit, delta, deltaColor, sub, spark, spa
       )}
       {spark && spark.length > 1 && (
         <div style={{ marginTop: 8, height: 30 }}>
-          <Chart kind="sparkline" height={30} line={sparkColor ?? palette.accent} theme={theme} data={{ y: spark }} />
+          <Sparkline values={spark} color={sparkColor ?? palette.accent} height={30} label={`${label} trend`} />
         </div>
       )}
     </div>

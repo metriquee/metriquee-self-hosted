@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useParams } from "react-router-dom";
-import { useApp, usePalette } from "../lib/appContext";
+import { usePalette } from "../lib/appContext";
 import { useDeleteSlo, useRole, useSaveSlo, useSlo, useSlos } from "../lib/hooks";
 import { fmtNum } from "../lib/format";
 import type { Slo, SloInput } from "../lib/types";
-import { Chart } from "../components/Chart";
+import { TimeChart } from "../components/charts/TimeChart";
+import { epochSeconds } from "../lib/series";
 import { Card, EmptyState, ProblemBanner, Skeleton } from "../components/ui";
 
 const EMPTY: SloInput = {
@@ -141,7 +142,6 @@ function Stat({ label, value, color }: { label: string; value: string; color?: s
 }
 
 function SloDetail({ appId, id, onEdit }: { appId: string; id: string; onEdit?: () => void }) {
-  const { theme } = useApp();
   const pal = usePalette();
   const slo = useSlo(appId, id);
   const remove = useDeleteSlo(appId);
@@ -160,22 +160,27 @@ function SloDetail({ appId, id, onEdit }: { appId: string; id: string; onEdit?: 
           <div style={{ color: "var(--text-3)", marginBottom: 4 }}>
             Error budget left over the window (100% = untouched, below 0 = objective missed)
           </div>
-          <Chart
-            kind="area"
+          <TimeChart
+            area
+            min0={false}
             height={160}
-            line={pal.accent}
-            theme={theme}
+            title="Error budget left"
             unit="%"
-            data={{ x: points.map((p) => p.t), y: points.map((p) => p.budgetRemainingPercent) }}
+            data={{
+              t: epochSeconds(points.map((p) => p.t)),
+              lines: [{ name: "Budget left", color: pal.accent, values: points.map((p) => p.budgetRemainingPercent) }],
+            }}
           />
           <div style={{ color: "var(--text-3)", margin: "10px 0 4px" }}>Good requests per hour</div>
-          <Chart
-            kind="line"
+          <TimeChart
+            min0={false}
             height={110}
-            line={pal.accent}
-            theme={theme}
+            title="Good requests per hour"
             unit="%"
-            data={{ x: points.map((p) => p.t), y: points.map((p) => p.compliancePercent) }}
+            data={{
+              t: epochSeconds(points.map((p) => p.t)),
+              lines: [{ name: "Good", color: pal.accent, values: points.map((p) => p.compliancePercent) }],
+            }}
           />
         </>
       )}
