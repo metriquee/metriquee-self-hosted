@@ -339,7 +339,7 @@ dashboard draws them as a waterfall. Spans are stored in `spans` under the app's
 | GET | `/api/apps/{appId}/metrics` | `from,to,series,step` | `{ step, series: { cpu:[{t,v}], memory:[…], gc:[…], threadpool:[…], rps:[…] } }` |
 
 `series` = comma list from `cpu,memory,gc,threadpool,rps` (default all). `step` = bucket size
-(`1m`,`5m`,`1h`; default auto from range). `$dateTrunc` buckets; avg (cpu/mem/rps) / last (gc counters).
+(`1m`,`5m`,`1h`; default auto from range). `$dateTrunc` buckets; avg (cpu/mem/rps). `gc` gives `gcGen0`, `gcGen1`, `gcGen2` as collections **per minute**: the growth of each process's (environment + host) collection count since its previous bucket (within the bucket for its first one or after a restart), summed over processes.
 Errors: `400` (bad series/step), `401`, `404`, `503`.
 
 ### Health timeline

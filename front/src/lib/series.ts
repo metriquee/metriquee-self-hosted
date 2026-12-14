@@ -60,7 +60,3 @@ export function lastValue(points: SeriesPoint[] | undefined): number | null {
   for (let i = pts.length - 1; i >= 0; i--) if (pts[i].v != null) return pts[i].v;
   return null;
 }
-
-export function sparkY(points: SeriesPoint[] | undefined): (number | null)[] {
-  return (points ?? []).map((p) => p.v);
-}

@@ -30,7 +30,7 @@ export function MetricsPage() {
     { label: "CPU process", value: cpuLast == null ? "—" : cpuLast.toFixed(1), unit: "%" },
     { label: "Working set", value: memLast == null ? "—" : fmtNum(bytesToMb(memLast)), unit: "MB" },
     { label: "Requests / sec", value: rpsLast == null ? "—" : rpsLast.toFixed(1), unit: "rps" },
-    { label: "GC gen 2", value: gen2Last == null ? "—" : fmtNum(gen2Last), unit: "collections" },
+    { label: "GC gen 2", value: gen2Last == null ? "—" : gen2Last.toFixed(gen2Last < 10 ? 1 : 0), unit: "per min" },
   ];
 
   return (
@@ -91,7 +91,7 @@ export function MetricsPage() {
         </ChartCard>
 
         <ChartCard
-          title="GC collections"
+          title="GC collections per minute"
           legend={
             <>
               <span style={{ color: "var(--info)" }}>● Gen 0</span>

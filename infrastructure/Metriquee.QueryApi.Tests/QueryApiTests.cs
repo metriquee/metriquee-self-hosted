@@ -110,6 +110,43 @@ public class QueryApiTests(MongoFixture mongo)
     }
 
     [SkippableFact]
+    public async Task Gc_series_count_collections_per_minute_per_process()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var from = new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
+        var to = from.AddMinutes(10);
+
+        BsonDocument Sample(string host, int minute, int second, int gen0) => new()
+        {
+            { "AppId", AppId }, { "Host", host }, { "Environment", "prod" },
+            { "Timestamp", new BsonDateTime(from.AddMinutes(minute).AddSeconds(second).UtcDateTime) },
+            { "Gen0Collections", gen0 }, { "Gen1Collections", 0 }, { "Gen2Collections", 0 }
+        };
+
+        await ctx.Raw(MongoCollections.MetricsEvents).InsertManyAsync(new[]
+        {
+            // web-1: 6 collections in minute 1, 4 in minute 2, then it restarts in minute 3 and makes 2.
+            Sample("web-1", 1, 10, 100), Sample("web-1", 1, 40, 106), Sample("web-1", 2, 10, 110),
+            Sample("web-1", 3, 10, 3), Sample("web-1", 3, 40, 5),
+            // web-2 starts in minute 2 and makes 2 there.
+            Sample("web-2", 2, 10, 50), Sample("web-2", 2, 50, 52)
+        });
+
+        var client = await AuthedAsync(ctx);
+        var metrics = await client.GetFromJsonAsync<MetricsResponse>(
+            $"/api/apps/{AppId}/metrics?from={Uri.EscapeDataString(from.ToString("o"))}&to={Uri.EscapeDataString(to.ToString("o"))}&series=gc&step=1m",
+            Json);
+
+        double? At(int minute) => metrics!.Series["gcGen0"].Single(p => p.T == from.AddMinutes(minute)).V;
+        Assert.Equal(6, At(1));
+        Assert.Equal(6, At(2));
+        Assert.Equal(2, At(3));
+        Assert.Null(At(4));
+        Assert.Equal(0, metrics!.Series["gcGen2"].Single(p => p.T == from.AddMinutes(2)).V);
+    }
+
+    [SkippableFact]
     public async Task Requests_group_by_route_and_filter_by_route_or_path_prefix()
     {
         Skip.IfNot(mongo.Available, "Docker is not available.");

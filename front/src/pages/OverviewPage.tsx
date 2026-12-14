@@ -3,7 +3,7 @@ import { useApp, usePalette } from "../lib/appContext";
 import { useApps, useExceptions, useHttpSeries, useMetrics, useOverview } from "../lib/hooks";
 import { rangePreset, stepSeconds } from "../lib/time";
 import { fmtNum, fmtPct, fmtMs, fmtRps, healthMeta, relTime, exceptionLevelColor, bytesToMb } from "../lib/format";
-import { httpCounts, httpLatency, multiSeries } from "../lib/series";
+import { httpCounts, httpLatency, pointsToXY } from "../lib/series";
 import { Chart } from "../components/Chart";
 import { Icon } from "../components/Icon";
 import { KpiTile } from "../components/KpiTile";
@@ -41,10 +41,6 @@ export function OverviewPage() {
   const rpsTrend = step ? requests.y?.map((n) => (n == null ? null : n / step)) : undefined;
   const latency = httpLatency(httpSeries.data?.points, { p50: pal.info, p95: pal.warn, p99: pal.err });
   const noRequests = o.http.count === 0;
-  const cpuMem = multiSeries(metrics.data?.series.cpu, [
-    { points: metrics.data?.series.cpu, name: "CPU %", color: pal.accent2 },
-    { points: metrics.data?.series.memory, name: "WS MB", color: pal.info, transform: bytesToMb },
-  ]);
 
   return (
     <div style={{ padding: "20px 22px 40px" }}>
@@ -167,7 +163,7 @@ export function OverviewPage() {
         </Card>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 14 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr 1fr", gap: 12, marginBottom: 14 }}>
         <Card style={{ padding: "14px 16px 8px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
             <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>Latency</span>
@@ -186,16 +182,42 @@ export function OverviewPage() {
         </Card>
         <Card style={{ padding: "14px 16px 8px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-            <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>CPU &amp; memory</span>
-            <div className="mono" style={{ display: "flex", gap: 12, fontSize: "var(--fs-caption)" }}>
-              <span style={{ color: "var(--accent-2)" }}>● CPU %</span>
-              <span style={{ color: "var(--info)" }}>● WS MB</span>
-            </div>
+            <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>CPU</span>
+            <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>
+              % of the machine
+            </span>
           </div>
           {metrics.isLoading ? (
             <Skeleton height={180} />
           ) : (
-            <Chart kind="multiline" height={180} theme={theme} data={cpuMem} />
+            <Chart
+              kind="area"
+              height={180}
+              line={pal.accent2}
+              theme={theme}
+              unit="%"
+              data={pointsToXY(metrics.data?.series.cpu)}
+            />
+          )}
+        </Card>
+        <Card style={{ padding: "14px 16px 8px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
+            <span style={{ fontSize: "var(--fs-caption)", fontWeight: "var(--fw-bold)" }}>Memory</span>
+            <span className="mono" style={{ fontSize: "var(--fs-caption)", color: "var(--text-3)" }}>
+              working set, MB
+            </span>
+          </div>
+          {metrics.isLoading ? (
+            <Skeleton height={180} />
+          ) : (
+            <Chart
+              kind="area"
+              height={180}
+              line={pal.info}
+              theme={theme}
+              unit=" MB"
+              data={pointsToXY(metrics.data?.series.memory, bytesToMb)}
+            />
           )}
         </Card>
       </div>
