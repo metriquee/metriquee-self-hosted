@@ -209,31 +209,72 @@ public sealed class BatchLogReceivedConsumer(
         await RollUpAsync(appId, tags, documents, ct);
     }
 
-    // Adds requests not counted before to the minute and hour rollups, then marks them counted. Like the
-    // issue counts, a redelivered or resent batch finds its requests marked and adds nothing.
+    // Adds requests not counted before to the minute and hour rollups. Like the issue counts, a redelivered
+    // or resent batch (also one processed at the same time elsewhere) finds its requests claimed and adds nothing.
     private async Task RollUpAsync(string appId, ResourceTags tags, List<HttpEventDocument> documents,
         CancellationToken ct)
     {
         if (documents.Count == 0) return;
-        var collection = database.GetCollection<HttpEventDocument>(HttpEventsCollection);
-        var filter = Builders<HttpEventDocument>.Filter;
-        var pending = (await collection
-                .Find(filter.In(d => d.Id, documents.Select(d => d.Id)) & filter.Ne(d => d.RolledUp, true))
-                .Project(d => d.Id)
-                .ToListAsync(ct))
-            .ToHashSet();
-        if (pending.Count == 0) return;
+        var claimed = await ClaimAsync(HttpEventsCollection, nameof(HttpEventDocument.RolledUp),
+            documents.Select(d => d.Id), ct);
+        if (claimed.Count == 0) return;
 
         var (minute, hour) = HttpRollups.Upserts(appId,
-            documents.Where(d => pending.Contains(d.Id)).Select(d => new RollupInput(d.Environment, d.Release,
+            documents.Where(d => claimed.Contains(d.Id)).Select(d => new RollupInput(d.Environment, d.Release,
                 d.Route, d.Method, d.StatusCode, d.Timestamp.UtcDateTime, d.DurationMs, d.ResponseSizeBytes)),
             tags.Retention);
-        var unordered = new BulkWriteOptions { IsOrdered = false };
-        await database.GetCollection<BsonDocument>(HttpRollups.Minute).BulkWriteAsync(minute, unordered, ct);
-        await database.GetCollection<BsonDocument>(HttpRollups.Hour).BulkWriteAsync(hour, unordered, ct);
+        try
+        {
+            var unordered = new BulkWriteOptions { IsOrdered = false };
+            await Task.WhenAll(
+                database.GetCollection<BsonDocument>(HttpRollups.Minute).BulkWriteAsync(minute, unordered, ct),
+                database.GetCollection<BsonDocument>(HttpRollups.Hour).BulkWriteAsync(hour, unordered, ct));
+        }
+        catch
+        {
+            // Counted in neither or one of them: the redelivery counts these again. A partial write can count
+            // a request twice in one rollup, which is better than never.
+            await ReleaseAsync(HttpEventsCollection, nameof(HttpEventDocument.RolledUp), claimed);
+            throw;
+        }
+    }
 
-        await collection.UpdateManyAsync(filter.In(d => d.Id, pending),
-            Builders<HttpEventDocument>.Update.Set(d => d.RolledUp, true), cancellationToken: ct);
+    /// <summary>
+    ///     Sets <paramref name="flag" /> on the documents that do not have it yet and returns their ids. Each
+    ///     document is updated atomically, so of several processings of one batch at the same time exactly one
+    ///     claims a document: it is the one whose claim id (<c>{flag}By</c>) the document carries.
+    /// </summary>
+    private async Task<HashSet<ObjectId>> ClaimAsync(string collectionName, string flag, IEnumerable<ObjectId> ids,
+        CancellationToken ct)
+    {
+        var claim = ObjectId.GenerateNewId();
+        var collection = database.GetCollection<BsonDocument>(collectionName);
+        var inIds = new BsonDocument("$in", new BsonArray(ids));
+        await collection.UpdateManyAsync(
+            new BsonDocument { { "_id", inIds }, { flag, new BsonDocument("$ne", true) } },
+            new BsonDocument("$set", new BsonDocument { { flag, true }, { flag + "By", claim } }),
+            cancellationToken: ct);
+        var claimed = await collection
+            .Find(new BsonDocument { { "_id", inIds }, { flag + "By", claim } })
+            .Project(new BsonDocument("_id", 1))
+            .ToListAsync(ct);
+        return claimed.Select(d => d["_id"].AsObjectId).ToHashSet();
+    }
+
+    /// <summary>Gives claimed documents back after the counting failed, so the batch's redelivery counts them.</summary>
+    private async Task ReleaseAsync(string collectionName, string flag, IEnumerable<ObjectId> ids)
+    {
+        try
+        {
+            await database.GetCollection<BsonDocument>(collectionName).UpdateManyAsync(
+                new BsonDocument("_id", new BsonDocument("$in", new BsonArray(ids))),
+                new BsonDocument { { "$set", new BsonDocument(flag, false) }, { "$unset", new BsonDocument(flag + "By", "") } });
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not release {Count} claimed {Collection} document(s)", ids.Count(),
+                collectionName);
+        }
     }
 
     private async Task<List<IssueTransition>> ProcessExceptionEvents(string appId, ResourceTags tags, string messageKey,
@@ -286,23 +327,23 @@ public sealed class BatchLogReceivedConsumer(
         search.Start(searchDocs); // indexed while the Mongo writes below run
         await InsertNewAsync(ExceptionEventsCollection, documents, d => d.Id, ct);
 
-        // Only occurrences not yet added to their issue count: a redelivered or resent batch must not
-        // count (or alert on) the same exception twice.
-        var collection = database.GetCollection<ExceptionEventDocument>(ExceptionEventsCollection);
-        var ids = documents.Select(d => d.Id).ToList();
-        var uncounted = (await collection
-                .Find(Builders<ExceptionEventDocument>.Filter.In(d => d.Id, ids)
-                      & Builders<ExceptionEventDocument>.Filter.Ne(d => d.IssueCounted, true))
-                .Project(d => d.Id)
-                .ToListAsync(ct))
-            .ToHashSet();
-        if (uncounted.Count == 0) return [];
+        // Only occurrences not yet added to their issue count: a redelivered or resent batch, even one
+        // processed at the same time by another worker, must not count (or alert on) the same exception twice.
+        var claimed = await ClaimAsync(ExceptionEventsCollection, nameof(ExceptionEventDocument.IssueCounted),
+            documents.Select(d => d.Id), ct);
+        if (claimed.Count == 0) return [];
 
-        var toCount = documents.Where(d => uncounted.Contains(d.Id)).ToList();
-        var transitions = await UpsertIssues(appId, tags, toCount, ct);
+        List<IssueTransition> transitions;
+        try
+        {
+            transitions = await UpsertIssues(appId, tags, documents.Where(d => claimed.Contains(d.Id)).ToList(), ct);
+        }
+        catch
+        {
+            await ReleaseAsync(ExceptionEventsCollection, nameof(ExceptionEventDocument.IssueCounted), claimed);
+            throw;
+        }
 
-        await collection.UpdateManyAsync(Builders<ExceptionEventDocument>.Filter.In(d => d.Id, uncounted),
-            Builders<ExceptionEventDocument>.Update.Set(d => d.IssueCounted, true), cancellationToken: ct);
         return transitions;
     }
 

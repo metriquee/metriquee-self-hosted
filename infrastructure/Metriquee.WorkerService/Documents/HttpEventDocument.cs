@@ -28,6 +28,10 @@ public sealed class HttpEventDocument
 
     /// <summary>True once the request is counted in the minute and hour rollups; a redelivered batch is not counted again.</summary>
     public bool RolledUp { get; set; }
+
+    /// <summary>Which processing of the batch claimed the request for the rollups (see RollUpAsync).</summary>
+    [MongoDB.Bson.Serialization.Attributes.BsonIgnoreIfNull]
+    public MongoDB.Bson.ObjectId? RolledUpBy { get; set; }
     public required Dictionary<string, string?[]> Headers { get; set; }
     public long? RequestSizeBytes { get; set; }
     public long? ResponseSizeBytes { get; set; }

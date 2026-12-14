@@ -36,6 +36,10 @@ public sealed class ExceptionEventDocument
     ///     occurrence already stored with this set and does not count it again.
     /// </summary>
     public bool IssueCounted { get; set; }
+
+    /// <summary>Which processing of the batch claimed the occurrence for its issue count.</summary>
+    [MongoDB.Bson.Serialization.Attributes.BsonIgnoreIfNull]
+    public MongoDB.Bson.ObjectId? IssueCountedBy { get; set; }
 }
 
 public sealed class InnerExceptionInfo
