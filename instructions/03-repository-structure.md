@@ -21,7 +21,9 @@ SelfHosted/
 │  ├─ Metriquee.IngestApi/    # thin/fast ingestion API (X-Api-Key)
 │  ├─ Metriquee.WorkerService/# async persistence + indexing + alert evaluation/delivery
 │  ├─ Metriquee.QueryApi/     # operator read API (Mongo aggregates and bodies, ES search)
-│  ├─ Metriquee.QueryApi.Tests/
+│  ├─ Metriquee.QueryApi.Tests/      # Query API (real MongoDB)
+│  ├─ Metriquee.IngestApi.Tests/     # ingest API (real MongoDB + RabbitMQ)
+│  ├─ Metriquee.WorkerService.Tests/ # worker (real MongoDB, RabbitMQ, Elasticsearch)
 │  ├─ docker-compose.yml      # production stack (prebuilt GHCR images, pinned by METRIQUEE_VERSION)
 │  ├─ docker-compose.dev.yml  # dev/admin overlay (nginx, Kibana, mongo-express, NPM)
 │  ├─ docker-compose.build.yml# build overlay: local source builds instead of the published images

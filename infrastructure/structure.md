@@ -58,10 +58,12 @@ Infrastructure/
 │  ├─ Storage/                                # MongoModule, MongoCollections, IndexInitializer, ReadModels, BodyStore
 │  └─ Program.cs · appsettings.json · Dockerfile · README.md
 │
-└─ Metriquee.QueryApi.Tests/                  # xUnit
+├─ Metriquee.QueryApi.Tests/                  # xUnit
    ├─ UnitTests.cs                            # parsing/cursor/appId (no Docker)
    ├─ IntegrationFixtures.cs                  # Mongo Testcontainer + WebApplicationFactory
    └─ QueryApiTests.cs                        # auth, aggregation, trace, http list (skip w/o Docker)
+├─ Metriquee.IngestApi.Tests/                 # real MongoDB + RabbitMQ: keys, limits, gzip, 503, log config
+└─ Metriquee.WorkerService.Tests/             # real MongoDB, RabbitMQ, Elasticsearch: storage, jobs, search
 ```
 
 ---

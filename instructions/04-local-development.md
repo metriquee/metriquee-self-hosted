@@ -61,7 +61,7 @@ Docker alike, so CORS never enters the picture.
 ```bash
 cd infrastructure
 dotnet build Metriquee.sln -c Release
-dotnet test  Metriquee.QueryApi.Tests    # integration tests skip if Docker is absent
+dotnet test  Metriquee.sln              # integration tests (Testcontainers) skip if Docker is absent
 dotnet run   --project Metriquee.IngestApi
 dotnet run   --project Metriquee.QueryApi
 ```
