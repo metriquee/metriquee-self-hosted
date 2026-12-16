@@ -1,30 +1,24 @@
-/* Metriquee dashboard — Meta design system.
+/* Metriquee dashboard — design tokens.
 
-   Light is the default (Meta's canvas is white); [data-theme="dark"]
-   overrides on <html>. The dashboard keeps its own semantic token names
-   (--bg, --surface, --text, --accent …) because they are already good
-   names and are referenced several hundred times; each one is now a view
-   onto a Meta value. The raw Meta tokens are also exposed as --mq-* for
-   new code, alongside the shape, spacing and type scales.
-
-   Note on cobalt: DESIGN-meta.md reserves --mq-primary for in-product
-   commerce CTAs and withholds it from marketing surfaces. The dashboard
-   is entirely in-product, so cobalt is the correct primary here — which
-   is why the marketing site uses black ink pills and this app does not. */
+   Light is the default; [data-theme="dark"] overrides on <html>.
+   Components use the semantic tokens (--bg, --surface, --text, --accent …);
+   each one is a view onto the base palette, exposed as --mq-* for new
+   code, alongside the shape, spacing and type scales.
+   Documented in DESIGN.md of the metriquee repository. */
 
 /* ============================================================
    Colour
    ============================================================ */
 :root,
 [data-theme="light"] {
-  /* Meta palette */
+  /* Base palette */
   --mq-primary: #0064e0;
   --mq-primary-deep: #0457cb;
   --mq-primary-soft: #0091ff;
   --mq-on-primary: #ffffff;
   --mq-ink-button: #000000;
   --mq-on-ink-button: #ffffff;
-  --mq-fb-blue: #1876f2;
+  --mq-focus: #1876f2;
   --mq-canvas: #ffffff;
   --mq-surface-soft: #f1f4f7;
   --mq-ink-deep: #0a1317;
@@ -68,24 +62,23 @@
   --warn-text: #8a5a00;
   --err-text: #c4122f;
 
-  /* Elevation. Meta publishes only levels 1 and 2 (below); modals and
-     drawers need more lift than a sticky panel, so --shadow extends the
-     level-2 colour to a larger blur rather than inventing a new hue. */
+  /* Elevation. Two small levels; modals and drawers need more lift than
+     a sticky panel, so --shadow extends the level-2 colour to a larger
+     blur rather than inventing a new hue. */
   --elev-1: rgba(0, 0, 0, 0.2) 1px 1px 0px 0px;
   --elev-2: rgba(20, 22, 26, 0.3) 0px 1px 4px 0px;
   --shadow: rgba(20, 22, 26, 0.24) 0px 8px 28px 0px;
 }
 
-/* Derived dark ramp — DESIGN-meta.md lists dark-mode tokens as a Known
-   Gap, so these are extrapolated: ink-deep becomes the canvas, the text
-   ramp inverts, and fills lift just enough to hold contrast. */
+/* Dark ramp: ink-deep becomes the canvas, the text ramp inverts, and
+   fills lift just enough to hold contrast. */
 [data-theme="dark"] {
   --mq-primary: #2b82f0;
   --mq-primary-deep: #0064e0;
   --mq-primary-soft: #6cb2ff;
   --mq-ink-button: #ffffff;
   --mq-on-ink-button: #0a1317;
-  --mq-fb-blue: #4a95f5;
+  --mq-focus: #4a95f5;
   --mq-canvas: #0a1317;
   --mq-surface-soft: #1b262c;
   --mq-ink-deep: #f5f8fa;
@@ -134,9 +127,8 @@
    Type, shape and spacing scales
    ============================================================ */
 :root {
-  /* Optimistic VF is Meta-proprietary; Montserrat is the documented
-     fallback and is what ships (see fonts.css). */
-  --font-sans: "Optimistic VF", "Montserrat", Helvetica, Arial, "Noto Sans", system-ui, sans-serif;
+  /* Montserrat ships with the dashboard (see fonts.css). */
+  --font-sans: "Montserrat", Helvetica, Arial, "Noto Sans", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   /* ss01 + ss02 always travel together; inert under Montserrat. */
   --ff-heading: "ss01", "ss02";
@@ -203,8 +195,8 @@ body {
   font-family: var(--font-sans);
   background: var(--bg);
   color: var(--text);
-  /* body-sm is the Meta token for dense secondary text — the right base
-     for a telemetry surface. (Was 13px, which is off-scale.) */
+  /* body-sm, the size for dense secondary text — the right base for a
+     telemetry surface. */
   font-size: var(--fs-sm);
   font-weight: var(--fw-regular);
   line-height: var(--lh-sm);
@@ -300,7 +292,7 @@ a {
   font-family: var(--font-mono);
 }
 
-/* card-icon-feature chrome — 16px rounding is the tile standard. */
+/* Card chrome — 16px rounding is the tile standard. */
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -328,7 +320,7 @@ a {
   border-color: var(--text);
 }
 
-/* button-buy-cta — cobalt fill, the in-product primary action. */
+/* Primary button — cobalt fill, the primary action of a view. */
 .btn-primary {
   background: var(--accent);
   border-color: var(--accent);
@@ -390,9 +382,9 @@ a {
   border-radius: var(--r-lg);
   outline: none;
 }
-/* text-input-focused — the 2px Facebook-blue activation rule. */
+/* Focused field — a 2px focus-blue border. */
 :where(input:not([type="checkbox"]):not([type="radio"]), textarea, select):focus {
-  border: 2px solid var(--mq-fb-blue);
+  border: 2px solid var(--mq-focus);
 }
 input::placeholder,
 textarea::placeholder {
@@ -402,7 +394,7 @@ textarea::placeholder {
 
 /* Keyboard focus is always visible (WCAG 2.4.7); a mouse click does not draw the ring. */
 :focus-visible {
-  outline: 2px solid var(--mq-fb-blue);
+  outline: 2px solid var(--mq-focus);
   outline-offset: 2px;
 }
 input:not([type="checkbox"]):not([type="radio"]):focus-visible,

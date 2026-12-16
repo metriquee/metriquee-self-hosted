@@ -1,12 +1,10 @@
 <svg width="1280" height="340" viewBox="0 0 1280 340" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Metriquee — self-hosted application telemetry you actually own.">
   <!--
-    card-promo-strip: ink-deep ground, canvas text, 32px rounding.
-    Flat by design — the Meta system treats elevation as a commerce signal,
-    so there is no gradient, glow or drop shadow here.
+    Promo strip: ink-deep ground, canvas text, 32px rounding. Flat by
+    design: no gradient, glow or drop shadow.
 
-    Font stack is the documented Optimistic VF fallback chain. GitHub will
-    not load a webfont into an <img>-embedded SVG, so this resolves to
-    Helvetica/Arial for most viewers, which is the intended fallback.
+    GitHub does not load a webfont into an <img>-embedded SVG, so the font
+    stack resolves to Helvetica/Arial for most viewers.
   -->
   <rect width="1280" height="340" rx="32" fill="#0a1317"/>
 

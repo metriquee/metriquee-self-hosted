@@ -29,7 +29,7 @@ const AppContext = createContext<AppContextValue | null>(null);
 const REFRESH_MS = 10_000;
 
 function readTheme(): Theme {
-  // Meta's system is built on a white canvas, so light is the default.
+  // The design is built on a white canvas, so light is the default.
   const theme = (localStorage.getItem("metriquee.theme") as Theme) || "light";
   applyTheme(theme);
   return theme;
