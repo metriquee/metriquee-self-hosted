@@ -270,6 +270,14 @@ writes a `.env` with random ones.
 - **Data looks empty after ingest** → ingestion is async; give the worker a few seconds to drain the
   queue, and confirm Elasticsearch/Mongo came up healthy (`docker compose ps`).
 
+## License
+
+Metriquee self-hosted is licensed under the [GNU Affero General Public License v3.0](LICENSE)
+(AGPL-3.0). You can run, change and share it freely; if you offer a changed version to others over a
+network, you must make your changed source available to them under the same license. The .NET SDK
+([metriquee-netcore](https://github.com/metriquee/metriquee-netcore)) is a separate package under
+Apache-2.0, so adding it to your own app puts no AGPL obligations on that app.
+
 ---
 
 <div align="center">
