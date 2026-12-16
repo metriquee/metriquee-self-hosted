@@ -152,7 +152,7 @@ Run it from `infrastructure/` — the `dashboard` service builds from the siblin
    `INGEST_BASE_URL` only when apps must reach ingest at a different address.
 4. Watch requests, errors, and metrics show up in the dashboard.
 
-Full installer detail (flags, production vs dev, re-runs): [instructions/05-deployment.md](instructions/05-deployment.md).
+Running it in production (server size, HTTPS, firewall, backups, upgrades, security checklist): [Production guide](instructions/05-deployment.md).
 
 Want hot-reload while working on the dashboard itself? `cd front && npm install && npm run dev`
 (http://localhost:5173).
@@ -222,7 +222,7 @@ reboot on its own.
 New here? Read [`instructions/`](instructions/README.md) in order. Quick links:
 
 - [01 — Overview](instructions/01-overview.md) · [02 — Architecture](instructions/02-architecture.md) · [03 — Repository structure](instructions/03-repository-structure.md)
-- [04 — Local development](instructions/04-local-development.md) · [05 — Deployment](instructions/05-deployment.md) · [06 — Conventions](instructions/06-conventions.md)
+- [04 — Local development](instructions/04-local-development.md) · [05 — Production guide](instructions/05-deployment.md) · [06 — Conventions](instructions/06-conventions.md)
 
 Component detail: [`front/README.md`](front/README.md) · [`infrastructure/README.md`](infrastructure/README.md).
 

@@ -9,7 +9,7 @@ assistants working in this repo. Read in order, or jump to what you need.
 | [02 — Architecture](02-architecture.md) | Trace telemetry end-to-end through the pipeline |
 | [03 — Repository structure](03-repository-structure.md) | Find where code lives in this monorepo |
 | [04 — Local development](04-local-development.md) | Run the backend and dashboard on your machine |
-| [05 — Deployment](05-deployment.md) | Install and operate the stack (installer, compose, ports) |
+| [05 — Production guide](05-deployment.md) | Run it in production: server size, install, HTTPS, firewall, backup, upgrade, scaling, monitoring, security checklist, troubleshooting |
 | [06 — Conventions](06-conventions.md) | Follow the project's auth, config, and data conventions |
 
 ## Canonical sources
