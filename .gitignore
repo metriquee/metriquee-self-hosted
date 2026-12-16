@@ -1,24 +1,49 @@
-# Root ignores for the SelfHosted monorepo.
-# Component-specific ignores live in front/.gitignore and infrastructure/.gitignore.
+# ---------------------------------------------------------------------------
+# Common ignores, the same in every Metriquee repository. Repository-specific
+# entries go below this block.
+# ---------------------------------------------------------------------------
 
 # OS
 .DS_Store
 Thumbs.db
 
-# Editors / IDEs
+# IDEs and editors
 .idea/
 .vs/
 .vscode/
 *.swp
 *~
-
-# Local environment / secrets
-.env
-
-# Node (dashboard)
-node_modules/
-dist/
+*.suo
+*.user
 
 # .NET build output
 [Bb]in/
 [Oo]bj/
+artifacts/
+TestResults/
+
+# Node and TypeScript
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Local environment and secrets (the .example files are committed)
+.env
+.env.*
+!.env.example
+
+# Backups
+backups/
+
+# Dashboard (Vite)
+dist-ssr/
+*.local
+.vite/
+
+# Bind mounts of the dev stack (infrastructure/docker-compose.dev.yml)
+infrastructure/data/
+infrastructure/letsencrypt/
+
+# NuGet
+*.nupkg
+*.snupkg
