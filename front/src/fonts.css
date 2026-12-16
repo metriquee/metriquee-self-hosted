@@ -1,20 +1,12 @@
 /* ============================================================
    Self-hosted webfonts — no external network requests.
 
-   The Meta design system specifies "Optimistic VF" as its display +
-   body face. That font is Meta-proprietary and cannot be licensed for
-   this project, so we ship the documented fallback (Montserrat) as the
-   primary face. Montserrat is a geometric humanist sans with the same
-   variable-weight range the system relies on (300 -> 700), so the
-   three-tier weight rhythm (300 editorial / 500 display / 700 emphasis)
-   survives the substitution.
+   Montserrat is the sans face of the dashboard: a geometric humanist
+   sans with a variable weight axis (300 -> 700), which carries the
+   three-tier weight rhythm (300 editorial / 500 display / 700 emphasis).
 
-   'Optimistic VF' is still listed first in --font-sans so that dropping
-   a licensed copy into this directory is the only step needed to switch.
-
-   IBM Plex Mono is retained for code samples and telemetry identifiers.
-   The Meta system defines no monospace role, so this is unchanged from
-   the previous design and vendored purely to drop the Google Fonts CDN.
+   IBM Plex Mono is used for code samples and telemetry identifiers,
+   vendored to avoid the Google Fonts CDN.
    ============================================================ */
 
 /* Montserrat — variable weight axis 300..700 */

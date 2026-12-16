@@ -118,8 +118,8 @@ export const Sidebar = forwardRef<HTMLElement, { appId: string | undefined; open
       : []),
   ];
 
-  // button-pill-tab / -active: the dark ink fill replaces the border on the
-  // active item. No left accent rail — that is not a Meta navigation idiom.
+  // Pill tabs: the dark ink fill replaces the border on the
+  // active item; there is no left accent rail.
   const renderGroup = (items: NavItem[]) =>
     items.map((item) => {
       const active = item.match(pathname);
