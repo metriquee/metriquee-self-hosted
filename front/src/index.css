@@ -4,7 +4,7 @@
    Components use the semantic tokens (--bg, --surface, --text, --accent …);
    each one is a view onto the base palette, exposed as --mq-* for new
    code, alongside the shape, spacing and type scales.
-   Documented in metriquee/Mockup/DESIGN.md. */
+   Documented in DESIGN.md of the metriquee repository. */
 
 /* ============================================================
    Colour
