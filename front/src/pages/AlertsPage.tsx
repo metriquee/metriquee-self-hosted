@@ -239,7 +239,10 @@ function RuleRow({
   const update = useUpdateRule();
   const del = useDeleteRule();
   const { canEdit } = useRole();
+  const apps = useApps({ includeDeleting: true });
   const sc = severityColor(rule.severity);
+  // The app's name, not its 32-character id; the id stays in the tooltip.
+  const appName = apps.data?.find((a) => a.appId === rule.appId)?.name;
   const meta = CONDITION_META[rule.conditionType];
 
   const summary = useMemo(() => {
@@ -263,9 +266,15 @@ function RuleRow({
             {rule.severity}
           </Badge>
           <span className={css.sectionHeaderTitle}>{rule.name}</span>
-          <Badge mono>
-            {rule.conditionType === "platform" ? "metriquee" : rule.appId === "*" ? "all apps" : rule.appId}
-          </Badge>
+          <span title={rule.appId === "*" ? undefined : rule.appId}>
+            <Badge mono>
+              {rule.conditionType === "platform"
+                ? "metriquee"
+                : rule.appId === "*"
+                  ? "all apps"
+                  : (appName ?? rule.appId)}
+            </Badge>
+          </span>
           {rule.environmentFilter && (
             <Badge mono color="var(--accent-2)" soft="var(--accent-soft)">
               {rule.environmentFilter}
