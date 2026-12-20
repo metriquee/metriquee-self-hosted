@@ -52,6 +52,9 @@ const SHOTS = [
   },
   { name: "trace", path: `/apps/${APP}/traces/${TRACE}`, settle: 700 },
   { name: "logs", path: `/apps/${APP}/logs` },
+  // Uptime and SLOs open their first row to show its chart.
+  { name: "uptime", path: `/apps/${APP}/uptime`, click: "button.row-hover[aria-expanded]", settle: 900 },
+  { name: "slos", path: `/apps/${APP}/slos`, click: "button.row-hover[aria-expanded]", settle: 900 },
   { name: "app-settings", path: `/apps/${APP}/settings` },
   { name: "alert-history", path: `/apps/${APP}/alerts/history` },
   { name: "apps", path: "/apps" },
@@ -59,6 +62,7 @@ const SHOTS = [
   { name: "settings", path: "/settings" },
   { name: "system-status", path: "/system", settle: 900 },
   { name: "system-logs", path: "/system/logs" },
+  { name: "audit-log", path: "/system/audit" },
 ];
 
 const CHROME_CANDIDATES = [
@@ -258,6 +262,20 @@ async function main() {
           returnByValue: true,
         });
         if (result.value !== "ok") throw new Error(`${shot.name}: input ${shot.type.selector} not found`);
+        await sleep(shot.settle ?? 500);
+      }
+
+      if (shot.click) {
+        const { result } = await cdp.send("Runtime.evaluate", {
+          expression: `(() => {
+            const el = document.querySelector(${JSON.stringify(shot.click)});
+            if (!el) return 'missing';
+            el.click();
+            return 'ok';
+          })()`,
+          returnByValue: true,
+        });
+        if (result.value !== "ok") throw new Error(`${shot.name}: ${shot.click} not found`);
         await sleep(shot.settle ?? 500);
       }
 
