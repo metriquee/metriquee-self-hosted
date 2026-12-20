@@ -4,18 +4,21 @@ This is a **monorepo**: the dashboard and the backend share one git repository (
 of both former repos preserved). The instrumentation agent stays in its own repository.
 
 ```
-SelfHosted/
-├─ front/                     # React + TS + Vite dashboard (was metriquee-self-hosted)
+metriquee-self-hosted/
+├─ front/                     # React + TS + Vite dashboard
 │  ├─ src/
-│  │  ├─ pages/               # Overview, Requests, Endpoints, Exceptions, Metrics, Health,
-│  │  │                       #   Search, Alerts, AlertHistory, Settings, Apps, Auth, Trace, …
-│  │  ├─ components/          # AppShell, Sidebar, TopBar, Chart, KpiTile, RequestDrawer, modals, ui
-│  │  ├─ lib/                 # api, auth, appContext, hooks, queryClient, series, time, types, format
+│  │  ├─ pages/               # Overview, Requests, Endpoints, Exceptions, Logs, Search, Metrics,
+│  │  │                       #   Health, Uptime, SLOs, Trace, Alerts, AlertHistory, Apps, AppSettings,
+│  │  │                       #   Settings, SystemStatus, SystemLogs, AuditLog, AuthGate, … (one CSS module each)
+│  │  ├─ components/          # AppShell, Sidebar, TopBar, KpiTile, RequestDrawer, TraceWaterfall,
+│  │  │                       #   ErrorBoundary, settings cards, modals, ui; charts/ (uPlot wrappers)
+│  │  ├─ lib/                 # api, auth, appContext, hooks, queryClient, series, chartMath, time, types, format
 │  │  ├─ App.tsx · main.tsx · index.css
+│  ├─ capture/                # fixture API + script for screenshots without a backend
 │  ├─ Dockerfile · nginx.conf · index.html · vite.config.ts · package.json
 │  └─ README.md
 │
-├─ infrastructure/            # .NET 10 backend + compose stack (was metriquee-infrastructure)
+├─ infrastructure/            # .NET 10 backend + compose stack
 │  ├─ Metriquee.sln
 │  ├─ Metriquee.Shared/       # contracts, RabbitMQ publisher, shared app registry
 │  ├─ Metriquee.IngestApi/    # thin/fast ingestion API (X-Api-Key)
@@ -25,12 +28,13 @@ SelfHosted/
 │  ├─ Metriquee.IngestApi.Tests/     # ingest API (real MongoDB + RabbitMQ)
 │  ├─ Metriquee.WorkerService.Tests/ # worker (real MongoDB, RabbitMQ, Elasticsearch)
 │  ├─ docker-compose.yml      # production stack (prebuilt GHCR images, pinned by METRIQUEE_VERSION)
-│  ├─ docker-compose.dev.yml  # dev/admin overlay (nginx, Kibana, mongo-express, NPM)
+│  ├─ docker-compose.dev.yml  # dev/admin overlay (direct API and storage ports, Kibana, mongo-express, NPM)
 │  ├─ docker-compose.build.yml# build overlay: local source builds instead of the published images
 │  ├─ install.sh · install.ps1 # guided installer (downloads compose files + pulls images)
 │  ├─ backup.sh · backup.ps1   # backup: mongodump + incremental ES snapshot + .env → tar.gz
 │  ├─ restore.sh · restore.ps1 # restore an archive (asks first), then start + health check
-│  ├─ nginx/ · docs/query-api-design.md
+│  ├─ dev-env.sh · dev-env.ps1 # writes a local .env with random passwords
+│  ├─ docs/query-api-design.md
 │  └─ README.md · structure.md
 │
 ├─ tests/                    # whole-stack tests (see tests/README.md)
@@ -40,14 +44,16 @@ SelfHosted/
 │
 ├─ instructions/             # this documentation set
 ├─ .github/workflows/        # ci.yml (every PR), load.yml (nightly k6), release.yml (v* tags: images + release)
-├─ README.md                 # umbrella readme
+├─ docs/                     # banner and the README screenshots
+├─ README.md · LICENSE · SECURITY.md · CONTRIBUTING.md
 └─ .gitignore
 ```
 
-External sibling (separate repo, not part of this monorepo):
+Separate repositories, checked out next to this one for the end-to-end test:
 
 ```
-Packages/metriquee-netcore/  # the Metriquee.NetCore instrumentation agent apps embed
+metriquee-netcore/   # the Metriquee.NetCore SDK apps embed (github.com/metriquee/metriquee-netcore)
+metriquee-sample/    # a sample API instrumented with it (github.com/metriquee/metriquee-sample)
 ```
 
 ## Where to make a change

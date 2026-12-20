@@ -2,7 +2,7 @@
 
 <img src="docs/banner.svg" alt="Metriquee — self-hosted application telemetry you actually own." width="900">
 
-Ship request, error, metric, and health data from your apps to a stack that runs entirely on your
+Ship request, error, log, trace, metric, and health data from your apps to a stack that runs entirely on your
 own infrastructure — then explore it in a fast operator dashboard. No SaaS, no per-seat pricing, no
 data leaving your network.
 
@@ -18,8 +18,9 @@ data leaving your network.
 embed a small agent that batches telemetry and ships it to your Metriquee stack; the stack persists,
 indexes, and serves it to a dashboard your team signs into.
 
-It's for teams who want request monitoring, error tracking, runtime metrics, health, search, and
-alerting — **without** sending production data to a third party or paying by the host.
+It's for teams who want request monitoring, error tracking, logs, tracing, runtime metrics, health,
+uptime checks, SLOs, search, and alerting — **without** sending production data to a third party or
+paying by the host.
 
 This repository is the **monorepo** for the self-hosted platform: the dashboard (`front/`) and the
 backend + deployment stack (`infrastructure/`), plus docs (`instructions/`).
@@ -27,13 +28,17 @@ backend + deployment stack (`infrastructure/`), plus docs (`instructions/`).
 ## Highlights
 
 - **Request monitoring** — path/method/status/latency per request, endpoint aggregation, overview KPIs, request/response body capture with field masking.
-- **Error tracking** — exceptions captured, grouped, and run through an issue workflow (assign, resolve, snooze, comment) with **regression detection** when a fixed issue comes back in a new release.
+- **Error tracking** — exceptions captured, grouped by type and the app's own stack frames, and run through an issue workflow (assign, resolve, ignore, comment) with **regression detection** when a resolved issue comes back.
+- **Logs** — the app's own `ILogger` entries with level, category and properties; log levels per category are changed from the dashboard without a restart.
 - **Runtime metrics** — CPU, memory/working set, GC, thread-pool, requests/sec over time.
 - **Health** — pluggable custom health checks rolled up per app.
+- **Uptime & SLOs** — URL checks from the server (status, keyword, latency, TLS expiry) and SLOs over the app's own requests, with an error-budget chart and a fast-burn alert.
 - **Full-text search** — Elasticsearch-backed search across events with highlights.
 - **Alerting** — Telegram + webhook channels, threshold and event rules, cooldown, recovery, history.
-- **Tagging & tracing** — `environment` / `release` / `host` filters everywhere; correlate a request's HTTP event and its exceptions by `traceId`.
-- **Truly self-hosted** — one `docker compose` stack with a guided installer; operator login; no data leaves your infra.
+- **Tracing** — OpenTelemetry spans over OTLP shown as a waterfall next to the requests, exceptions and logs of the same W3C `traceId`.
+- **Tagging** — `environment` / `release` / `host` filters everywhere, plus the app's own user and tags on each request.
+- **Operations** — users with viewer/admin/superadmin roles, single sign-on (OpenID Connect), API tokens, audit log, and a System status page that watches Metriquee itself.
+- **Truly self-hosted** — one `docker compose` stack with a guided installer; no data leaves your infra.
 
 ## A look around the dashboard
 
@@ -52,7 +57,8 @@ masked on capture (note the `Cookie` header below).
 
 Exceptions are grouped by type and the app's own stack frames (so "Order 41 not found" and "Order 42
 not found" are one issue), then run through an issue workflow — resolve, ignore,
-assign, comment — with the stack trace and recent occurrences on the group page.
+assign, comment — with the stack trace, the inner exception chain and recent occurrences on the group
+page. A resolved issue that happens again is marked **Regressed**.
 
 |  |  |
 |---|---|
@@ -72,8 +78,14 @@ assign, comment — with the stack trace and recent occurrences on the group pag
 
 |  |  |
 |---|---|
-| **Trace** — one `traceId`, its HTTP event and every exception beside it | **Apps & API keys** — register apps and copy their connection string |
-| <img src="docs/screenshots/trace.png" alt="Trace correlation" width="430"> | <img src="docs/screenshots/apps.png" alt="Apps and API keys" width="430"> |
+| **Trace** — the span waterfall of one `traceId`, with its requests and exceptions | **Logs** — the app's `ILogger` entries, filtered by level, category or property |
+| <img src="docs/screenshots/trace.png" alt="Trace waterfall" width="430"> | <img src="docs/screenshots/logs.png" alt="Logs" width="430"> |
+| **Uptime** — URL checks from the server, with uptime and latency over time | **SLOs** — objectives over the app's own requests and their error budget |
+| <img src="docs/screenshots/uptime.png" alt="Uptime checks" width="430"> | <img src="docs/screenshots/slos.png" alt="SLOs" width="430"> |
+| **Alerts** — Telegram and webhook channels, and the rules that use them | **Apps & API keys** — register apps and copy their connection string |
+| <img src="docs/screenshots/alerts.png" alt="Alert channels and rules" width="430"> | <img src="docs/screenshots/apps.png" alt="Apps and API keys" width="430"> |
+| **System status** — Metriquee's own services, stores and host | **Settings** — account, users, single sign-on, retention and storage |
+| <img src="docs/screenshots/system-status.png" alt="System status" width="430"> | <img src="docs/screenshots/settings.png" alt="Settings" width="430"> |
 
 ## Quick start (≈5 minutes)
 
@@ -146,7 +158,7 @@ Run it from `infrastructure/` — the `dashboard` service builds from the siblin
    other device on the network — and **create an operator account** (email + password).
 2. Click **Register app** → copy the **connection string** it gives you.
 3. Paste it into your instrumented app's `Metriquee:Sender:ConnectionString` (see the
-   [agent package](../Packages/metriquee-netcore/README.md)) and run your app. The connection string
+   [.NET SDK, Metriquee.NetCore](https://github.com/metriquee/metriquee-netcore#readme)) and run your app. The connection string
    points at `/ingest` on whichever address you opened the dashboard on, so registering from
    `http://<lan-ip>:8380` gives apps on other machines `http://<lan-ip>:8380/ingest`. Override with
    `INGEST_BASE_URL` only when apps must reach ingest at a different address.
@@ -167,12 +179,15 @@ flowchart LR
     Ingest -->|"RabbitMQ"| Worker["Worker"]
     Worker --> Mongo[("MongoDB<br/>events + http_bodies")]
     Worker --> ES[("Elasticsearch")]
+    Agent -->|"OTLP spans"| Ingest
     Dashboard["Dashboard"] -->|"session cookie"| Query["Query API"]
     Query --> Mongo & ES
 ```
 
 The ingest API just validates the key and enqueues (`202`); the worker persists (request/response
-bodies go to the Mongo `http_bodies` collection; there is no object storage) and indexes. The Query API is read-only. Full detail with diagrams:
+bodies go to the Mongo `http_bodies` collection; there is no object storage) and indexes. The Query API
+serves the dashboard: it reads telemetry and manages settings (apps, alerts, users) but never writes
+telemetry. Full detail with diagrams:
 [instructions/02-architecture.md](instructions/02-architecture.md).
 
 ## What's in this repo
@@ -184,7 +199,8 @@ bodies go to the Mongo `http_bodies` collection; there is no object storage) and
 | [`instructions/`](instructions/) | Human- and AI-readable docs: overview, architecture, structure, local dev, deployment, conventions. |
 
 The instrumentation **agent** your apps embed lives in a separate repo,
-[`Packages/metriquee-netcore`](../Packages/metriquee-netcore) (checked out alongside this one).
+[metriquee-netcore](https://github.com/metriquee/metriquee-netcore) (the `Metriquee.NetCore` NuGet
+package).
 
 ## Published images
 
@@ -247,7 +263,10 @@ writes a `.env` with random ones.
 ## Security in one glance
 
 - Two separate credentials by design: apps ingest with an **`X-Api-Key`**; operators use an
-  **email/password → httpOnly session cookie**. No secrets in config.
+  **email/password (or single sign-on) → httpOnly session cookie**, scripts a personal API token. No
+  secrets in config.
+- Roles (viewer, admin, superadmin) decide who may change what; sign-ins, user and key changes are
+  kept in the audit log.
 - Apps are addressed by a fixed, non-secret `appId` (a GUID); ingest keys are stored hashed and shown once.
 - Alerting secrets are encrypted at rest (AES-256-GCM) and shown masked; webhooks are HMAC-signed.
 
