@@ -27,7 +27,9 @@ export function ExceptionsPage() {
       <div className={css.row}>
         <div>
           <h1 className={css.exceptions}>Exceptions</h1>
-          <p className={css.text}>Grouped by type &amp; message · {rangePreset(range).longLabel}</p>
+          <p className={css.text}>
+            Grouped by type and the app&apos;s own stack frames · {rangePreset(range).longLabel}
+          </p>
         </div>
         <ExportMenu url={exportUrl} />
       </div>
