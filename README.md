@@ -297,6 +297,14 @@ network, you must make your changed source available to them under the same lice
 ([metriquee-netcore](https://github.com/metriquee/metriquee-netcore)) is a separate package under
 Apache-2.0, so adding it to your own app puts no AGPL obligations on that app.
 
+## Server requirements
+
+It depends on volume, but **8 vCPU, 16 GB RAM and 500 GB NVMe** is enough to start: up to 10 apps
+and up to 5 million requests a day.
+
+- **Medium** (10–50 apps, up to 30 million requests a day): 16 vCPU, 64 GB RAM, 2–4 TB NVMe
+- **Large** (50+ apps, up to 100 million requests a day): 32 vCPU, 128 GB RAM, 8 TB NVMe, 10 Gbit network
+
 ---
 
 <div align="center">
