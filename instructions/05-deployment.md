@@ -69,11 +69,25 @@ half its limit and the MongoDB cache about half its limit or less. The .NET serv
 from their container limit. When RabbitMQ reaches its watermark it stops taking messages and the
 ingest API answers `503`, which the SDK retries: the queue backs up instead of the host swapping.
 
-`tests/load/run.mjs` checks a profile under load (see [tests/README.md](../tests/README.md)). The small
-profile took 1,000 http events/s (20 batches/s of 50, plus an exception and five log lines each) for
-two minutes with no failed batch, a batch p95 of 6 ms, every event stored as it arrived, and no
-container near its limit except Elasticsearch (about 80% of 1280m). That was measured on a workstation;
-a slower disk or CPU lowers it, so run the test on the target host before relying on a number.
+`tests/load/run.mjs` checks a profile under load (see [tests/README.md](../tests/README.md)). Each
+batch carries 50 http events plus an exception, a runtime metrics sample and five log lines; every run
+below lasted two minutes and ended with no failed batch, no dropped iteration, every accepted event
+stored within a few seconds and no container killed or restarted:
+
+| Profile | http events/s | Batch p50 / p95 / p99 | Highest memory use at the end |
+| --- | --- | --- | --- |
+| small | 1,000 | 5.0 / 8.9 / 11.6 ms | Elasticsearch about 85% of 1280m |
+| small | 4,000 | 5.2 / 10.4 / 15.4 ms | Elasticsearch about 85% of 1280m, MongoDB 583m of 768m |
+| medium | 4,000 | 5.2 / 13.5 / 30.9 ms | Elasticsearch 1.64g of 2g |
+| medium | 8,000 | 8.6 / 19.5 / 31.6 ms | Elasticsearch 1.66g of 2g, MongoDB 1.16g of 2g |
+
+Elasticsearch sits near its limit because its heap is half of it and the rest is file system cache, as
+intended. Right after the medium run at 4,000 events/s (480,000 requests in the last few minutes), the
+dashboard's reads over 24 hours or 7 days answered in under 150 ms (p95) because they come from the
+minute and hour rollups, while the overview, endpoints and request chart over the last hour took about
+1 s: up to an hour they are counted from the requests themselves, so their time grows with the number
+of requests in that hour. These were measured on a workstation (December 2026); a slower disk or CPU lowers them, so
+run the test on the target host before relying on a number.
 
 ### The recommended 64 GB server
 
