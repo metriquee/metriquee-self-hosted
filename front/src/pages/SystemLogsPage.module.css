@@ -160,8 +160,10 @@
   word-break: break-word;
 }
 
-/* The table's columns: the header and every row share them. Narrower than 940px, the card scrolls sideways. */
+/* The table's columns: the header and every row share them. The time column fits a 12-hour
+   "12/20/2026, 10:52:04 AM" on one line. Narrower than 1000px, the card scrolls sideways. */
 .cols {
-  grid-template-columns: 150px 120px 92px 220px 1fr 22px;
-  min-width: 940px;
+  grid-template-columns: 190px 120px 92px 220px 1fr 22px;
+  column-gap: 12px;
+  min-width: 1000px;
 }
