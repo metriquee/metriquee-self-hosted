@@ -35,6 +35,14 @@ export function xRange(min: number | null, max: number | null): [number, number]
   return min === max ? [min - 30, max + 30] : [min, max];
 }
 
+// A series with a single timestamp gets an empty hour on each side. uPlot cannot range a time axis over
+// one x value (it spread a lone SLO point over years of "Mar 1 … Sep 1" ticks); with neighbours the
+// axis spans two hours and the point is drawn as a dot in the middle.
+export function padLonePoint(t: number[], lines: (number | null)[][]): { t: number[]; lines: (number | null)[][] } {
+  if (t.length !== 1) return { t, lines };
+  return { t: [t[0] - 3600, t[0], t[0] + 3600], lines: lines.map((v) => [null, v[0] ?? null, null]) };
+}
+
 // Points with a value but no neighbour that has one: a line cannot show them, so they are drawn as dots.
 export function isolatedPoints(values: ArrayLike<number | null | undefined>): number[] {
   const has = (i: number) => i >= 0 && i < values.length && values[i] != null;

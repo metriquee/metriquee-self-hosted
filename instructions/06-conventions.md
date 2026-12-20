@@ -11,10 +11,12 @@ Conventions worth knowing before you change code. Authoritative detail:
   startup, and the query API announces each app create/delete on the RabbitMQ `app-registry` exchange,
   so a new key works and a deleted one stops working at once (a full reload every 5 minutes covers a
   missed event).
-- **Query / dashboard** → the httpOnly `mq_session` cookie. Operators register / sign in with
-  email + password; accounts live in Mongo (passwords PBKDF2-hashed). No auth secrets in config.
-  Only the first account can self-register (it becomes the superadmin); registration then closes
-  unless `OperatorAuth__AllowRegistration=true`.
+- **Query / dashboard** → the httpOnly `mq_session` cookie. Operators sign in with email +
+  password or OpenID Connect single sign-on; accounts live in Mongo (passwords PBKDF2-hashed). No auth
+  secrets in config. Only the first account can self-register (it becomes the superadmin); after that
+  people join by invite link unless `OperatorAuth__AllowRegistration=true`. Roles: viewer (reads),
+  admin (changes apps, alerts and issues), superadmin (users, single sign-on, system pages). Scripts
+  use a personal API token (`Authorization: Bearer`), read-only or with the owner's role.
 - Apps are addressed by a fixed, **non-secret** `appId` (a GUID given at registration). An app may have
   several ingest keys, stored as SHA-256 hashes; a raw key is shown once and never appears in URLs.
 
@@ -37,7 +39,7 @@ Conventions worth knowing before you change code. Authoritative detail:
 
 ## Frontend (dashboard)
 
-- **React + TypeScript + Vite** SPA over the read-only Query API.
+- **React + TypeScript + Vite** SPA over the Query API.
 - API access is centralized in [`../front/src/lib/api.ts`](../front/src/lib/api.ts); auth/session in
   `src/lib/auth.ts`; server-state via a query client (`src/lib/queryClient.ts`, `hooks.ts`).
 - The session lives in an httpOnly, SameSite=Strict cookie (Secure over HTTPS); page scripts never see

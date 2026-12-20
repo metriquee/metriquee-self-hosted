@@ -5,7 +5,7 @@ all the heavy work done asynchronously.
 
 ```mermaid
 flowchart LR
-    Agent["Instrumented apps<br/>(Metriquee.NetCore)"] -->|"X-Api-Key, :8380/ingest"| Nginx["nginx :8380<br/>(dashboard container)"]
+    Agent["Instrumented apps<br/>(Metriquee.NetCore)"] -->|"X-Api-Key, :8380/ingest<br/>batches + OTLP spans"| Nginx["nginx :8380<br/>(dashboard container)"]
     Operators["Operators (browser)"] -->|"session cookie, :8380/ and /api"| Nginx
     Nginx -->|"/ingest"| Ingest["Ingest API"]
     Nginx -->|"/api"| Query["Query API"]
@@ -16,15 +16,15 @@ flowchart LR
     Query --> ES
 ```
 
-The ingest API is thin and fast (validate key → enqueue → `202`); persistence and indexing happen asynchronously in the worker. The Query API is **read-only**.
+The ingest API is thin and fast (validate key → enqueue → `202`); persistence and indexing happen asynchronously in the worker. The Query API never writes telemetry: it reads it for the dashboard and keeps the settings operators change (apps and keys, alert channels and rules, issues, users, SLOs, uptime checks, retention).
 
 ## Components
 
 | Component | Project (`infrastructure/`) | Responsibility |
 |---|---|---|
-| **Ingest API** | `Metriquee.IngestApi` | Authenticates the ingest `X-Api-Key`, accepts batches, publishes to RabbitMQ. |
-| **Worker Service** | `Metriquee.WorkerService` | Consumes batches; persists events to Mongo (bodies in `http_bodies`), indexes to Elasticsearch. |
-| **Query API** | `Metriquee.QueryApi` | Operator-authenticated read API for the dashboard (Mongo aggregates and bodies, Elasticsearch full-text search). Announces app/key changes on the `app-registry` exchange so the ingest API's key cache updates at once. |
+| **Ingest API** | `Metriquee.IngestApi` | Authenticates the ingest `X-Api-Key`, accepts batches (`/api/logs`) and OTLP spans (`/v1/traces`), publishes to RabbitMQ. Answers each app's log-level settings. |
+| **Worker Service** | `Metriquee.WorkerService` | Consumes batches; persists events to Mongo (bodies in `http_bodies`, minute and hour request rollups), indexes to Elasticsearch; evaluates and delivers alerts, runs uptime checks, retention and the platform's own monitoring. |
+| **Query API** | `Metriquee.QueryApi` | Operator-authenticated API for the dashboard (Mongo aggregates and bodies, Elasticsearch full-text search, users, sessions, settings, audit log). Announces app/key changes on the `app-registry` exchange so the ingest API's key cache updates at once. |
 | **Shared** | `Metriquee.Shared` | Cross-service library: contracts, RabbitMQ publisher/connection, shared app registry. |
 
 The **write side** (ingest API + worker) shares contracts via `Metriquee.Shared`. The **read side**
@@ -43,6 +43,7 @@ flowchart TD
     PROC --> PX["ProcessExceptionEvents"] --> MONGO
     PROC --> PM["ProcessMetricsEvents"] --> MONGO
     PROC --> PHe["ProcessHealthEvents"] --> MONGO
+    PROC --> PL["Logs and spans"] --> MONGO
     PROC --> ES[("Elasticsearch log-events")]
 ```
 
@@ -60,7 +61,9 @@ gets independent retry:
   `health-degraded`.
 - **`AlertEvaluatorService`** sweeps window/threshold rules on a timer
   (`Alerting:EvaluationIntervalSeconds`, default 60s): `error-rate`, `latency-p95`, `cpu`, `memory`,
-  `no-data`. A global (`*`) rule fans out over every registered app.
+  `no-data`, `slo-burn`. A global (`*`) rule fans out over every registered app.
+- **Uptime checks** raise `uptime-down` and `tls-expiring`; the platform's own monitoring raises
+  `platform` (a Metriquee service down or the host disk nearly full).
 - **Cooldown + recovery** are tracked in `alert_state`; threshold rules send a one-shot back-to-normal.
 - **`AlertDeliveryConsumer`** drains `alerts`, fans out via the providers, and records each outcome in
   `alert_history`.

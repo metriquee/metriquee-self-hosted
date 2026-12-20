@@ -113,7 +113,9 @@ public sealed class HttpReads(MongoCollections collections, BodyStore bodies)
             new BsonDocument("$group", new BsonDocument { { "_id", BsonNull.Value }, { "n", new BsonDocument("$sum", Agg.Weight) } })
         }, cancellationToken: ct).ToListAsync(ct)).FirstOrDefault()?["n"].ToDouble() ?? 0;
         var minutes = await MinuteCountsAsync(source is null, appId, range, BsonNull.Value, dimensions, ct);
-        var peak = minutes.Values.SelectMany(m => m).DefaultIfEmpty(0).Max();
+        // The last 60 seconds usually straddle two calendar minutes, so on rising traffic they can hold more
+        // requests than any single calendar minute; the peak shown is never below the current rate.
+        var peak = Math.Max(recent, minutes.Values.SelectMany(m => m).DefaultIfEmpty(0).Max());
 
         var count = cell.Count;
         return new HttpOverview(

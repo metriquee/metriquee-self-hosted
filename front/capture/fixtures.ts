@@ -36,6 +36,10 @@ import type {
   SystemLogEntry,
   SystemStatus,
   TraceResponse,
+  UptimeCheck,
+  UptimeHistory,
+  Slo,
+  AuditEntry,
 } from "../src/lib/types";
 
 // ---------------------------------------------------------------- utilities
@@ -1328,6 +1332,207 @@ const ssoSettings: SsoSettings = {
   updatedBy: null,
 };
 
+// ---------------------------------------------------------------- uptime, SLOs, audit
+
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+
+const uptimeChecks: UptimeCheck[] = [
+  {
+    id: "uc-checkout",
+    name: "Checkout page",
+    url: "https://shop.example.com/checkout",
+    method: "GET",
+    intervalSeconds: 60,
+    timeoutSeconds: 10,
+    expectedStatusMin: 200,
+    expectedStatusMax: 399,
+    keyword: "Pay now",
+    maxLatencyMs: 1500,
+    enabled: true,
+    status: "up",
+    statusSince: iso(2 * HOUR + 14 * MIN),
+    lastCheckedAt: iso(31_000),
+    lastStatusCode: 200,
+    lastLatencyMs: 182,
+    lastError: null,
+    certExpiresAt: new Date(NOW + 64 * DAY).toISOString(),
+    uptime24h: 99.65,
+    uptime7d: 99.95,
+    uptime30d: 99.98,
+  },
+  {
+    id: "uc-health",
+    name: "Payments API health",
+    url: "https://api.example.com/health/ready",
+    method: "GET",
+    intervalSeconds: 60,
+    timeoutSeconds: 5,
+    expectedStatusMin: 200,
+    expectedStatusMax: 299,
+    keyword: null,
+    maxLatencyMs: null,
+    enabled: true,
+    status: "up",
+    statusSince: iso(19 * DAY),
+    lastCheckedAt: iso(12_000),
+    lastStatusCode: 200,
+    lastLatencyMs: 41,
+    lastError: null,
+    certExpiresAt: new Date(NOW + 9 * DAY).toISOString(),
+    uptime24h: 100,
+    uptime7d: 100,
+    uptime30d: 99.99,
+  },
+  {
+    id: "uc-partner",
+    name: "Partner webhook endpoint",
+    url: "https://partner.example.net/hooks/metriquee",
+    method: "HEAD",
+    intervalSeconds: 300,
+    timeoutSeconds: 10,
+    expectedStatusMin: 200,
+    expectedStatusMax: 399,
+    keyword: null,
+    maxLatencyMs: null,
+    enabled: true,
+    status: "down",
+    statusSince: iso(7 * MIN),
+    lastCheckedAt: iso(2 * MIN),
+    lastStatusCode: 503,
+    lastLatencyMs: 2210,
+    lastError: "Status 503 (expected 200–399)",
+    certExpiresAt: new Date(NOW + 41 * DAY).toISOString(),
+    uptime24h: 97.9,
+    uptime7d: 99.6,
+    uptime30d: 99.87,
+  },
+];
+
+function uptimeHistory(): UptimeHistory {
+  const rng = makeRng(4242);
+  const runs: UptimeHistory["runs"] = [];
+  for (let i = 0; i < 24 * 12; i++) {
+    const msAgo = i * 5 * MIN + 31_000;
+    const down = msAgo > 2 * HOUR + 14 * MIN && msAgo < 2 * HOUR + 22 * MIN;
+    const latency = Math.round(150 + rng() * 60 + (i % 37 === 0 ? 400 : 0));
+    runs.push({
+      at: iso(msAgo),
+      up: !down,
+      statusCode: down ? 502 : 200,
+      latencyMs: down ? 2400 : latency,
+      error: down ? "Status 502 (expected 200–399)" : null,
+    });
+  }
+  return {
+    runs,
+    outages: [
+      {
+        startedAt: iso(2 * HOUR + 22 * MIN),
+        endedAt: iso(2 * HOUR + 14 * MIN),
+        reason: "Status 502 (expected 200–399)",
+      },
+      {
+        startedAt: iso(3 * DAY + 5 * HOUR),
+        endedAt: iso(3 * DAY + 4 * HOUR + 51 * MIN),
+        reason: "Timed out after 10 s",
+      },
+    ],
+  };
+}
+
+function sloSeries(days: number, objective: number, seed: number, dips: number[]): NonNullable<Slo["series"]> {
+  const rng = makeRng(seed);
+  const hours = days * 24;
+  const allowed = 100 - objective;
+  const out: NonNullable<Slo["series"]> = [];
+  let good = 0;
+  let total = 0;
+  for (let i = hours - 1; i >= 0; i--) {
+    const requests = Math.round(9000 + Math.sin((i / 24) * Math.PI * 2) * 3500 + rng() * 800);
+    let badShare = allowed * (0.15 + rng() * 0.35);
+    if (dips.includes(i)) badShare = allowed * 18;
+    const bad = Math.round((requests * badShare) / 100);
+    good += requests - bad;
+    total += requests;
+    const compliance = (good / total) * 100;
+    const budget = ((compliance - objective) / allowed) * 100;
+    out.push({
+      t: new Date(NOW - i * HOUR - (NOW % HOUR)).toISOString(),
+      budgetRemainingPercent: Number(budget.toFixed(2)),
+      compliancePercent: Number((((requests - bad) / requests) * 100).toFixed(3)),
+      requests,
+    });
+  }
+  return out;
+}
+
+const sloDetails: Slo[] = [
+  {
+    id: "slo-checkout",
+    name: "Checkout availability",
+    kind: "availability",
+    objectivePercent: 99.9,
+    latencyMs: null,
+    windowDays: 30,
+    route: "/api/payments",
+    method: "POST",
+    environment: "Production",
+    requests: 6_482_310,
+    badRequests: 2_281,
+    compliancePercent: 99.965,
+    budgetRemainingPercent: 64.8,
+    burnRate1h: 0.4,
+    series: sloSeries(30, 99.9, 77, [400, 401, 130]),
+  },
+  {
+    id: "slo-latency",
+    name: "Payments under 300 ms",
+    kind: "latency",
+    objectivePercent: 99,
+    latencyMs: 300,
+    windowDays: 7,
+    route: null,
+    method: null,
+    environment: "Production",
+    requests: 1_512_904,
+    badRequests: 9_843,
+    compliancePercent: 99.349,
+    budgetRemainingPercent: 34.9,
+    burnRate1h: 1.6,
+    series: sloSeries(7, 99, 91, [20]),
+  },
+];
+const slos: Slo[] = sloDetails.map((s) => ({ ...s, series: null }));
+
+const auditEntries: AuditEntry[] = [
+  ["auth.login", "dana@example.com", "dana@example.com", { method: "sso" }, 4 * MIN],
+  ["app.key_created", "dana@example.com", "payments-api", { key: "k-7f3a…", name: "CI deploy" }, 22 * MIN],
+  ["app.retention_changed", "dana@example.com", "payments-api", { http: "14", exceptions: "90" }, 41 * MIN],
+  ["user.role_changed", "operator@example.com", "sam@example.com", { from: "viewer", to: "admin" }, 2 * HOUR],
+  ["user.invited", "operator@example.com", "lee@example.com", { role: "viewer" }, 3 * HOUR],
+  ["auth.login_failed", null, "unknown@example.com", { reason: "unknown account" }, 5 * HOUR],
+  ["alert.channel_secrets_viewed", "operator@example.com", "ch-telegram", null, 9 * HOUR],
+  ["settings.sso_changed", "operator@example.com", null, { enabled: "true" }, 26 * HOUR],
+  [
+    "auth.token_created",
+    "operator@example.com",
+    "operator@example.com",
+    { name: "deploy script", access: "read" },
+    2 * DAY,
+  ],
+  ["app.created", "operator@example.com", "checkout-web", { name: "checkout-web" }, 3 * DAY],
+].map(([action, actor, target, details, ago], i) => ({
+  id: `audit-${i}`,
+  at: iso(ago as number),
+  action: action as string,
+  actor: actor as string | null,
+  target: target as string | null,
+  details: details as Record<string, string | null> | null,
+  ip: i === 5 ? "203.0.113.77" : "10.0.4.12",
+  userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_6) AppleWebKit/537.36 Chrome/131.0 Safari/537.36",
+}));
+
 export function resolveFixture(method: string, path: string): unknown {
   if (method !== "GET") return null; // mutations succeed with an empty body
 
@@ -1344,6 +1549,8 @@ export function resolveFixture(method: string, path: string): unknown {
     ];
   if (path === "/api/system/logs") return paged(systemLogs);
   if (path === "/api/system/status") return systemStatus;
+  if (path === "/api/system/audit") return paged(auditEntries);
+  if (path === "/api/system/audit/actions") return [...new Set(auditEntries.map((e) => e.action))].sort();
   if (path === "/api/apps") return apps;
   if (path === "/api/alerts/channels") return channels;
   if (path === "/api/alerts/rules") return rules;
@@ -1378,7 +1585,11 @@ export function resolveFixture(method: string, path: string): unknown {
     if (rest === "/retention") return appRetention;
     if (rest.startsWith("/http/")) return httpDetail;
     if (rest.startsWith("/traces/")) return trace;
-    if (rest === "/uptime" || rest === "/slos") return [];
+    if (rest === "/uptime") return uptimeChecks;
+    if (/^\/uptime\/[^/]+\/history$/.test(rest)) return uptimeHistory();
+    if (rest === "/slos") return slos;
+    const slo = /^\/slos\/([^/]+)$/.exec(rest);
+    if (slo) return sloDetails.find((x) => x.id === slo[1]);
 
     const group = /^\/exceptions\/([^/]+)$/.exec(rest);
     if (group) {

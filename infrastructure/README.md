@@ -1,7 +1,7 @@
 # Metriquee — Self-Hosted Telemetry Platform
 
 The **server side** of the `Metriquee.NetCore` agent: it ingests batched telemetry (HTTP requests,
-exceptions, runtime metrics, health) from instrumented apps, persists it, and serves it to a
+exceptions, logs, runtime metrics, health) and OpenTelemetry spans from instrumented apps, persists it, and serves it to a
 dashboard. This repo is the self-host infrastructure — an ingestion pipeline plus a query API, wired
 together with `docker compose`.
 
@@ -12,15 +12,17 @@ together with `docker compose`.
 | Area | Capability |
 |---|---|
 | **Request monitoring** | Per-request path / method / status / duration, request & response body capture (with header + JSON field masking), endpoint aggregation, overview KPIs. |
-| **Error tracking** | Exception capture and grouping, plus a full issue workflow — assign, resolve, ignore / snooze, comments, and **regression detection** (a resolved issue reopens when it recurs in a new release). |
+| **Error tracking** | Exception capture, grouped by type and the app's own stack frames, plus a full issue workflow — assign, resolve, ignore, comments, and **regression detection** (a resolved issue that occurs again becomes *regressed*). |
+| **Logs** | The app's `ILogger` entries, filterable and exportable; per-category log levels set from the dashboard reach the app without a restart. |
 | **Metrics** | Runtime metrics: CPU, working set, managed heap, GC gen0/1/2 counts, thread-pool stats, requests/sec. |
 | **Health** | Pluggable custom health checks (`IMetriqueeChecker`) with a worst-of rollup status per app. |
+| **Uptime & SLOs** | Per-app URL checks run by the worker (status, keyword, latency, TLS expiry) and SLOs over the app's own requests with an error budget and a fast-burn alert. |
 | **Search** | Elasticsearch full-text + filtered search over log events, with highlights. |
-| **Tracing** | Request correlation by `traceId` (HTTP events + exceptions for a request). |
+| **Tracing** | OpenTelemetry spans over OTLP (`/ingest/v1/traces`), shown as a waterfall with the HTTP events and exceptions of the same `traceId`. |
 | **Tagging** | `environment` / `release` / `host` carried end-to-end and filterable across every view. |
 | **Alerting** | Telegram + generic webhook channels, threshold and event-driven rules, cooldown, recovery notifications, history, and per-channel test send. |
 | **Multi-app** | App registry with per-app ingest keys and ready-to-paste connection strings. |
-| **Platform** | Operator login (email/password sessions), read-only Query API, self-hosted `docker compose` stack with a guided installer. |
+| **Platform** | Users with roles, email/password or OpenID Connect sign-in, API tokens, audit log, System status and System logs, per-app retention, backup/restore scripts, self-hosted `docker compose` stack with a guided installer. |
 
 ---
 
@@ -40,13 +42,14 @@ flowchart LR
 ```
 
 The ingest API is thin and fast (validate key → enqueue → `202`); persistence, body offload and
-indexing happen asynchronously in the worker. The query API is read-only.
+indexing happen asynchronously in the worker. The query API never writes telemetry; it reads it and
+keeps the settings operators change.
 
 | Component | Project | Responsibility |
 |---|---|---|
 | **Ingest API** | `Metriquee.IngestApi` | Authenticates the ingest `X-Api-Key`, accepts batches, publishes to RabbitMQ. |
 | **Worker Service** | `Metriquee.WorkerService` | Consumes batches; persists events to Mongo (bodies in `http_bodies`), indexes to Elasticsearch. |
-| **Query API** | `Metriquee.QueryApi` | Operator-authenticated read API for the dashboard (Mongo aggregates and bodies, Elasticsearch full-text search). |
+| **Query API** | `Metriquee.QueryApi` | Operator-authenticated API for the dashboard (Mongo aggregates and bodies, Elasticsearch full-text search, users, settings, audit log). |
 
 ---
 
@@ -100,7 +103,7 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 
 Open the dashboard at **http://localhost:8380**, create the first operator account (it becomes the superadmin; registration then closes), and click **Register
 app** to get a connection string — paste it into your app's `Metriquee:Sender:ConnectionString` (see
-the [agent package](../../Packages/metriquee-netcore/README.md)).
+the [.NET SDK](https://github.com/metriquee/metriquee-netcore#readme)).
 
 ### Production vs development
 

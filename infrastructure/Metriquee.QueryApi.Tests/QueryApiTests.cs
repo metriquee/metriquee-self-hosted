@@ -110,6 +110,30 @@ public class QueryApiTests(MongoFixture mongo)
     }
 
     [SkippableFact]
+    public async Task The_peak_is_never_below_the_last_minute_rate()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var now = DateTimeOffset.UtcNow;
+        var minute = new DateTimeOffset(now.Ticks - now.Ticks % TimeSpan.TicksPerMinute, TimeSpan.Zero);
+        var to = minute.AddSeconds(30);
+        var from = to.AddMinutes(-30);
+
+        // Rising traffic: 4 requests late in the previous calendar minute and 4 early in this one. The last
+        // 60 seconds hold all 8, while neither calendar minute holds more than 4.
+        var events = new List<HttpEventReadModel>();
+        for (var i = 0; i < 4; i++) events.Add(Http("/p", "GET", 200, 5, minute.AddSeconds(-20 + i), $"p{i}"));
+        for (var i = 0; i < 4; i++) events.Add(Http("/p", "GET", 200, 5, minute.AddSeconds(5 + i), $"q{i}"));
+        await ctx.Http().InsertManyAsync(events);
+
+        var client = await AuthedAsync(ctx);
+        var window = $"?from={Uri.EscapeDataString(from.ToString("o"))}&to={Uri.EscapeDataString(to.ToString("o"))}";
+        var overview = await client.GetFromJsonAsync<OverviewResponse>($"/api/apps/{AppId}/overview{window}", Json);
+        Assert.Equal(8 / 60.0, overview!.Http.RpsLastMinute, 6);
+        Assert.Equal(8 / 60.0, overview.Http.RpsPeak, 6);
+    }
+
+    [SkippableFact]
     public async Task Gc_series_count_collections_per_minute_per_process()
     {
         Skip.IfNot(mongo.Available, "Docker is not available.");

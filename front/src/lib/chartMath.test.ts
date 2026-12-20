@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeSeries, isolatedPoints, niceNum, withAlpha, xRange, yRange } from "./chartMath";
+import { describeSeries, isolatedPoints, niceNum, padLonePoint, withAlpha, xRange, yRange } from "./chartMath";
 
 describe("a series with a single point", () => {
   it("gets a real time axis around the point instead of an empty one", () => {
@@ -14,6 +14,21 @@ describe("a series with a single point", () => {
     expect(lo).toBe(0);
     expect(hi).toBeGreaterThan(42);
     expect(Number.isNaN(lo) || Number.isNaN(hi)).toBe(false);
+  });
+
+  it("gets an empty hour on each side, so uPlot can lay out the time axis", () => {
+    const { t, lines } = padLonePoint([1_700_000_000], [[42], [null]]);
+    expect(t).toEqual([1_699_996_400, 1_700_000_000, 1_700_003_600]);
+    expect(lines).toEqual([
+      [null, 42, null],
+      [null, null, null],
+    ]);
+    expect(isolatedPoints(lines[0])).toEqual([1]);
+  });
+
+  it("leaves longer series as they are", () => {
+    const series = { t: [1, 2], lines: [[1, 2]] };
+    expect(padLonePoint(series.t, series.lines)).toEqual(series);
   });
 
   it("is drawn as a dot", () => {

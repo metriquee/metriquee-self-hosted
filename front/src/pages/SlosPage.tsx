@@ -160,11 +160,11 @@ function SloDetail({ appId, id, onEdit }: { appId: string; id: string; onEdit?: 
               lines: [{ name: "Budget left", color: pal.accent, values: points.map((p) => p.budgetRemainingPercent) }],
             }}
           />
-          <div className={css.sloDetailText3}>Good requests per hour</div>
+          <div className={css.sloDetailText3}>Share of good requests, hour by hour (%)</div>
           <TimeChart
             min0={false}
             height={110}
-            title="Good requests per hour"
+            title="Share of good requests per hour"
             unit="%"
             data={{
               t: epochSeconds(points.map((p) => p.t)),

@@ -4,7 +4,7 @@
 import { useMemo } from "react";
 import uPlot from "uplot";
 import { useApp } from "../../lib/appContext";
-import { describeSeries, isolatedPoints, niceNum, withAlpha, xRange, yRange } from "../../lib/chartMath";
+import { describeSeries, isolatedPoints, niceNum, padLonePoint, withAlpha, xRange, yRange } from "../../lib/chartMath";
 import { cssVar } from "../../lib/format";
 import type { TimeSeries } from "../../lib/series";
 import { ErrorBoundary } from "../ErrorBoundary";
@@ -47,7 +47,13 @@ function Chart({ data, height, title, unit = "", area = false, min0 = true }: Ti
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [theme, look, unit, area, min0],
   );
-  const aligned = useMemo<uPlot.AlignedData>(() => [data.t, ...data.lines.map((l) => l.values)], [data]);
+  const aligned = useMemo<uPlot.AlignedData>(() => {
+    const padded = padLonePoint(
+      data.t,
+      data.lines.map((l) => l.values),
+    );
+    return [padded.t, ...padded.lines];
+  }, [data]);
   const label = describeSeries(title, data.lines, unit);
 
   const hasData = data.lines.some((l) => l.values.some((v) => v != null));

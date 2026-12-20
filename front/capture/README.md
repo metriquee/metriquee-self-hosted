@@ -7,7 +7,7 @@ which the top-level [README](../../README.md) embeds.
 npm run capture
 ```
 
-Output is 18 PNGs at **2880×1800** — 1440×900 CSS pixels at `deviceScaleFactor: 2`.
+Output is 21 PNGs at **2880×1800** — 1440×900 CSS pixels at `deviceScaleFactor: 2`.
 
 ## How it works
 
@@ -40,6 +40,7 @@ set `CHROME_PATH` to point somewhere specific.
 
 Add an entry to `SHOTS` in `capture.mjs`. A shot is a route plus an optional
 `type` step for inputs the page reads from local state rather than the URL
-(the search box is the only one today). Ids referenced by routes — the featured
+(the search box is the only one today) and an optional `click` step, a selector
+clicked before the shot (Uptime and SLOs open their first row with it). Ids referenced by routes — the featured
 request, trace and exception group — are exported from `fixtures.ts`; keep the
 two in sync or the run fails with a missing-fixture error.
