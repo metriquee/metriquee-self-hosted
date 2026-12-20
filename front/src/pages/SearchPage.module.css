@@ -127,12 +127,17 @@
   gap: 2px;
 }
 
+/* A fragment is up to 160 characters and the match can sit at its end (after the headers of a request,
+   say), so it wraps onto a second line instead of being cut off at the first. */
 .rowText {
   font-size: var(--fs-caption);
   color: var(--text-3);
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .rowRow {

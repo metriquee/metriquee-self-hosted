@@ -271,7 +271,8 @@ function Row({ h, onOpenTrace }: { h: SearchHit; onOpenTrace?: () => void }) {
         font: "inherit",
         textAlign: "left",
         display: "grid",
-        gridTemplateColumns: "70px 1fr auto",
+        // Wide enough for the badge and an HH:mm:ss.fff timestamp in the caption mono font.
+        gridTemplateColumns: "96px 1fr auto",
         gap: 12,
         alignItems: "start",
         padding: "11px 16px",
