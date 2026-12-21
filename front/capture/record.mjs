@@ -241,7 +241,11 @@ class Cdp {
 
   on(event, fn) {
     this.#listeners.set(event, [...(this.#listeners.get(event) ?? []), fn]);
-    return () => this.#listeners.set(event, (this.#listeners.get(event) ?? []).filter((f) => f !== fn));
+    return () =>
+      this.#listeners.set(
+        event,
+        (this.#listeners.get(event) ?? []).filter((f) => f !== fn),
+      );
   }
 
   once(event) {
@@ -342,9 +346,21 @@ function stage(cdp) {
     },
     async click() {
       await evaluate(cdp, `window.__rec && window.__rec.ripple(${pos.x}, ${pos.y})`);
-      await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: pos.x, y: pos.y, button: "left", clickCount: 1 });
+      await cdp.send("Input.dispatchMouseEvent", {
+        type: "mousePressed",
+        x: pos.x,
+        y: pos.y,
+        button: "left",
+        clickCount: 1,
+      });
       await sleep(70);
-      await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: pos.x, y: pos.y, button: "left", clickCount: 1 });
+      await cdp.send("Input.dispatchMouseEvent", {
+        type: "mouseReleased",
+        x: pos.x,
+        y: pos.y,
+        button: "left",
+        clickCount: 1,
+      });
       // A click can navigate: the new document gets a fresh cursor at the same spot.
       await sleep(60);
       await evaluate(cdp, `window.__rec && window.__rec.at(${pos.x}, ${pos.y})`).catch(() => {});
@@ -363,7 +379,14 @@ function stage(cdp) {
         const target = Math.round(dy * ease(i / steps));
         const delta = target - done;
         done = target;
-        if (delta) await cdp.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: pos.x, y: pos.y, deltaX: 0, deltaY: delta });
+        if (delta)
+          await cdp.send("Input.dispatchMouseEvent", {
+            type: "mouseWheel",
+            x: pos.x,
+            y: pos.y,
+            deltaX: 0,
+            deltaY: delta,
+          });
         await sleep(1000 / 60);
       }
     },
@@ -436,7 +459,11 @@ function ffmpeg(dir, ffArgs) {
     cmd === "ffmpeg"
       ? ffArgs
       : ["run", "--rm", "-v", `${dir}:/work`, "-w", "/work", "linuxserver/ffmpeg:latest", ...ffArgs];
-  const r = spawnSync(cmd, full, { cwd: dir, stdio: ["ignore", "ignore", "pipe"], env: { ...process.env, MSYS_NO_PATHCONV: "1" } });
+  const r = spawnSync(cmd, full, {
+    cwd: dir,
+    stdio: ["ignore", "ignore", "pipe"],
+    env: { ...process.env, MSYS_NO_PATHCONV: "1" },
+  });
   if (r.status !== 0) throw new Error(`ffmpeg failed: ${r.stderr?.toString().slice(-800)}`);
 }
 
@@ -444,10 +471,25 @@ async function encode(scene, theme, framesDir) {
   const base = `${scene.name}-${theme}`;
   ffmpeg(framesDir, [
     "-y",
-    "-f", "concat", "-safe", "0", "-i", "list.txt",
-    "-vf", `fps=${FPS},scale=2048:1280:flags=lanczos,format=yuv420p`,
-    "-c:v", "libx264", "-preset", "slow", "-crf", "21", "-tune", "animation",
-    "-movflags", "+faststart", "-an",
+    "-f",
+    "concat",
+    "-safe",
+    "0",
+    "-i",
+    "list.txt",
+    "-vf",
+    `fps=${FPS},scale=2048:1280:flags=lanczos,format=yuv420p`,
+    "-c:v",
+    "libx264",
+    "-preset",
+    "slow",
+    "-crf",
+    "21",
+    "-tune",
+    "animation",
+    "-movflags",
+    "+faststart",
+    "-an",
     `${base}.mp4`,
   ]);
   ffmpeg(framesDir, ["-y", "-i", "f00000.jpg", "-vf", "scale=2048:1280:flags=lanczos", "-q:v", "3", `${base}.jpg`]);
