@@ -63,6 +63,60 @@ export interface SsoSettings {
   updatedBy: string | null;
 }
 
+// MCP: AI assistants (Claude, ChatGPT, Cursor…) reading this instance.
+export interface McpInfo {
+  enabled: boolean;
+  url: string;
+}
+
+export interface McpTool {
+  name: string;
+  title: string;
+  write: boolean;
+  requiredRole: string;
+  enabled: boolean;
+}
+
+export interface McpSettings extends McpInfo {
+  tools: McpTool[];
+  allApps: boolean;
+  appIds: string[];
+  callsPerMinute: number;
+  maxRows: number;
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
+export interface McpSettingsBody {
+  enabled: boolean;
+  disabledTools: string[];
+  allApps: boolean;
+  appIds: string[];
+  callsPerMinute: number;
+  maxRows: number;
+}
+
+export interface McpConnection {
+  kind: "oauth" | "token"; // signed in through the consent page, or a personal API token
+  id: string;
+  email: string;
+  name: string;
+  redirectHost: string | null;
+  readOnly: boolean;
+  createdAt: string;
+  lastUsedAt: string | null;
+  expiresAt: string | null;
+}
+
+// What the consent page shows about an assistant asking to connect.
+export interface McpConsent {
+  clientName: string;
+  clientHost: string | null; // the site that vouches for the name; null: self-declared
+  redirectHost: string;
+  canWrite: boolean;
+  redirectUrl: string | null; // set: the request is not valid, the assistant is told there
+}
+
 // A personal API token (Settings → Account), without its value.
 export interface ApiToken {
   id: string;

@@ -53,7 +53,7 @@ public sealed class OperatorAuthFilter(OperatorSessionStore sessions, OperatorUs
         return await next(context);
     }
 
-    private static string? BearerToken(HttpRequest request)
+    internal static string? BearerToken(HttpRequest request)
     {
         var header = request.Headers[HeaderNames.Authorization].ToString();
         const string scheme = "Bearer ";

@@ -1,0 +1,131 @@
+.card {
+  padding: 6px 18px;
+  margin-bottom: 14px;
+}
+
+.title {
+  margin: 0;
+  padding: 14px 0;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-bold);
+}
+
+.section {
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+}
+
+.fieldset {
+  margin: 0;
+  padding-inline: 0;
+  border-width: 1px 0 0;
+}
+
+/* A legend sits on the border by default; floated, it is laid out like the other headings. */
+.fieldset > legend {
+  float: left;
+  width: 100%;
+}
+
+.heading {
+  padding: 0;
+  margin-bottom: 10px;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+}
+
+.text {
+  margin: 0 0 12px;
+  font-size: var(--fs-caption);
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.check,
+.tool {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-caption);
+}
+
+.check {
+  clear: both;
+  margin-bottom: 10px;
+}
+
+.tool {
+  padding: 4px 0;
+}
+
+.role {
+  color: var(--text-3);
+}
+
+.warning {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: var(--r-lg);
+  background: var(--warn-soft);
+  color: var(--warn-text);
+  font-size: var(--fs-caption);
+  line-height: 1.5;
+}
+
+.warning + div {
+  margin-bottom: 12px;
+}
+
+.tools {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+.toolsTitle {
+  margin-bottom: 4px;
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+}
+
+.apps {
+  padding-left: 24px;
+}
+
+.limits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.limit {
+  display: grid;
+  gap: 6px;
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+}
+
+.input {
+  width: 160px;
+  padding: 8px 10px;
+  font-size: var(--fs-caption);
+  box-sizing: border-box;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.save {
+  padding: 6px 12px;
+  font-size: var(--fs-caption);
+}
+
+.changed {
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+}

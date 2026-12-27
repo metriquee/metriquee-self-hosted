@@ -1,0 +1,36 @@
+.empty {
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+}
+
+.who {
+  min-width: 0;
+}
+
+.name {
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-medium);
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  margin-top: 3px;
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+
+.revoke {
+  flex-shrink: 0;
+  padding: 6px 10px;
+  font-size: var(--fs-caption);
+  color: var(--err-text);
+}

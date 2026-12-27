@@ -55,7 +55,8 @@ Infrastructure/
 │  ├─ Common/                                 # Cursor, TimeRange, StatusFilter, Paged, Pager, ApiResults
 │  ├─ Configuration/                          # Mongo/Operator/QueryLimits settings
 │  ├─ Endpoints/                              # QueryEndpoints, SelfHealthEndpoints, EndpointHelpers
-│  ├─ Models/Responses.cs                     # response DTOs
+│  ├─ Mcp/                                    # MCP server: tools, access, settings, OAuth store, limits
+│  ├─ Models/Responses.cs                     # response DTOs (McpModels.cs: the MCP ones)
 │  ├─ Reads/                                  # Agg + App/Http/Exception/Metrics/Health reads
 │  ├─ Storage/                                # MongoModule, MongoCollections, IndexInitializer, ReadModels, BodyStore
 │  └─ Program.cs · appsettings.json · Dockerfile · README.md
@@ -63,6 +64,7 @@ Infrastructure/
 ├─ Metriquee.QueryApi.Tests/                  # xUnit
    ├─ UnitTests.cs                            # parsing/cursor/appId (no Docker)
    ├─ IntegrationFixtures.cs                  # Mongo Testcontainer + WebApplicationFactory
+   ├─ McpTests.cs                             # MCP: OAuth, tools, scopes, limits, off by default
    └─ QueryApiTests.cs                        # auth, aggregation, trace, http list (skip w/o Docker)
 ├─ Metriquee.IngestApi.Tests/                 # real MongoDB + RabbitMQ: keys, limits, gzip, 503, log config
 └─ Metriquee.WorkerService.Tests/             # real MongoDB, RabbitMQ, Elasticsearch: storage, jobs, search
@@ -102,7 +104,7 @@ graph TD
     Agent["agent"] -->|":8380/ingest"| nginx["dashboard nginx :8380"]
     Browser["operator browser"] -->|":8380/ and /api"| nginx
     nginx -->|/ingest| ingest["ingest-api :8080"]
-    nginx -->|/api| query["query-api :8080"]
+    nginx -->|"/api, /mcp, /oauth"| query["query-api :8080"]
 
     ingest -->|publish| rabbitmq[("rabbitmq")]
     rabbitmq --> worker["worker-service"]

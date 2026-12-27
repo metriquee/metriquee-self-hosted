@@ -3,6 +3,7 @@ using Metriquee.QueryApi.Audit;
 using Metriquee.QueryApi.Auth;
 using Metriquee.QueryApi.Configuration;
 using Metriquee.QueryApi.Endpoints;
+using Metriquee.QueryApi.Mcp;
 using Metriquee.QueryApi.Reads;
 using Metriquee.QueryApi.Storage;
 using Metriquee.QueryApi;
@@ -91,6 +92,9 @@ builder.Services.AddScoped<StorageReads>();
 // Alerting: channel/rule stores, notification providers + dispatcher (powers the "send test" action).
 builder.Services.AddAlerting(builder.Configuration);
 
+// MCP for AI assistants (/mcp) with its OAuth server; off until a superadmin turns it on.
+builder.Services.AddMetriqueeMcp(builder.Configuration);
+
 // Behind the dashboard nginx. X-Forwarded-* is honoured only from trusted proxies (own Docker network +
 // TRUSTED_PROXIES), so client IP (sign-in limits), scheme (Secure cookie) and host cannot be faked.
 builder.Services.AddTrustedForwardedHeaders(builder.Configuration);
@@ -127,6 +131,8 @@ app.Use(async (context, next) =>
 
 // State-changing requests from another site are refused (backs up the SameSite=Strict session cookie).
 app.UseMiddleware<OriginCheckMiddleware>();
+// /mcp: 404 while MCP is off, then a Bearer token (OAuth or a personal API token).
+app.UseMiddleware<McpAccessMiddleware>();
 
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 
@@ -139,6 +145,9 @@ app.MapUserEndpoints();
 app.MapQueryEndpoints();
 app.MapUptimeSloEndpoints();
 app.MapExportEndpoints();
+app.MapMcpEndpoints();
+app.MapMcpOAuthEndpoints();
+app.MapMetriqueeMcp();
 
 app.Run();
 return 0;

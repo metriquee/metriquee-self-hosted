@@ -67,6 +67,11 @@ public static class AuditActions
 
     public const string ChannelSecretsViewed = "alert.channel_secrets_viewed";
 
+    public const string McpToolCall = "mcp.tool_call";
+    public const string McpSettingsChanged = "mcp.settings_changed";
+    public const string McpClientConnected = "mcp.client_connected";
+    public const string McpClientRevoked = "mcp.client_revoked";
+
     public static readonly IReadOnlyList<string> All =
     [
         Login, LoginFailed, Logout, Registered, PasswordChanged, SessionsRevoked, InviteAccepted, PasswordReset,
@@ -74,7 +79,8 @@ public static class AuditActions
         UserInvited, InviteCancelled, ResetLinkCreated, RoleChanged, UserDeactivated, UserReactivated, UserDeleted,
         AppCreated, AppDeleted, KeyCreated, KeyRevoked, RetentionChanged, RetentionDefaultsChanged,
         SsoSettingsChanged,
-        ChannelSecretsViewed
+        ChannelSecretsViewed,
+        McpSettingsChanged, McpClientConnected, McpClientRevoked, McpToolCall
     ];
 }
 
@@ -114,9 +120,11 @@ public sealed class AuditLog(IMongoDatabase database, ILogger<AuditLog> logger, 
                 userAgent.Length > MaxUserAgentLength ? userAgent[..MaxUserAgentLength] : userAgent,
             ExpireAt = now + Keep
         };
-        // A request made with a personal API token says so.
+        // A request made with a personal API token or by an AI assistant says so.
         if (op?.TokenName is { } tokenName)
             (entry.Details ??= [])["via"] = $"API token \"{tokenName}\"";
+        else if (op?.Via is { } via)
+            (entry.Details ??= [])["via"] = via;
 
         try
         {

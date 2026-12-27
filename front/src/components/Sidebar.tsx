@@ -89,6 +89,7 @@ export const Sidebar = forwardRef<HTMLElement, { appId: string | undefined; open
   const manage: NavItem[] = [
     { key: "apps", label: "Apps & API keys", icon: "apps", to: "/apps", match: (p) => p === "/apps" },
     { key: "alerts", label: "Alerts", icon: "bell", to: "/alerts", match: (p) => p === "/alerts" },
+    { key: "connect", label: "Connect AI", icon: "plug", to: "/connect", match: (p) => p === "/connect" },
     { key: "settings", label: "Settings", icon: "settings", to: "/settings", match: (p) => p === "/settings" },
     // The platform itself: superadmins only.
     ...(me?.role === "superadmin"

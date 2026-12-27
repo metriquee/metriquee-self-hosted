@@ -37,6 +37,7 @@ backend + deployment stack (`infrastructure/`), plus docs (`instructions/`).
 - **Alerting** — Telegram + webhook channels, threshold and event rules, cooldown, recovery, history.
 - **Tracing** — OpenTelemetry spans over OTLP shown as a waterfall next to the requests, exceptions and logs of the same W3C `traceId`.
 - **Tagging** — `environment` / `release` / `host` filters everywhere, plus the app's own user and tags on each request.
+- **AI assistants** — an MCP server on every instance (off by default): Claude, ChatGPT, Cursor and Claude Code can ask about your errors, logs, requests and traces, with OAuth or an API token.
 - **Operations** — users with viewer/admin/superadmin roles, single sign-on (OpenID Connect), API tokens, audit log, and a System status page that watches Metriquee itself.
 - **Truly self-hosted** — one `docker compose` stack with a guided installer; no data leaves your infra.
 
@@ -251,6 +252,7 @@ Everything is served on **one port, `METRIQUEE_PORT` (default 8380)**:
 | http://localhost:8380/ | Dashboard |
 | http://localhost:8380/api | Query API |
 | http://localhost:8380/ingest | Ingest API (apps send telemetry here) |
+| http://localhost:8380/mcp | MCP server for AI assistants (404 until it is turned on) |
 
 It is plain HTTP. For HTTPS put Caddy, nginx or Traefik in front: see
 [instructions/05-deployment.md](instructions/05-deployment.md). No other service publishes a host port in
@@ -268,6 +270,8 @@ writes a `.env` with random ones.
 - Roles (viewer, admin, superadmin) decide who may change what; sign-ins, user and key changes are
   kept in the audit log.
 - Apps are addressed by a fixed, non-secret `appId` (a GUID); ingest keys are stored hashed and shown once.
+- AI assistants (MCP) are off until a superadmin turns them on; each person signs in with their own account,
+  read-only by default, and every call is in the audit log.
 - Alerting secrets are encrypted at rest (AES-256-GCM) and shown masked; webhooks are HMAC-signed.
 
 ## Troubleshooting

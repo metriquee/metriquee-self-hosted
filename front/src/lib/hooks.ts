@@ -16,12 +16,19 @@ import type {
   AlertChannel,
   AlertHistoryEntry,
   AlertRule,
+  ApiToken,
+  AppRetention,
   AppSummary,
+  AuditEntry,
   AuthRequest,
   AuthResponse,
   AuthStatus,
-  CreatedKeyResponse,
+  ChannelSecrets,
+  ConnectionInfo,
   CreateChannelRequest,
+  CreatedApiToken,
+  CreatedKeyResponse,
+  CreatedLink,
   CreateRuleRequest,
   DeadLetterQueue,
   DimensionsResponse,
@@ -31,51 +38,49 @@ import type {
   HealthResponse,
   HttpDetail,
   HttpListItem,
+  HttpSeriesResponse,
   IngestKey,
+  InviteInfo,
+  IssueView,
+  JobView,
   LogEntry,
   LogLevelRule,
   LogLevelsConfig,
-  AppRetention,
-  JobView,
-  HttpSeriesResponse,
-  SearchSettings,
-  Retention,
-  IssueView,
+  McpConnection,
+  McpConsent,
+  McpInfo,
+  McpSettings,
+  McpSettingsBody,
   Me,
-  MetricsResponse,
   MetricSeriesName,
+  MetricsResponse,
+  OperatorRole,
+  OperatorUser,
   OverviewResponse,
   Paged,
   RegisterAppRequest,
   RegisterAppResponse,
+  Retention,
+  SearchHit,
+  SearchSettings,
+  SessionInfo,
+  Slo,
+  SloInput,
+  SsoSettings,
+  SsoStatus,
   StorageResponse,
   SystemLogEntry,
-  AuditEntry,
   SystemStatus,
-  SearchHit,
   TestChannelResult,
   TraceResponse,
   UpdateChannelRequest,
   UpdateIssueRequest,
   UpdateRuleRequest,
-  VersionResponse,
-  ConnectionInfo,
-  ChannelSecrets,
-  CreatedLink,
-  InviteInfo,
-  OperatorRole,
-  OperatorUser,
-  SessionInfo,
-  ApiToken,
-  Slo,
-  SloInput,
   UptimeCheck,
   UptimeCheckInput,
   UptimeHistory,
-  SsoSettings,
-  SsoStatus,
-  CreatedApiToken,
   UsersResponse,
+  VersionResponse,
 } from "./types";
 
 // Signs the dashboard in or out in the query cache: "me" is the session state, and everything else
@@ -247,6 +252,83 @@ export function useRevokeApiToken() {
   return useMutation({
     mutationFn: (id: string) => api.del<void>(`/api/auth/tokens/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["apiTokens"] }),
+  });
+}
+
+// ---- MCP (AI assistants) ----
+export function useMcpInfo() {
+  return useQuery({
+    queryKey: ["mcp"],
+    queryFn: ({ signal }) => api.get<McpInfo>("/api/mcp", undefined, signal),
+  });
+}
+
+export function useMcpSettings() {
+  return useQuery({
+    queryKey: ["mcp-settings"],
+    queryFn: ({ signal }) => api.get<McpSettings>("/api/settings/mcp", undefined, signal),
+  });
+}
+
+export function useSaveMcpSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: McpSettingsBody) => api.put<McpSettings>("/api/settings/mcp", body),
+    onSuccess: (saved) => {
+      qc.setQueryData(["mcp-settings"], saved);
+      qc.invalidateQueries({ queryKey: ["mcp"] });
+    },
+  });
+}
+
+// "all": everyone's connections (superadmins); "own": what the signed-in user connected.
+export function useMcpConnections(scope: "all" | "own") {
+  return useQuery({
+    queryKey: ["mcp-connections", scope],
+    queryFn: ({ signal }) =>
+      api.get<McpConnection[]>(
+        scope === "all" ? "/api/settings/mcp/connections" : "/api/mcp/connections",
+        undefined,
+        signal,
+      ),
+  });
+}
+
+export function useRevokeMcpConnection(scope: "all" | "own") {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ kind, id }: McpConnection) =>
+      api.del<void>(scope === "all" ? `/api/settings/mcp/connections/${kind}/${id}` : `/api/mcp/connections/${id}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["mcp-connections"] });
+      qc.invalidateQueries({ queryKey: ["apiTokens"] });
+    },
+  });
+}
+
+// `request` is the OAuth query the assistant opened the browser with.
+export function useMcpConsent(request: Record<string, string>) {
+  return useQuery({
+    queryKey: ["mcp-consent", request],
+    queryFn: ({ signal }) => api.get<McpConsent>("/api/oauth/consent", request, signal),
+    retry: false,
+  });
+}
+
+export function useDecideMcpConsent() {
+  return useMutation({
+    mutationFn: ({ request, ...choice }: { request: Record<string, string>; approve: boolean; readOnly: boolean }) =>
+      api.post<{ redirectUrl: string }>("/api/oauth/consent", {
+        ...choice,
+        clientId: request.client_id,
+        redirectUri: request.redirect_uri,
+        responseType: request.response_type,
+        codeChallenge: request.code_challenge,
+        codeChallengeMethod: request.code_challenge_method,
+        state: request.state,
+        scope: request.scope,
+        resource: request.resource,
+      }),
   });
 }
 

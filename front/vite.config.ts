@@ -22,6 +22,11 @@ export default defineConfig({
         // names another host, so a rewritten Host would break LAN access.
         changeOrigin: false,
       },
+      // The MCP endpoint and its sign-in live at the root, not under /api.
+      "^/(mcp$|oauth/|\\.well-known/oauth-)": {
+        target: process.env.VITE_DEV_API_TARGET ?? "http://localhost:5001",
+        changeOrigin: false,
+      },
     },
   },
 });

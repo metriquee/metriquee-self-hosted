@@ -11,6 +11,8 @@
 import type {
   AlertChannel,
   Span,
+  McpConnection,
+  McpSettings,
   SsoSettings,
   AlertHistoryEntry,
   AlertRule,
@@ -57,6 +59,8 @@ function makeRng(seed: number): () => number {
 
 const NOW = Date.now();
 const iso = (msAgo: number) => new Date(NOW - msAgo).toISOString();
+const MIN = 60_000;
+const HOUR = 60 * MIN;
 const pick = <T>(rng: () => number, xs: readonly T[]): T => xs[Math.floor(rng() * xs.length)];
 
 export const PRIMARY_APP = "payments-api";
@@ -1318,6 +1322,47 @@ const paged = <T>(items: T[]): Paged<T> => ({ items, nextCursor: null });
  * screenshot run does not exercise, which the mock surfaces as a 404 so a
  * missing fixture is visible rather than silently empty.
  */
+const mcpTool = (name: string, title: string, write = false) => ({
+  name,
+  title,
+  write,
+  requiredRole: write ? "admin" : "viewer",
+  enabled: true,
+});
+
+const mcpSettings: McpSettings = {
+  enabled: true,
+  url: "https://metriquee.example.com/mcp",
+  tools: [
+    mcpTool("list_apps", "List apps"),
+    mcpTool("list_exceptions", "List exceptions"),
+    mcpTool("search_logs", "Search logs"),
+    mcpTool("list_requests", "List requests"),
+    mcpTool("update_issue", "Update an issue", true),
+    mcpTool("set_log_level", "Change a log level", true),
+  ],
+  allApps: true,
+  appIds: [],
+  callsPerMinute: 60,
+  maxRows: 50,
+  updatedAt: iso(26 * HOUR),
+  updatedBy: "operator@example.com",
+};
+
+const mcpConnections: McpConnection[] = [
+  {
+    kind: "oauth",
+    id: "c1",
+    email: "operator@example.com",
+    name: "Claude",
+    redirectHost: "claude.ai",
+    readOnly: true,
+    createdAt: iso(26 * HOUR),
+    lastUsedAt: iso(HOUR / 15),
+    expiresAt: null,
+  },
+];
+
 const ssoSettings: SsoSettings = {
   enabled: false,
   displayName: "",
@@ -1333,9 +1378,6 @@ const ssoSettings: SsoSettings = {
 };
 
 // ---------------------------------------------------------------- uptime, SLOs, audit
-
-const MIN = 60_000;
-const HOUR = 60 * MIN;
 
 const uptimeChecks: UptimeCheck[] = [
   {
@@ -1541,6 +1583,9 @@ export function resolveFixture(method: string, path: string): unknown {
   if (path === "/api/auth/tokens") return [];
   if (path === "/api/auth/sso") return { enabled: false, displayName: null };
   if (path === "/api/settings/sso") return ssoSettings;
+  if (path === "/api/mcp") return { enabled: true, url: "https://metriquee.example.com/mcp" };
+  if (path === "/api/mcp/connections" || path === "/api/settings/mcp/connections") return mcpConnections;
+  if (path === "/api/settings/mcp") return mcpSettings;
   if (path === "/api/users") return { users: [], invites: [] };
   if (path === "/api/system/dead-letters")
     return [

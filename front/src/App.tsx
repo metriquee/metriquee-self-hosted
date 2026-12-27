@@ -25,12 +25,18 @@ import { SettingsPage } from "./pages/SettingsPage";
 import { SystemLogsPage } from "./pages/SystemLogsPage";
 import { AuditLogPage } from "./pages/AuditLogPage";
 import { SystemStatusPage } from "./pages/SystemStatusPage";
+import { ConnectPage } from "./pages/ConnectPage";
+import { McpConsentPage } from "./pages/McpConsentPage";
 import { LinkPage, linkTokenFromLocation } from "./pages/LinkPage";
+import { CONSENT_PATH, pendingConsent, rememberConsent } from "./lib/mcpConnect";
 import css from "./App.module.css";
 
 function RootRedirect() {
   const { data: apps } = useApps();
   const first = apps?.[0]?.appId;
+  // Single sign-on returns here: go on with the assistant that was waiting for the sign-in.
+  const pending = pendingConsent();
+  if (pending) return <Navigate to={pending} replace />;
   return <Navigate to={first ? `/apps/${first}/overview` : "/apps"} replace />;
 }
 
@@ -38,6 +44,10 @@ export function App() {
   const me = useMe();
   // A 401 on any API call means the session ended: back to sign-in.
   useEffect(() => onSignedOut(markSignedOut), []);
+  const signedOut = !me.isLoading && !me.data;
+  useEffect(() => {
+    if (signedOut) rememberConsent();
+  }, [signedOut]);
 
   // A one-time invite or reset link wins over everything, signed in or not.
   const linkToken = linkTokenFromLocation();
@@ -59,10 +69,12 @@ export function App() {
   return (
     <BrowserRouter>
       <Routes>
+        <Route path={CONSENT_PATH} element={<McpConsentPage />} />
         <Route element={<AppShell />}>
           <Route path="/" element={<RootRedirect />} />
           <Route path="/apps" element={<AppsPage />} />
           <Route path="/alerts" element={<AlertsPage />} />
+          <Route path="/connect" element={<ConnectPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/system" element={<SystemStatusPage />} />
           <Route path="/system/logs" element={<SystemLogsPage />} />
