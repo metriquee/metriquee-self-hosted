@@ -1547,7 +1547,21 @@ const sloDetails: Slo[] = [
 ];
 const slos: Slo[] = sloDetails.map((s) => ({ ...s, series: null }));
 
+// The MCP calls are the ones an assistant makes for "what broke in payments-api today?"
+// (the website's tour shows that question).
+const mcpCall = (tool: string, args: string | null, ago: number) => [
+  "mcp.tool_call",
+  "operator@example.com",
+  tool,
+  { client: "Claude", result: "ok", arguments: args },
+  ago,
+];
+
 const auditEntries: AuditEntry[] = [
+  mcpCall("search_events", "query=timeout, app=payments-api, last=24h", MIN),
+  mcpCall("get_exception_group", "groupId=npgsql-timeout-payments-insert, app=payments-api", 1.3 * MIN),
+  mcpCall("list_exceptions", "app=payments-api, last=24h", 1.6 * MIN),
+  mcpCall("list_apps", null, 2 * MIN),
   ["auth.login", "dana@example.com", "dana@example.com", { method: "sso" }, 4 * MIN],
   ["app.key_created", "dana@example.com", "payments-api", { key: "k-7f3a…", name: "CI deploy" }, 22 * MIN],
   ["app.retention_changed", "dana@example.com", "payments-api", { http: "14", exceptions: "90" }, 41 * MIN],
@@ -1564,18 +1578,21 @@ const auditEntries: AuditEntry[] = [
     2 * DAY,
   ],
   ["app.created", "operator@example.com", "checkout-web", { name: "checkout-web" }, 3 * DAY],
-].map(([action, actor, target, details, ago], i) => ({
-  id: `audit-${i}`,
-  at: iso(ago as number),
-  action: action as string,
-  actor: actor as string | null,
-  target: target as string | null,
-  details: details as Record<string, string | null> | null,
-  ip: i === 5 ? "203.0.113.77" : "10.0.4.12",
-  userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_6) AppleWebKit/537.36 Chrome/131.0 Safari/537.36",
-}));
+  ["mcp.client_connected", "operator@example.com", "Claude", { access: "read", returnsTo: "claude.ai" }, 26 * HOUR],
+]
+  .sort((a, b) => (a[4] as number) - (b[4] as number))
+  .map(([action, actor, target, details, ago], i) => ({
+    id: `audit-${i}`,
+    at: iso(ago as number),
+    action: action as string,
+    actor: actor as string | null,
+    target: target as string | null,
+    details: details as Record<string, string | null> | null,
+    ip: action === "auth.login_failed" ? "203.0.113.77" : "10.0.4.12",
+    userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_6) AppleWebKit/537.36 Chrome/131.0 Safari/537.36",
+  }));
 
-export function resolveFixture(method: string, path: string): unknown {
+export function resolveFixture(method: string, path: string, query?: Record<string, unknown>): unknown {
   if (method !== "GET") return null; // mutations succeed with an empty body
 
   if (path === "/api/auth/me") return { email: "operator@example.com", role: "superadmin" };
@@ -1594,7 +1611,8 @@ export function resolveFixture(method: string, path: string): unknown {
     ];
   if (path === "/api/system/logs") return paged(systemLogs);
   if (path === "/api/system/status") return systemStatus;
-  if (path === "/api/system/audit") return paged(auditEntries);
+  if (path === "/api/system/audit")
+    return paged(query?.action ? auditEntries.filter((e) => e.action.startsWith(`${query.action}.`)) : auditEntries);
   if (path === "/api/system/audit/actions") return [...new Set(auditEntries.map((e) => e.action))].sort();
   if (path === "/api/apps") return apps;
   if (path === "/api/alerts/channels") return channels;
