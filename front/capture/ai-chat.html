@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>AI assistant (tour scene)</title>
+    <!--
+      The website tour's "Ask your AI" scene (capture/record.mjs, scene "ai").
+      A plain chat window, not any vendor's app: one question about the fixture app
+      payments-api, the MCP tools an assistant calls for it (the same calls as the
+      mcp.tool_call entries in fixtures.ts), and an answer drawn only from fixture data.
+    -->
+    <link rel="stylesheet" href="/src/fonts.css" />
+    <link rel="stylesheet" href="/src/index.css" />
+    <script>
+      document.documentElement.dataset.theme = localStorage.getItem("metriquee.theme") || "light";
+    </script>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        background: var(--surface-2);
+        color: var(--text);
+        font-family: "Montserrat", system-ui, sans-serif;
+      }
+      .app {
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+        height: 100%;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 18px 32px;
+        border-bottom: 1px solid var(--border);
+        background: var(--surface);
+      }
+      header h1 {
+        margin: 0;
+        font-size: 17px;
+        font-weight: 600;
+      }
+      .connector {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 14px;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        color: var(--text-2);
+        font-size: 13px;
+      }
+      .connector b {
+        color: var(--text);
+        font-weight: 600;
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--ok);
+        box-shadow: 0 0 0 3px var(--ok-soft);
+      }
+      main {
+        overflow: hidden;
+        padding: 28px 0;
+      }
+      .thread {
+        display: flex;
+        flex-direction: column;
+        gap: 22px;
+        width: 920px;
+        margin: 0 auto;
+      }
+      .msg-user {
+        align-self: flex-end;
+        max-width: 70%;
+        padding: 12px 18px;
+        border-radius: 18px 18px 4px 18px;
+        background: var(--accent);
+        color: #fff;
+        font-size: 18px;
+        animation: rise 0.25s ease-out;
+      }
+      .msg-ai {
+        display: flex;
+        gap: 14px;
+        animation: rise 0.25s ease-out;
+      }
+      .avatar {
+        flex: none;
+        display: grid;
+        place-items: center;
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        color: var(--accent);
+      }
+      .body {
+        flex: 1;
+        min-width: 0;
+      }
+      .tools {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-bottom: 14px;
+      }
+      .tools:empty {
+        display: none;
+      }
+      .tool {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: fit-content;
+        padding: 7px 14px 7px 10px;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: var(--surface);
+        font-size: 14px;
+        color: var(--text-2);
+        animation: rise 0.2s ease-out;
+      }
+      .tool .src {
+        color: var(--text);
+        font-weight: 600;
+      }
+      .tool code {
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-size: 14px;
+        color: var(--accent);
+      }
+      .tool .args {
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-size: 13px;
+        color: var(--text-3);
+      }
+      .state {
+        display: grid;
+        place-items: center;
+        width: 16px;
+        height: 16px;
+      }
+      .spin {
+        width: 12px;
+        height: 12px;
+        border: 2px solid var(--border-2);
+        border-top-color: var(--accent);
+        border-radius: 50%;
+        animation: spin 0.7s linear infinite;
+      }
+      .check {
+        color: var(--ok);
+      }
+      .answer {
+        font-size: 17.5px;
+        line-height: 1.6;
+      }
+      .answer p {
+        margin: 0 0 10px;
+      }
+      .answer ol {
+        margin: 0 0 10px;
+        padding-left: 22px;
+      }
+      .answer li {
+        margin-bottom: 6px;
+      }
+      .answer code {
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-size: 15px;
+        padding: 1px 5px;
+        border-radius: 5px;
+        background: var(--surface-3);
+      }
+      .w {
+        opacity: 0;
+        transition: opacity 0.18s ease;
+      }
+      .w.on {
+        opacity: 1;
+      }
+      .thinking {
+        display: inline-flex;
+        gap: 5px;
+        padding: 10px 0;
+      }
+      .thinking i {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--text-3);
+        animation: blink 1s infinite;
+      }
+      .thinking i:nth-child(2) {
+        animation-delay: 0.15s;
+      }
+      .thinking i:nth-child(3) {
+        animation-delay: 0.3s;
+      }
+      form {
+        display: flex;
+        gap: 10px;
+        width: 920px;
+        margin: 0 auto 26px;
+        padding: 8px 8px 8px 20px;
+        border: 1px solid var(--border-2);
+        border-radius: 16px;
+        background: var(--surface);
+        box-shadow: var(--shadow);
+      }
+      input {
+        flex: 1;
+        border: 0;
+        outline: 0;
+        background: transparent;
+        color: var(--text);
+        font: inherit;
+        font-size: 18px;
+      }
+      input:focus,
+      input:focus-visible {
+        outline: none !important;
+        box-shadow: none !important;
+      }
+      input::placeholder {
+        color: var(--text-3);
+      }
+      button {
+        display: grid;
+        place-items: center;
+        width: 42px;
+        height: 42px;
+        border: 0;
+        border-radius: 12px;
+        background: var(--accent);
+        color: #fff;
+        cursor: pointer;
+      }
+      @keyframes rise {
+        from {
+          opacity: 0;
+          transform: translateY(6px);
+        }
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @keyframes blink {
+        50% {
+          opacity: 0.25;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <header>
+        <h1>AI assistant</h1>
+        <span class="connector"><span class="dot"></span><b>Metriquee</b> connected · read only</span>
+      </header>
+      <main><div class="thread" id="thread"></div></main>
+      <form id="ask" autocomplete="off">
+        <input id="q" placeholder="Ask about your apps…" aria-label="Question" />
+        <button type="submit" aria-label="Send">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+            <path d="M12 19V5M5 12l7-7 7 7" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+      </form>
+    </div>
+    <script type="module">
+      const thread = document.getElementById("thread");
+      const main = thread.parentElement;
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const follow = () => (main.scrollTop = main.scrollHeight);
+
+      // The calls match the mcp.tool_call entries of fixtures.ts.
+      const CALLS = [
+        ["list_apps", ""],
+        ["list_exceptions", "app=payments-api, last=24h"],
+        ["get_exception_group", "npgsql-timeout-payments-insert"],
+        ["search_events", "query=timeout"],
+      ];
+      // Every fact here is in the fixtures: the two top issues of payments-api and the
+      // postgres health report the search finds.
+      const ANSWER = `
+        <p>Two issues stand out in payments-api over the last 24 hours:</p>
+        <ol>
+          <li><b>Npgsql.NpgsqlException</b>, 1.3k events, still open. Inserts into payments time out while
+            reading from Postgres (<code>PaymentRepository.cs</code> line 88), on <code>POST /api/v1/payments</code>
+            and <code>/payouts</code>.</li>
+          <li><b>HttpRequestException</b>, 612 events, regressed. api.stripe.com refuses connections on
+            <code>POST /api/v1/webhooks/stripe</code>.</li>
+        </ol>
+        <p>The search points at the database: the postgres health check reports its connection pool
+          saturated (198 of 200).</p>`;
+
+      const CHECK =
+        '<svg class="check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      const SPARK =
+        '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 6.6L21 11l-6.8 2.4L12 20l-2.2-6.6L3 11l6.8-2.4z"/></svg>';
+
+      // Wraps every word of the answer in a span so it can appear word by word.
+      function words(root) {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        const nodes = [];
+        while (walker.nextNode()) nodes.push(walker.currentNode);
+        const out = [];
+        for (const node of nodes) {
+          const parts = node.textContent.replace(/\s+/g, " ").split(/(\s)/);
+          const frag = document.createDocumentFragment();
+          for (const part of parts) {
+            if (part === "" || part === " ") {
+              if (part) frag.append(" ");
+              continue;
+            }
+            const span = document.createElement("span");
+            span.className = "w";
+            span.textContent = part;
+            frag.append(span);
+            out.push(span);
+          }
+          node.replaceWith(frag);
+        }
+        return out;
+      }
+
+      async function answer(question) {
+        const user = document.createElement("div");
+        user.className = "msg-user";
+        user.textContent = question;
+        thread.append(user);
+        await sleep(450);
+
+        const ai = document.createElement("div");
+        ai.className = "msg-ai";
+        ai.innerHTML = `<div class="avatar">${SPARK}</div><div class="body"><div class="tools"></div><div class="thinking"><i></i><i></i><i></i></div></div>`;
+        thread.append(ai);
+        follow();
+        const tools = ai.querySelector(".tools");
+        await sleep(650);
+        ai.querySelector(".thinking").remove();
+
+        for (const [name, args] of CALLS) {
+          const row = document.createElement("div");
+          row.className = "tool";
+          row.innerHTML = `<span class="state"><span class="spin"></span></span><span class="src">Metriquee</span><code>${name}</code>${args ? `<span class="args">${args}</span>` : ""}`;
+          tools.append(row);
+          follow();
+          await sleep(520);
+          row.querySelector(".state").innerHTML = CHECK;
+          await sleep(120);
+        }
+
+        const body = document.createElement("div");
+        body.className = "answer";
+        body.innerHTML = ANSWER;
+        ai.querySelector(".body").append(body);
+        const spans = words(body);
+        for (const span of spans) {
+          span.classList.add("on");
+          follow();
+          await sleep(38);
+        }
+      }
+
+      let done;
+      window.__chat = { done: new Promise((r) => (done = r)) };
+      document.getElementById("ask").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const input = document.getElementById("q");
+        const question = input.value.trim();
+        if (!question) return;
+        input.value = "";
+        await answer(question);
+        done();
+      });
+    </script>
+  </body>
+</html>

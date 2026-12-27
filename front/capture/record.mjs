@@ -171,6 +171,27 @@ const SCENES = [
       await s.wait(1200);
     },
   },
+  {
+    // Not a dashboard page: capture/ai-chat.html, a plain chat window where an assistant answers
+    // from Metriquee over MCP (fixture data only).
+    name: "ai",
+    path: "/capture/ai-chat.html",
+    // The empty chat says nothing: the poster is the finished answer.
+    poster: "last",
+    async play(s) {
+      await s.wait(500);
+      await s.moveTo({ selector: "#q", fx: 0.2 }, 900);
+      await s.click();
+      await s.wait(200);
+      await s.type("What broke in payments-api today?", 55);
+      await s.wait(250);
+      await s.moveTo({ selector: "button[type=submit]" }, 600);
+      await s.click();
+      await s.moveTo({ point: [1080, 560] }, 1200);
+      await s.until("window.__chat.done");
+      await s.wait(1600);
+    },
+  },
 ];
 
 /* --------------------------------------------------------------- the cursor */
@@ -365,6 +386,10 @@ function stage(cdp) {
       await sleep(60);
       await evaluate(cdp, `window.__rec && window.__rec.at(${pos.x}, ${pos.y})`).catch(() => {});
     },
+    // Waits for a promise the page exposes (expression evaluated in the page).
+    async until(expression) {
+      await evaluate(cdp, `Promise.resolve(${expression}).then(() => true)`);
+    },
     async type(text, perChar) {
       for (const ch of text) {
         await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", text: ch, key: ch, unmodifiedText: ch });
@@ -467,7 +492,7 @@ function ffmpeg(dir, ffArgs) {
   if (r.status !== 0) throw new Error(`ffmpeg failed: ${r.stderr?.toString().slice(-800)}`);
 }
 
-async function encode(scene, theme, framesDir) {
+async function encode(scene, theme, framesDir, frames) {
   const base = `${scene.name}-${theme}`;
   ffmpeg(framesDir, [
     "-y",
@@ -492,7 +517,8 @@ async function encode(scene, theme, framesDir) {
     "-an",
     `${base}.mp4`,
   ]);
-  ffmpeg(framesDir, ["-y", "-i", "f00000.jpg", "-vf", "scale=2048:1280:flags=lanczos", "-q:v", "3", `${base}.jpg`]);
+  const poster = scene.poster === "last" ? `f${String(frames - 1).padStart(5, "0")}.jpg` : "f00000.jpg";
+  ffmpeg(framesDir, ["-y", "-i", poster, "-vf", "scale=2048:1280:flags=lanczos", "-q:v", "3", `${base}.jpg`]);
   const { copyFile } = await import("node:fs/promises");
   await copyFile(join(framesDir, `${base}.mp4`), join(OUT_DIR, `${base}.mp4`));
   await copyFile(join(framesDir, `${base}.jpg`), join(OUT_DIR, `${base}.jpg`));
@@ -586,7 +612,7 @@ async function main() {
         if (ONLY && !ONLY.has(scene.name)) continue;
         const dir = join(work, `${scene.name}-${theme}`);
         const { frames, seconds } = await recordScene(cdp, scene, theme, dir);
-        await encode(scene, theme, dir);
+        await encode(scene, theme, dir, frames);
         console.log(`video   : ${scene.name}-${theme}.mp4  ${seconds.toFixed(1)} s, ${frames} frames`);
       }
       await cdp.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: themeScript.identifier });
