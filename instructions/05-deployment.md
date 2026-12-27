@@ -256,6 +256,7 @@ container's nginx routes it:
 | `/` | the dashboard (static SPA) |
 | `/api/` | the Query API |
 | `/ingest/` | the ingest API, with the `/ingest` prefix stripped |
+| `/mcp`, `/oauth/`, `/.well-known/oauth-*` | the Query API: the MCP server and its sign-in ([AI assistants](#ai-assistants-mcp)) |
 
 Connection strings handed to apps therefore look like `http(s)://<key>@<host>:<port>/ingest`. The
 Query API builds them from the address the operator opened the dashboard on, so they are right for
@@ -593,7 +594,7 @@ Any other value stops the services at start with a message naming the setting. A
 #### Audit log
 
 Superadmins see **Audit log** (`/system/audit`): sign-ins (failed ones too, with the reason and IP), account and
-role changes, apps, API keys, retention changes and alert-channel secret reveals, kept **one year** in Mongo
+role changes, apps, API keys, retention changes, alert-channel secret reveals and everything AI assistants do, kept **one year** in Mongo
 (`audit_log`). Filter by period (up to a year), action group and the person's email.
 
 #### System logs in the dashboard
@@ -649,6 +650,7 @@ Before you give the address to anyone:
       for apps whose bodies nobody needs to search ([Data at rest](#data-at-rest)).
 - [ ] **Alerts** about Metriquee itself, and an uptime check on the dashboard URL from outside.
 - [ ] The **audit log** (`/system/audit`) reviewed now and then.
+- [ ] **AI assistants (MCP)** left off unless someone uses them; if on, only the apps and tools you need.
 
 ### Data at rest
 
@@ -747,6 +749,33 @@ Authentik…) under **Settings → Single sign-on**. SAML is not supported.
 
 Accounts are matched by email; providers that report `email_verified` must have verified it. The flow is the
 authorization code flow with PKCE, and the sign-in is recorded in the audit log with method `sso`.
+
+### AI assistants (MCP)
+
+Every instance has an MCP server (Streamable HTTP) at `<your Metriquee address>/mcp`. It is **off by default**
+and answers 404 until a superadmin turns it on under **Settings → AI assistants (MCP)**. `MCP_ENABLED=true` in
+`.env` starts a new install with it on; once the card has been saved, the card decides.
+
+What an assistant reads goes to the provider of its model. That includes log messages, exception text and
+request details of the apps you open to it, so choose the apps in the card.
+
+- **Connecting.** The **Connect AI** page (`/connect`) has the URL to copy and the steps for Claude, ChatGPT,
+  Cursor and Claude Code. Claude and ChatGPT connect from their provider's servers, so they need an `https`
+  address that is reachable from the internet; Cursor and Claude Code run on your computer and also work with a
+  local address.
+- **Signing in.** OAuth with the person's own Metriquee account (single sign-on included), where they choose
+  **Read only** (preselected) or, as an admin, **Read and make changes**. Clients without OAuth can send a
+  personal API token as `Authorization: Bearer <token>`. Session cookies are not accepted on `/mcp`.
+- **What it can do.** Read tools cover apps, exceptions, logs, search, requests, traces, endpoints, metrics,
+  health, uptime, SLOs and alert history. Three tools make changes: updating an issue, commenting on it and
+  setting a log level. A read-only connection acts as a viewer. Users, keys, tokens, channel secrets, app
+  deletion and retention cannot be reached.
+- **The card** switches single tools off, limits the apps, the calls per minute for each person and the rows
+  in an answer, and lists the connected clients with a **Disconnect** button.
+- **Activity.** Connections, settings changes and every call are in the audit log, group `mcp`.
+
+A connection ends after 60 days without use. The proxy in front must pass `/mcp`, `/oauth/` and
+`/.well-known/` through and keep the original host and scheme, because the sign-in addresses are built from them.
 
 ### Traces from OpenTelemetry (OTLP)
 
