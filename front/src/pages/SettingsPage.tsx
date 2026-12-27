@@ -2,6 +2,7 @@ import { QUERY_API_BASE } from "../lib/auth";
 import { useConnection, useRole, useVersion } from "../lib/hooks";
 import { UsersCard } from "../components/UsersCard";
 import { SsoCard } from "../components/SsoCard";
+import { McpCard } from "../components/McpCard";
 import { AccountCard } from "../components/AccountCard";
 import { DeadLettersCard } from "../components/DeadLettersCard";
 import { StorageCard } from "../components/StorageCard";
@@ -24,6 +25,7 @@ export function SettingsPage() {
       <AccountCard />
       {isSuperAdmin && <UsersCard />}
       {isSuperAdmin && <SsoCard />}
+      {isSuperAdmin && <McpCard />}
       {canEdit && <DeadLettersCard />}
 
       <StorageCard />

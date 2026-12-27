@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 import { useAuditLog, useRole, type AuditFilters } from "../lib/hooks";
 import { fmtDateTime, fmtNum } from "../lib/format";
 import { useDebounced } from "../lib/useDebounced";
@@ -9,7 +9,7 @@ import { Card, EmptyState, ProblemBanner, Segmented, Skeleton } from "../compone
 import css from "./AuditLogPage.module.css";
 
 const PERIODS: Record<string, number> = { "24h": 1, "7d": 7, "30d": 30, "90d": 90, "1y": 365 };
-const GROUPS = ["All", "auth", "user", "app", "settings", "alert"];
+const GROUPS = ["All", "auth", "user", "app", "settings", "alert", "mcp"];
 
 // Plain words for the stored action names.
 const ACTION_LABELS: Record<string, string> = {
@@ -38,6 +38,10 @@ const ACTION_LABELS: Record<string, string> = {
   "settings.retention_defaults_changed": "Default retention changed",
   "settings.sso_changed": "SSO settings changed",
   "alert.channel_secrets_viewed": "Channel secrets viewed",
+  "mcp.tool_call": "AI assistant call",
+  "mcp.settings_changed": "AI assistant settings changed",
+  "mcp.client_connected": "AI assistant connected",
+  "mcp.client_revoked": "AI assistant disconnected",
 };
 
 function actionLabel(action: string): string {
@@ -55,7 +59,9 @@ function actionColor(action: string): string {
 export function AuditLogPage() {
   const { role, isSuperAdmin } = useRole();
   const [period, setPeriod] = useState("7d");
-  const [group, setGroup] = useState("All");
+  // Settings links here with ?action=mcp for what AI assistants did.
+  const [params] = useSearchParams();
+  const [group, setGroup] = useState(() => GROUPS.find((g) => g === params.get("action")) ?? "All");
   const [actorInput, setActorInput] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const actor = useDebounced(actorInput.trim());
