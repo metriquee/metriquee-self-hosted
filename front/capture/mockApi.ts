@@ -31,8 +31,8 @@ export function buildUrl(path: string, _query?: Query): string {
 // The app renders past the AuthGate because GET /api/auth/me answers with the
 // fixture operator (see fixtures.ts); there is no client-side token to seed.
 
-function respond<T>(method: string, path: string): Promise<T> {
-  const data = resolveFixture(method, path);
+function respond<T>(method: string, path: string, query?: Query): Promise<T> {
+  const data = resolveFixture(method, path, query);
   if (data === undefined) {
     return Promise.reject(new ApiError(404, "No fixture", `capture/fixtures.ts has no entry for ${method} ${path}`));
   }
@@ -42,7 +42,7 @@ function respond<T>(method: string, path: string): Promise<T> {
 }
 
 export const api = {
-  get: <T>(path: string, _query?: Query, _signal?: AbortSignal) => respond<T>("GET", path),
+  get: <T>(path: string, query?: Query, _signal?: AbortSignal) => respond<T>("GET", path, query),
   post: <T>(path: string, _body?: unknown, _signal?: AbortSignal) => respond<T>("POST", path),
   put: <T>(path: string, _body?: unknown, _signal?: AbortSignal) => respond<T>("PUT", path),
   patch: <T>(path: string, _body?: unknown, _signal?: AbortSignal) => respond<T>("PATCH", path),
