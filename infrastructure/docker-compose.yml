@@ -307,6 +307,9 @@ services:
       # e.g. http://192.168.1.50:8380/ingest. Set INGEST_BASE_URL only when apps must reach
       # ingest at a different address than operators reach the dashboard.
       Ingest__BaseUrl: "${INGEST_BASE_URL:-}"
+      # MCP server for AI assistants (Claude, ChatGPT, Cursor). Off by default; a superadmin can
+      # also turn it on in Settings, and once saved there the dashboard's value wins.
+      Mcp__Enabled: "${MCP_ENABLED:-false}"
       # Extra proxies (IPs/CIDRs) allowed to set X-Forwarded-*; the Docker network is trusted already.
       TrustedProxies: "${TRUSTED_PROXIES:-}"
       # A login session ends after 24 hours without activity and at most 7 days after sign-in:

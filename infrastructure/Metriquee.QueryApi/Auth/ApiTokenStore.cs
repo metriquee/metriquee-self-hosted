@@ -24,6 +24,9 @@ public sealed class ApiTokenDocument
     public DateTime? ExpiresAt { get; set; }
 
     public DateTime? LastUsedAt { get; set; }
+
+    /// <summary>The last use by an AI assistant through <c>/mcp</c>; null when never used there.</summary>
+    public DateTime? McpLastUsedAt { get; set; }
 }
 
 /// <summary>The token behind a request.</summary>
@@ -73,8 +76,11 @@ public sealed class ApiTokenStore(IMongoDatabase database)
         return (doc, token);
     }
 
-    /// <summary>The unexpired token for a raw value, or null. Notes the last use at most once a minute.</summary>
-    public async Task<ApiTokenPrincipal?> ResolveAsync(string token, CancellationToken ct)
+    /// <summary>
+    ///     The unexpired token for a raw value, or null. Notes the last use at most once a minute;
+    ///     <paramref name="mcp" />: the use is through the MCP endpoint, noted separately.
+    /// </summary>
+    public async Task<ApiTokenPrincipal?> ResolveAsync(string token, CancellationToken ct, bool mcp = false)
     {
         var hash = Hash(token);
         var now = DateTime.UtcNow;
@@ -82,9 +88,13 @@ public sealed class ApiTokenStore(IMongoDatabase database)
             .FirstOrDefaultAsync(ct);
         if (doc is null) return null;
 
-        if (doc.LastUsedAt is null || now - doc.LastUsedAt >= TouchInterval)
-            await _collection.UpdateOneAsync(t => t.TokenHash == hash,
-                Builders<ApiTokenDocument>.Update.Set(t => t.LastUsedAt, now), cancellationToken: ct);
+        var touched = mcp ? doc.McpLastUsedAt : doc.LastUsedAt;
+        if (touched is null || now - touched >= TouchInterval)
+        {
+            var update = Builders<ApiTokenDocument>.Update.Set(t => t.LastUsedAt, now);
+            if (mcp) update = update.Set(t => t.McpLastUsedAt, now);
+            await _collection.UpdateOneAsync(t => t.TokenHash == hash, update, cancellationToken: ct);
+        }
 
         return new ApiTokenPrincipal(doc.Id, doc.Email, doc.Name, doc.ReadOnly);
     }
@@ -96,6 +106,20 @@ public sealed class ApiTokenStore(IMongoDatabase database)
         return await _collection.Find(t => t.Email == email && (t.ExpiresAt == null || t.ExpiresAt > now))
             .SortByDescending(t => t.CreatedAt).ToListAsync(ct);
     }
+
+    /// <summary>Unexpired tokens that an AI assistant has used, newest first; of one operator when given.</summary>
+    public async Task<IReadOnlyList<ApiTokenDocument>> ListUsedWithMcpAsync(string? email, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        var f = Builders<ApiTokenDocument>.Filter;
+        var filter = f.Ne(t => t.McpLastUsedAt, null) & (f.Eq(t => t.ExpiresAt, null) | f.Gt(t => t.ExpiresAt, now));
+        if (email is not null) filter &= f.Eq(t => t.Email, email);
+        return await _collection.Find(filter).SortByDescending(t => t.CreatedAt).Limit(500).ToListAsync(ct);
+    }
+
+    /// <summary>Deletes a token that was used with MCP, whoever owns it (superadmin, MCP settings).</summary>
+    public async Task<ApiTokenDocument?> RevokeUsedWithMcpAsync(string id, CancellationToken ct) =>
+        await _collection.FindOneAndDeleteAsync(t => t.Id == id && t.McpLastUsedAt != null, cancellationToken: ct);
 
     /// <summary>Deletes one of the operator's tokens. Null when there is none; else the deleted token.</summary>
     public async Task<ApiTokenDocument?> RevokeAsync(string email, string id, CancellationToken ct) =>

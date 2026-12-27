@@ -4,8 +4,10 @@ namespace Metriquee.QueryApi.Auth;
 ///     The authenticated operator for the current request. <see cref="OperatorAuthFilter" /> resolves it from
 ///     the session and the account (so a role change applies to the very next request) and stashes it in
 ///     <c>HttpContext.Items</c>, so handlers behind the filter can attribute writes and check the role.
+///     <see cref="Via" /> names the AI assistant that acts for the operator, for the audit log.
 /// </summary>
-public sealed record OperatorContext(string Email, string Role, string SessionId, string? TokenName = null)
+public sealed record OperatorContext(string Email, string Role, string SessionId, string? TokenName = null,
+    string? Via = null)
 {
     public const string ItemsKey = "metriquee.operator";
 }

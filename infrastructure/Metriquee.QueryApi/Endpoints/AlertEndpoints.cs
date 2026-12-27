@@ -209,28 +209,34 @@ internal static class AlertEndpoints
             if (!TryApp(registry, appId, out var resolved, out var appError)) return appError;
             if (!TryRange(from, to, limits.Value, out var range, out var rangeError)) return rangeError;
 
-            DateTime? beforeFiredAt = null;
-            string? beforeId = null;
-            if (TryDecodeHistoryCursor(cursor, out var cf, out var cid))
-            {
-                beforeFiredAt = cf;
-                beforeId = cid;
-            }
-
-            var take = ResolveLimit(limit, limits.Value);
-            var rows = (await store.ListForAppAsync(resolved.AppId, range.From.UtcDateTime, range.To.UtcDateTime,
-                beforeFiredAt, beforeId, take + 1, ct)).ToList();
-
-            string? next = null;
-            if (rows.Count > take)
-            {
-                rows = rows.Take(take).ToList();
-                var last = rows[^1];
-                next = EncodeHistoryCursor(last.FiredAt, last.Id);
-            }
-
-            return Results.Ok(new Paged<AlertHistoryView>(rows.Select(MapHistory).ToList(), next));
+            return Results.Ok(await HistoryPageAsync(store, resolved.AppId, range, cursor,
+                ResolveLimit(limit, limits.Value), ct));
         }).RequireRole(OperatorRoles.Admin);
+    }
+
+    internal static async Task<Paged<AlertHistoryView>> HistoryPageAsync(AlertHistoryStore store, string appId,
+        TimeRange range, string? cursor, int take, CancellationToken ct)
+    {
+        DateTime? beforeFiredAt = null;
+        string? beforeId = null;
+        if (TryDecodeHistoryCursor(cursor, out var cf, out var cid))
+        {
+            beforeFiredAt = cf;
+            beforeId = cid;
+        }
+
+        var rows = (await store.ListForAppAsync(appId, range.From.UtcDateTime, range.To.UtcDateTime,
+            beforeFiredAt, beforeId, take + 1, ct)).ToList();
+
+        string? next = null;
+        if (rows.Count > take)
+        {
+            rows = rows.Take(take).ToList();
+            var last = rows[^1];
+            next = EncodeHistoryCursor(last.FiredAt, last.Id);
+        }
+
+        return new Paged<AlertHistoryView>(rows.Select(MapHistory).ToList(), next);
     }
 
     private static async Task<IResult> CreateRule(

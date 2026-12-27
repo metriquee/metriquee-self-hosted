@@ -26,15 +26,7 @@ public static class UptimeSloEndpoints
             CancellationToken ct) =>
         {
             if (apps.ByAppId(appId) is null) return NoApp(appId);
-            var now = DateTime.UtcNow;
-            var checks = await store.ListAsync(appId, ct);
-            var day = await store.UptimePercentAsync(appId, now.AddDays(-1), ct);
-            var week = await store.UptimePercentAsync(appId, now.AddDays(-7), ct);
-            var month = await store.UptimePercentAsync(appId, now.AddDays(-30), ct);
-            double? Pct(Dictionary<string, (double Percent, long Runs)> d, string id) =>
-                d.TryGetValue(id, out var v) ? v.Percent : null;
-            return Results.Ok(checks.Select(c => UptimeCheckView.From(c, Pct(day, c.Id), Pct(week, c.Id), Pct(month, c.Id)))
-                .ToList());
+            return Results.Ok(await UptimeViewsAsync(store, appId, ct));
         });
 
         api.MapPost("/uptime", async Task<IResult> (string appId, UptimeCheckRequest? request, HttpContext http,
@@ -195,11 +187,25 @@ public static class UptimeSloEndpoints
         s.UpdatedBy = http.RequireOperator().Email;
     }
 
+    /// <summary>An app's checks with their uptime over the last day, week and month.</summary>
+    internal static async Task<List<UptimeCheckView>> UptimeViewsAsync(UptimeStore store, string appId,
+        CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        var checks = await store.ListAsync(appId, ct);
+        var day = await store.UptimePercentAsync(appId, now.AddDays(-1), ct);
+        var week = await store.UptimePercentAsync(appId, now.AddDays(-7), ct);
+        var month = await store.UptimePercentAsync(appId, now.AddDays(-30), ct);
+        double? Pct(Dictionary<string, (double Percent, long Runs)> d, string id) =>
+            d.TryGetValue(id, out var v) ? v.Percent : null;
+        return checks.Select(c => UptimeCheckView.From(c, Pct(day, c.Id), Pct(week, c.Id), Pct(month, c.Id))).ToList();
+    }
+
     /// <summary>
     ///     An SLO over its window: compliance, budget left and the burn rate over the last hour; with
     ///     <paramref name="series" />, the budget left after each hour of the window (the error budget chart).
     /// </summary>
-    private static async Task<SloView> StatusAsync(SloStore store, SloDocument slo, bool series, CancellationToken ct)
+    internal static async Task<SloView> StatusAsync(SloStore store, SloDocument slo, bool series, CancellationToken ct)
     {
         var now = DateTime.UtcNow;
         var hours = await store.CountsAsync(slo, now.AddDays(-slo.WindowDays), now, "hour", ct);
