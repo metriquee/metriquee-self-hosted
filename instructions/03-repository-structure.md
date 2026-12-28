@@ -39,6 +39,7 @@ metriquee-self-hosted/
 │
 ├─ tests/                    # whole-stack tests (see tests/README.md)
 │  ├─ e2e/run.mjs             # end to end with metriquee-sample: counts, masking, exceptions, alerts
+│  ├─ e2e/node-sample.mjs     # its second app, metriquee-sample-node: the same, plus logs, metrics and health
 │  ├─ load/run.mjs · ingest.js# k6 load test of a resource profile
 │  └─ lib/stack.mjs           # throwaway stack + Query API client shared by both
 │
@@ -54,6 +55,8 @@ Separate repositories, checked out next to this one for the end-to-end test:
 ```
 metriquee-netcore/   # the Metriquee.NetCore SDK apps embed (github.com/metriquee/metriquee-netcore)
 metriquee-sample/    # a sample API instrumented with it (github.com/metriquee/metriquee-sample)
+metriquee-node/      # @metriquee/node, the Node.js SDK (github.com/metriquee/metriquee-node)
+metriquee-sample-node/ # a sample Express app instrumented with it (github.com/metriquee/metriquee-sample-node)
 ```
 
 ## Where to make a change
