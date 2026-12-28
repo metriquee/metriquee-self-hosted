@@ -35,6 +35,9 @@ const stack = new Stack({
   // The per-key limit protects a real install from one noisy app; here one key carries the whole load.
   settings: { INGEST_RATE_LIMIT_PER_SECOND: String(rate * 3) },
 });
+// The k6 image runs as its own user, and on Linux that user can't write the summary into the work folder: it
+// belongs to us and is closed to others because it holds the stack's secrets. Docker Desktop has no such limit.
+const asCurrentUser = process.getuid ? ["--user", `${process.getuid()}:${process.getgid()}`] : [];
 const checks = new Checks();
 let exitCode = 0;
 
@@ -50,6 +53,7 @@ try {
     sh("docker", [
       "run",
       "--rm",
+      ...asCurrentUser,
       "--network",
       stack.network,
       "-v",
