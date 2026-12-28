@@ -6,7 +6,7 @@ export const RETENTION_KINDS: { key: keyof Retention; label: string; hint: strin
   { key: "exceptions", label: "Exceptions", hint: "Occurrences; an issue lives as long as its latest one" },
   { key: "metrics", label: "Runtime metrics", hint: "CPU, memory, GC, thread pool" },
   { key: "health", label: "Health", hint: "Health check results" },
-  { key: "logs", label: "Logs", hint: "The app's ILogger entries" },
+  { key: "logs", label: "Logs", hint: "The app's log entries" },
 ];
 
 export const MAX_DAYS = 3650;

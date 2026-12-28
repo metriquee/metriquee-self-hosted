@@ -88,7 +88,7 @@ public sealed class BatchLogReceivedConsumer(
             ? ProcessHttpEvents(appId, tags, messageKey, batch.HttpEvents, search, ct)
             : Task.CompletedTask;
         var exceptions = batch.ExceptionEvents.Count > 0
-            ? ProcessExceptionEvents(appId, tags, messageKey, batch.ExceptionEvents, search, ct)
+            ? ProcessExceptionEvents(appId, tags, batch.Sdk?.Language, messageKey, batch.ExceptionEvents, search, ct)
             : Task.FromResult(new List<IssueTransition>());
         var metrics = batch.MetricsEvents.Count > 0
             ? ProcessMetricsEvents(appId, tags, messageKey, batch.MetricsEvents, ct)
@@ -295,14 +295,14 @@ public sealed class BatchLogReceivedConsumer(
         }
     }
 
-    private async Task<List<IssueTransition>> ProcessExceptionEvents(string appId, ResourceTags tags, string messageKey,
-        List<ExceptionEventDto> events, SearchWrites search, CancellationToken ct)
+    private async Task<List<IssueTransition>> ProcessExceptionEvents(string appId, ResourceTags tags,
+        string? language, string messageKey, List<ExceptionEventDto> events, SearchWrites search, CancellationToken ct)
     {
         var searchDocs = new List<LogSearchDocument>();
         var documents = events.Select((e, i) =>
         {
             var docId = EventId(appId, messageKey, "exception", i, e.Id);
-            var issueKey = IssueKey.Compute(appId, e.Type, e.Message, e.StackTrace);
+            var issueKey = IssueKey.Compute(appId, e.Type, e.Message, e.StackTrace, language);
             var user = EventContext.User(e.User);
             var eventTags = EventContext.Tags(e.Tags);
 
@@ -506,6 +506,8 @@ public sealed class BatchLogReceivedConsumer(
                 ThreadPoolAvailableIoThreads = e.ThreadPoolAvailableIoThreads,
                 ThreadPoolMaxWorkerThreads = e.ThreadPoolMaxWorkerThreads,
                 ThreadPoolMaxIoThreads = e.ThreadPoolMaxIoThreads,
+                EventLoopDelayMs = e.EventLoopDelayMs,
+                EventLoopDelayP99Ms = e.EventLoopDelayP99Ms,
                 RequestsPerSecond = e.RequestsPerSecond
             };
         }).ToList();

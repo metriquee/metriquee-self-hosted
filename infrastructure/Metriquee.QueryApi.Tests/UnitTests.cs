@@ -40,6 +40,45 @@ public class UnitTests
         Assert.False(IssueKey.IsWellFormed("not-a-key"));
     }
 
+    private static string Js(string message, params string[] frames) =>
+        ExceptionFingerprint.Compute("Error", message, string.Join('\n', frames.Select(f => "    at " + f)), "javascript");
+
+    [Fact]
+    public void Fingerprint_of_a_JavaScript_stack_uses_the_apps_named_functions()
+    {
+        // Another server, release folder, line and async marker; packages and Node.js between: one issue.
+        var a = Js("Order 1 not found", "OrderService.load (/srv/app/src/orders.js:10:5)",
+            "async handler (/srv/app/src/routes/orders.js:22:9)", "Layer.handle (/srv/app/node_modules/router/lib/layer.js:152:17)");
+        Assert.Equal("Error\nOrderService.load src/orders.js\nhandler routes/orders.js", a);
+        Assert.Equal(a, Js("Order 2 not found", @"OrderService.load (D:\work\src\orders.js:14:1)",
+            "processTicksAndRejections (node:internal/process/task_queues:104:5)",
+            "Object.handler [as get] (file:///D:/work/src/routes/orders.js:30:2)"));
+        Assert.NotEqual(a, Js("Order 1 not found", "OrderService.load (/srv/app/src/users.js:10:5)"));
+
+        // Build hashes in bundle names do not count.
+        Assert.Equal(Js("x", "GET (/app/.next/server/chunks/page-3fa8bc91.js:1:200)"),
+            Js("x", "GET (/app/.next/server/chunks/page-77e0d1a2.js:1:900)"));
+    }
+
+    [Fact]
+    public void Fingerprint_of_a_JavaScript_stack_without_a_named_app_function_uses_the_message_too()
+    {
+        // Two inline handlers of one file: told apart by the message, not by the line.
+        var a = Js("Order 1 not found", "/app/src/app.js:10:5", "Array.map (<anonymous>)");
+        Assert.Equal("Error\n<anonymous> src/app.js\nmessage:Order {…} not found", a);
+        Assert.Equal(a, Js("Order 2 not found", "Object.<anonymous> (/app/src/app.js:99:5)"));
+        Assert.NotEqual(a, Js("Payment refused", "/app/src/app.js:20:5"));
+
+        // Only Node.js frames: those are used. No stack: the message decides.
+        var refused = Js("connect ECONNREFUSED 10.0.0.1:5432", "TCPConnectWrap.afterConnect [as oncomplete] (node:net:1611:16)");
+        Assert.Equal("Error\nTCPConnectWrap.afterConnect node:net\nmessage:connect ECONNREFUSED {…}", refused);
+        Assert.Equal("Error\nmessage:Order {…}", ExceptionFingerprint.Compute("Error", "Order 5", "", "javascript"));
+
+        // Any other language, or none, keeps the .NET rule.
+        const string dotnet = "   at Shop.Api.Get() in /b.cs:line 9";
+        Assert.Equal(ExceptionFingerprint.Compute("E", "x", dotnet), ExceptionFingerprint.Compute("E", "x", dotnet, "csharp"));
+    }
+
     [Fact]
     public void Latency_histogram_percentiles_stay_within_eight_percent()
     {

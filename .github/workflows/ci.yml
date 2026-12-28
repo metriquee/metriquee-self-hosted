@@ -81,7 +81,7 @@ jobs:
   # checked through the Query API.
   # ---------------------------------------------------------------------------
   e2e:
-    name: end-to-end (sample API)
+    name: end-to-end (sample apps)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -98,6 +98,16 @@ jobs:
         with:
           repository: metriquee/metriquee-sample
           path: metriquee-sample
+
+      - uses: actions/checkout@v4
+        with:
+          repository: metriquee/metriquee-node
+          path: metriquee-node
+
+      - uses: actions/checkout@v4
+        with:
+          repository: metriquee/metriquee-sample-node
+          path: metriquee-sample-node
 
       - uses: actions/setup-node@v4
         with:

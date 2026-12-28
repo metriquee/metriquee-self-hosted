@@ -283,7 +283,9 @@ Errors: `400` bad range, `401`, `404` unknown app, `503` storage.
   first 5 frames of the app's own code (method names only: no file, line or arguments; System.*,
   Microsoft.* and SDK frames skipped, all frames used when there is no app frame). Only an exception
   without a stack trace is told apart by its message, with numbers, GUIDs and quoted text replaced by
-  `{…}`. The worker stores the key on each occurrence (`IssueKey`) and as the `_id` of its
+  `{…}`. For a batch with `sdk.language = "javascript"` the frames are "function file" (the file and its folder,
+  no line or absolute path); `node_modules`, Node.js and built-in frames are skipped, and the normalized
+  message is added unless the topmost app frame is a named function. The worker stores the key on each occurrence (`IssueKey`) and as the `_id` of its
   `exception_issues` row.
 - `ExceptionGroup`: `{ groupId, type, message, count, firstSeen, lastSeen, affectedEndpoints:[{route,method}] }`;
   `type` and `message` are the latest occurrence's (messages may differ within a group).
@@ -336,10 +338,10 @@ dashboard draws them as a waterfall. Spans are stored in `spans` under the app's
 ### Metrics series
 | Method | Path | Query | Success `200` |
 |---|---|---|---|
-| GET | `/api/apps/{appId}/metrics` | `from,to,series,step` | `{ step, series: { cpu:[{t,v}], memory:[…], gc:[…], threadpool:[…], rps:[…] } }` |
+| GET | `/api/apps/{appId}/metrics` | `from,to,series,step` | `{ step, series: { cpu:[{t,v}], memory:[…], gc:[…], threadpool:[…], eventloop:[…], rps:[…] } }` |
 
-`series` = comma list from `cpu,memory,gc,threadpool,rps` (default all). `step` = bucket size
-(`1m`,`5m`,`1h`; default auto from range). `$dateTrunc` buckets; avg (cpu/mem/rps). `gc` gives `gcGen0`, `gcGen1`, `gcGen2` as collections **per minute**: the growth of each process's (environment + host) collection count since its previous bucket (within the bucket for its first one or after a restart), summed over processes.
+`series` = comma list from `cpu,memory,gc,threadpool,eventloop,rps` (default all). `step` = bucket size
+(`1m`,`5m`,`1h`; default auto from range). `$dateTrunc` buckets; avg (cpu/mem/rps). `gc` gives `gcGen0`, `gcGen1`, `gcGen2` as collections **per minute**: the growth of each process's (environment + host) collection count since its previous bucket (within the bucket for its first one or after a restart), summed over processes. `eventloop` gives `eventLoopDelay` (average) and `eventLoopDelayP99` (highest), in ms. `gc` and `threadpool` come from the .NET SDK, `eventloop` from the Node.js one; all their points are null for an app that does not send them.
 Errors: `400` (bad series/step), `401`, `404`, `503`.
 
 ### Health timeline

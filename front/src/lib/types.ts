@@ -428,7 +428,7 @@ export interface MetricsResponse {
   series: Record<string, SeriesPoint[]>;
 }
 
-export type MetricSeriesName = "cpu" | "memory" | "gc" | "threadpool" | "rps";
+export type MetricSeriesName = "cpu" | "memory" | "gc" | "threadpool" | "eventloop" | "rps";
 
 // ---- Health ----
 export interface HealthEntryView {

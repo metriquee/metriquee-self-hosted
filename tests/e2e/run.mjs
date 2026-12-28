@@ -1,26 +1,30 @@
 #!/usr/bin/env node
-// End-to-end test of the whole platform with the sample API (metriquee-sample):
+// End-to-end test of the whole platform with the sample apps, metriquee-sample (.NET) and metriquee-sample-node:
 //
 //   stack up (own compose project) → operator account → app + webhook channel + alert rule
 //   → the sample API sends telemetry through the real SDK → traffic with known counts
 //   → the Query API must show exact request counts per route, masked bodies and exception groups,
-//     and the alert must reach the sample's webhook.
+//     and the alert must reach the sample's webhook
+//   → the same with the Node.js sample as a second app (node-sample.mjs).
 //
 // Needs Docker, Node 20+ and the main folder layout:
 //   <main>/metriquee-self-hosted   (this repo)
 //   <main>/metriquee-netcore       (the SDK, packed into the sample image)
 //   <main>/metriquee-sample
+//   <main>/metriquee-node          (the Node.js SDK, built into its sample's image)
+//   <main>/metriquee-sample-node
 //
 //   node tests/e2e/run.mjs           build the images from source and run
 //   node tests/e2e/run.mjs --keep    leave the stacks running afterwards (to look around)
 //
-// Environment: E2E_PORT (18480), E2E_SAMPLE_PORT (15080). With METRIQUEE_IMAGE_NAMESPACE (and
-// METRIQUEE_VERSION) set, those platform images are used instead of a source build. The stack uses
+// Environment: E2E_PORT (18480), E2E_SAMPLE_PORT (15080), E2E_SAMPLE_NODE_PORT (15081). With
+// METRIQUEE_IMAGE_NAMESPACE (and METRIQUEE_VERSION) set, those platform images are used instead of a source build. The stack uses
 // fixed container names, so another Metriquee stack on the machine must be stopped first.
 
 process.env.TEST_NAME = "e2e";
 
 import { join } from "node:path";
+import { NodeSample } from "./node-sample.mjs";
 import { Api, Checks, Stack, eventually, log, main, recentWindow, sh } from "../lib/stack.mjs";
 
 const keep = process.argv.includes("--keep");
@@ -31,6 +35,7 @@ const sampleDir = join(main, "metriquee-sample");
 
 const stack = new Stack({ project: "metriquee-e2e", port, profile: "small" });
 stack.set({ METRIQUEE_NETWORK: stack.network, SAMPLE_API_PORT: String(samplePort) });
+const nodeSample = new NodeSample(stack, Number(process.env.E2E_SAMPLE_NODE_PORT ?? 15081));
 const sampleCompose = (...args) => [
   "compose",
   "-p",
@@ -201,6 +206,8 @@ async function run() {
     JSON.stringify(history.items[0]?.deliveries),
   );
 
+  await nodeSample.run(api, check);
+
   // The platform watching itself: System status and System logs (the operator is the superadmin).
   const status = await eventually(async () => {
     const s = await api.get("/system/status");
@@ -235,17 +242,21 @@ try {
 if (exitCode !== 0) {
   // Every container, storage included: a dependency that never became healthy is the usual cause.
   stack.logs();
-  try {
-    sh("docker", sampleCompose("logs", "--tail", "80"));
-  } catch {
-    /* best-effort */
+  for (const logs of [() => sh("docker", sampleCompose("logs", "--tail", "80")), () => nodeSample.compose("logs", "--tail", "80")]) {
+    try {
+      logs();
+    } catch {
+      /* best-effort */
+    }
   }
 }
 if (!keep) {
-  try {
-    sh("docker", sampleCompose("down", "-v"));
-  } catch {
-    /* not started */
+  for (const down of [() => sh("docker", sampleCompose("down", "-v")), () => nodeSample.compose("down", "-v")]) {
+    try {
+      down();
+    } catch {
+      /* not started */
+    }
   }
 }
 stack.down(keep);

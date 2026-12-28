@@ -177,6 +177,7 @@ export class Api {
 
   get = (path) => this.call("GET", path);
   post = (path, body) => this.call("POST", path, body);
+  put = (path, body) => this.call("PUT", path, body);
 
   // The first operator account (the stack is new) and an app; returns the app with its ingest key.
   async setup(appName) {

@@ -10,8 +10,9 @@ namespace Metriquee.Shared.Exceptions;
 /// </summary>
 public static class IssueKey
 {
-    public static string Compute(string appId, string type, string message, string? stackTrace) =>
-        Compute(appId, ExceptionFingerprint.Compute(type, message, stackTrace));
+    public static string Compute(string appId, string type, string message, string? stackTrace,
+        string? language = null) =>
+        Compute(appId, ExceptionFingerprint.Compute(type, message, stackTrace, language));
 
     public static string Compute(string appId, string fingerprint)
     {

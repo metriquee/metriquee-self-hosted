@@ -7,7 +7,7 @@ import css from "./LogLevelsCard.module.css";
 const LEVELS = ["Trace", "Debug", "Information", "Warning", "Error", "Critical", "None"];
 const CATEGORY = /^[A-Za-z0-9_.-]*$/;
 
-// Which of the app's ILogger entries its SDK sends to Metriquee: category prefix → minimum level.
+// Which of the app's log entries its SDK sends to Metriquee: category prefix → minimum level.
 // The SDK reads these at start and every 60 s, so a change applies without restarting the app.
 export function LogLevelsCard({ appId }: { appId: string }) {
   const { data, isLoading, error, refetch } = useLogLevels(appId);

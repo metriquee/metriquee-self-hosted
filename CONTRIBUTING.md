@@ -33,7 +33,8 @@ cd infrastructure && dotnet test Metriquee.sln
 # Dashboard: types, lint, format, unit tests
 cd front && npm run typecheck && npm run lint && npm run format:check && npm test
 
-# The whole stack with the sample API (needs metriquee-netcore and metriquee-sample next to this repo)
+# The whole stack with the sample apps (needs metriquee-netcore, metriquee-sample, metriquee-node and
+# metriquee-sample-node next to this repo)
 node tests/e2e/run.mjs
 ```
 

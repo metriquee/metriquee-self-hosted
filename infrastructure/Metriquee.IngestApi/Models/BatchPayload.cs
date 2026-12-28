@@ -20,6 +20,9 @@ public sealed record BatchPayload
     /// </summary>
     public long? DroppedEvents { get; init; }
 
+    /// <summary>The SDK that sent the batch; null for SDKs that do not say (.NET up to now).</summary>
+    public SdkInfoDto? Sdk { get; init; }
+
     public List<HttpEventDto> HttpEvents { get; init; } = [];
     public List<ExceptionEventDto> ExceptionEvents { get; init; } = [];
     public List<MetricsEventDto> MetricsEvents { get; init; } = [];

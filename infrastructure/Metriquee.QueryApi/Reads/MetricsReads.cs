@@ -8,7 +8,7 @@ namespace Metriquee.QueryApi.Reads;
 
 public sealed class MetricsReads(MongoCollections collections)
 {
-    private static readonly string[] AllGroups = ["cpu", "memory", "gc", "threadpool", "rps"];
+    private static readonly string[] AllGroups = ["cpu", "memory", "gc", "threadpool", "eventloop", "rps"];
 
     public async Task<MetricsResponse> SeriesAsync(
         string appId, TimeRange range, IReadOnlyList<string> groups, StepSpec step, CancellationToken ct,
@@ -24,7 +24,9 @@ public sealed class MetricsReads(MongoCollections collections)
                 { "mem", new BsonDocument("$avg", "$WorkingSetBytes") },
                 { "rps", new BsonDocument("$avg", "$RequestsPerSecond") },
                 { "tpWorker", new BsonDocument("$avg", "$ThreadPoolAvailableWorkerThreads") },
-                { "tpIo", new BsonDocument("$avg", "$ThreadPoolAvailableIoThreads") }
+                { "tpIo", new BsonDocument("$avg", "$ThreadPoolAvailableIoThreads") },
+                { "elMean", new BsonDocument("$avg", "$EventLoopDelayMs") },
+                { "elP99", new BsonDocument("$max", "$EventLoopDelayP99Ms") }
             }),
             new BsonDocument("$sort", new BsonDocument("_id", 1))
         };
@@ -55,6 +57,10 @@ public sealed class MetricsReads(MongoCollections collections)
                     series["threadpoolAvailableWorker"] = Points(buckets, "tpWorker");
                     series["threadpoolAvailableIo"] = Points(buckets, "tpIo");
                     break;
+                case "eventloop":
+                    series["eventLoopDelay"] = Points(buckets, "elMean");
+                    series["eventLoopDelayP99"] = Points(buckets, "elP99");
+                    break;
             }
 
         return new MetricsResponse(step.Label, series);
@@ -65,7 +71,8 @@ public sealed class MetricsReads(MongoCollections collections)
     ///     counts since it started, so a bucket's collections are the growth of that count since the process's
     ///     previous bucket (within the bucket for its first one, or when the count went down: the process
     ///     restarted), summed over the processes (environment and host), divided by the bucket's minutes. A bucket
-    ///     without samples has null values (a gap).
+    ///     without samples has null values (a gap), and samples without the counts (other runtimes than .NET) are
+    ///     left out.
     /// </summary>
     private async Task<List<SeriesPoint>[]> GcPerMinuteAsync(string appId, TimeRange range, StepSpec step,
         string? env, string? release, CancellationToken ct)
@@ -83,6 +90,7 @@ public sealed class MetricsReads(MongoCollections collections)
         var pipeline = new[]
         {
             new BsonDocument("$match", Agg.Match(appId, range, Agg.Dimensions(env, release))),
+            new BsonDocument("$match", new BsonDocument("Gen0Collections", new BsonDocument("$ne", BsonNull.Value))),
             new BsonDocument("$group", group),
             new BsonDocument("$sort", new BsonDocument("_id.t", 1))
         };

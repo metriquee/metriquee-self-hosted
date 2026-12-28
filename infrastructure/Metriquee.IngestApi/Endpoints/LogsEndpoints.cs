@@ -61,6 +61,7 @@ public static class LogsEndpoints
                     Host = payload.Host,
                     BatchId = payload.BatchId,
                     DroppedEvents = payload.DroppedEvents is > 0 ? payload.DroppedEvents : null,
+                    Sdk = payload.Sdk,
                     HttpEvents = payload.HttpEvents,
                     ExceptionEvents = payload.ExceptionEvents,
                     MetricsEvents = payload.MetricsEvents,

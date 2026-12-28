@@ -632,7 +632,7 @@ export interface LogFilters {
   prop?: string; // name=value
 }
 
-// The app's ILogger entries, newest first. In live mode the first page is refetched every 3 s; the
+// The app's log entries, newest first. In live mode the first page is refetched every 3 s; the
 // window is recomputed at fetch time, so it moves with the clock.
 export function useLogs(
   appId: string,
@@ -927,7 +927,7 @@ export function useRevokeKey(appId: string) {
   });
 }
 
-// The app's log-level rules: which ILogger entries its SDK sends (read by the SDK every 60 s).
+// The app's log-level rules: which log entries its SDK sends (read by the SDK every 60 s).
 export function useLogLevels(appId: string) {
   return useQuery({
     queryKey: ["logLevels", appId],

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { httpCounts, httpLatency, lastValue, line, lines } from "./series";
+import { hasValues, httpCounts, httpLatency, lastValue, line, lines } from "./series";
 import type { HttpSeriesPoint, SeriesPoint } from "./types";
 
 const t = (minute: number) => new Date(Date.UTC(2026, 0, 1, 10, minute)).toISOString();
@@ -36,6 +36,13 @@ describe("metric series", () => {
     { t: t(1), v: null },
     { t: t(2), v: 2 * 1024 * 1024 },
   ];
+
+  it("has values when any point has one", () => {
+    expect(hasValues(points)).toBe(true);
+    expect(hasValues([{ t: t(0), v: 0 }])).toBe(true);
+    expect(hasValues([{ t: t(0), v: null }])).toBe(false);
+    expect(hasValues(undefined)).toBe(false);
+  });
 
   it("keeps missing values missing through a transform", () => {
     expect(line(points, "MB", "x", (v) => v / 1024 / 1024).lines[0].values).toEqual([1, null, 2]);

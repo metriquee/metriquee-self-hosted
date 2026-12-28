@@ -49,7 +49,7 @@ app reports as resource tags — see `GET .../dimensions`).
 | POST | `/api/apps/{appId}/exceptions/{groupId}/comments` | Append an operator comment: `{ text }`. |
 | GET | `/api/apps/{appId}/search` | Full-text + filterable search over the Elasticsearch `log-events` index: `q` (full-text, with highlights), `type` (comma list of `http\|exception\|log\|health`), `minLevel` (log hits only), `path`, `method`, `status`, `traceId`, `from`/`to`, `env`/`release`, `cursor`, `limit`. Hits: `{ id, timestamp, eventType, traceId, path, method, statusCode, durationMs, exceptionType?, exceptionMessage?, environment?, release?, host?, highlights[] }`. |
 | GET | `/api/apps/{appId}/traces/{traceId}` | HTTP event + exceptions sharing a `traceId`. |
-| GET | `/api/apps/{appId}/metrics` | Time-bucketed series (`series=cpu,memory,gc,threadpool,rps&step=5m`). |
+| GET | `/api/apps/{appId}/metrics` | Time-bucketed series (`series=cpu,memory,gc,threadpool,eventloop,rps&step=5m`). |
 | GET | `/api/apps/{appId}/health` | Current status + entries + timeline. |
 | GET / POST | `/api/alerts/channels` | List / create notification channels (`telegram`, `webhook`). Secrets write-only (masked on read). |
 | PUT / DELETE | `/api/alerts/channels/{id}` | Update / delete a channel. On update a secret left `null` is kept, `""` clears it. |
