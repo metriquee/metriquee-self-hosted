@@ -506,6 +506,8 @@ public sealed class BatchLogReceivedConsumer(
                 ThreadPoolAvailableIoThreads = e.ThreadPoolAvailableIoThreads,
                 ThreadPoolMaxWorkerThreads = e.ThreadPoolMaxWorkerThreads,
                 ThreadPoolMaxIoThreads = e.ThreadPoolMaxIoThreads,
+                EventLoopDelayMs = e.EventLoopDelayMs,
+                EventLoopDelayP99Ms = e.EventLoopDelayP99Ms,
                 RequestsPerSecond = e.RequestsPerSecond
             };
         }).ToList();

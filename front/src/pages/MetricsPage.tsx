@@ -3,7 +3,7 @@ import { useApp, usePalette } from "../lib/appContext";
 import { useMetrics } from "../lib/hooks";
 import { rangePreset } from "../lib/time";
 import { bytesToMb, fmtNum } from "../lib/format";
-import { lastValue, line, lines } from "../lib/series";
+import { hasValues, lastValue, line, lines } from "../lib/series";
 import { LegendItem } from "../components/charts/LegendItem";
 import { TimeChart } from "../components/charts/TimeChart";
 import { Card, ProblemBanner, Skeleton } from "../components/ui";
@@ -13,7 +13,14 @@ export function MetricsPage() {
   const { appId = "" } = useParams();
   const { range } = useApp();
   const pal = usePalette();
-  const { data, isLoading, error, refetch } = useMetrics(appId, ["cpu", "memory", "gc", "threadpool", "rps"]);
+  const { data, isLoading, error, refetch } = useMetrics(appId, [
+    "cpu",
+    "memory",
+    "gc",
+    "threadpool",
+    "eventloop",
+    "rps",
+  ]);
 
   if (error)
     return (
@@ -27,12 +34,30 @@ export function MetricsPage() {
   const memLast = lastValue(s?.memory);
   const rpsLast = lastValue(s?.rps);
   const gen2Last = lastValue(s?.gcGen2);
+  const loopLast = lastValue(s?.eventLoopDelay);
+
+  // Runtime-specific metrics are shown only for apps that send them: GC and ThreadPool come from .NET,
+  // the event loop from Node.js.
+  const hasGc = hasValues(s?.gcGen0);
+  const hasThreadPool = hasValues(s?.threadpoolAvailableWorker);
+  const hasEventLoop = hasValues(s?.eventLoopDelay);
 
   const kpis = [
     { label: "CPU process", value: cpuLast == null ? "—" : cpuLast.toFixed(1), unit: "%" },
     { label: "Working set", value: memLast == null ? "—" : fmtNum(bytesToMb(memLast)), unit: "MB" },
     { label: "Requests / sec", value: rpsLast == null ? "—" : rpsLast.toFixed(1), unit: "rps" },
-    { label: "GC gen 2", value: gen2Last == null ? "—" : gen2Last.toFixed(gen2Last < 10 ? 1 : 0), unit: "per min" },
+    ...(hasGc
+      ? [
+          {
+            label: "GC gen 2",
+            value: gen2Last == null ? "—" : gen2Last.toFixed(gen2Last < 10 ? 1 : 0),
+            unit: "per min",
+          },
+        ]
+      : []),
+    ...(hasEventLoop
+      ? [{ label: "Event loop delay", value: loopLast == null ? "—" : loopLast.toFixed(1), unit: "ms" }]
+      : []),
   ];
 
   return (
@@ -40,7 +65,7 @@ export function MetricsPage() {
       <div className={css.box3}>
         <h1 className={css.runtimeMetrics}>Runtime metrics</h1>
         <p className={css.text}>
-          .NET process &amp; GC counters · {rangePreset(range).longLabel} · step {data?.step ?? "—"}
+          Process and runtime counters · {rangePreset(range).longLabel} · step {data?.step ?? "—"}
         </p>
       </div>
 
@@ -79,19 +104,17 @@ export function MetricsPage() {
           )}
         </ChartCard>
 
-        <ChartCard
-          title="GC collections per minute"
-          legend={
-            <>
-              <LegendItem color="var(--info)" label="Gen 0" />
-              <LegendItem color="var(--warn)" label="Gen 1" />
-              <LegendItem color="var(--err)" label="Gen 2" />
-            </>
-          }
-        >
-          {isLoading ? (
-            <Skeleton height={170} />
-          ) : (
+        {hasGc && (
+          <ChartCard
+            title="GC collections per minute"
+            legend={
+              <>
+                <LegendItem color="var(--info)" label="Gen 0" />
+                <LegendItem color="var(--warn)" label="Gen 1" />
+                <LegendItem color="var(--err)" label="Gen 2" />
+              </>
+            }
+          >
             <TimeChart
               height={170}
               title="GC collections per minute"
@@ -101,21 +124,19 @@ export function MetricsPage() {
                 { points: s?.gcGen2, name: "Gen 2", color: pal.err },
               ])}
             />
-          )}
-        </ChartCard>
+          </ChartCard>
+        )}
 
-        <ChartCard
-          title="ThreadPool (available)"
-          legend={
-            <>
-              <LegendItem color="var(--accent-2)" label="Worker" />
-              <LegendItem color="var(--info)" label="Completion port" />
-            </>
-          }
-        >
-          {isLoading ? (
-            <Skeleton height={170} />
-          ) : (
+        {hasThreadPool && (
+          <ChartCard
+            title="ThreadPool (available)"
+            legend={
+              <>
+                <LegendItem color="var(--accent-2)" label="Worker" />
+                <LegendItem color="var(--info)" label="Completion port" />
+              </>
+            }
+          >
             <TimeChart
               height={170}
               title="ThreadPool threads available"
@@ -124,8 +145,30 @@ export function MetricsPage() {
                 { points: s?.threadpoolAvailableIo, name: "IO", color: pal.info },
               ])}
             />
-          )}
-        </ChartCard>
+          </ChartCard>
+        )}
+
+        {hasEventLoop && (
+          <ChartCard
+            title="Event loop delay"
+            legend={
+              <>
+                <LegendItem color="var(--info)" label="Average ms" />
+                <LegendItem color="var(--warn)" label="p99 ms" />
+              </>
+            }
+          >
+            <TimeChart
+              height={170}
+              title="Event loop delay"
+              unit=" ms"
+              data={lines([
+                { points: s?.eventLoopDelay, name: "Average", color: pal.info },
+                { points: s?.eventLoopDelayP99, name: "p99", color: pal.warn },
+              ])}
+            />
+          </ChartCard>
+        )}
       </div>
     </div>
   );

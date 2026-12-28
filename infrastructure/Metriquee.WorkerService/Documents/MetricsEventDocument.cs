@@ -21,12 +21,19 @@ public sealed class MetricsEventDocument
     public double? CpuProcessPercent { get; set; }
     public long? WorkingSetBytes { get; set; }
     public long? ManagedHeapBytes { get; set; }
-    public int Gen0Collections { get; set; }
-    public int Gen1Collections { get; set; }
-    public int Gen2Collections { get; set; }
-    public int ThreadPoolAvailableWorkerThreads { get; set; }
-    public int ThreadPoolAvailableIoThreads { get; set; }
-    public int ThreadPoolMaxWorkerThreads { get; set; }
-    public int ThreadPoolMaxIoThreads { get; set; }
+
+    // What only one runtime has is stored only when the SDK sends it: .NET...
+    [BsonIgnoreIfNull] public int? Gen0Collections { get; set; }
+    [BsonIgnoreIfNull] public int? Gen1Collections { get; set; }
+    [BsonIgnoreIfNull] public int? Gen2Collections { get; set; }
+    [BsonIgnoreIfNull] public int? ThreadPoolAvailableWorkerThreads { get; set; }
+    [BsonIgnoreIfNull] public int? ThreadPoolAvailableIoThreads { get; set; }
+    [BsonIgnoreIfNull] public int? ThreadPoolMaxWorkerThreads { get; set; }
+    [BsonIgnoreIfNull] public int? ThreadPoolMaxIoThreads { get; set; }
+
+    // ...and Node.js.
+    [BsonIgnoreIfNull] public double? EventLoopDelayMs { get; set; }
+    [BsonIgnoreIfNull] public double? EventLoopDelayP99Ms { get; set; }
+
     public double? RequestsPerSecond { get; set; }
 }

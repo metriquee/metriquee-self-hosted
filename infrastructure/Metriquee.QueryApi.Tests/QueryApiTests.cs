@@ -171,6 +171,35 @@ public class QueryApiTests(MongoFixture mongo)
     }
 
     [SkippableFact]
+    public async Task Runtime_series_an_app_does_not_send_are_empty_not_zero()
+    {
+        Skip.IfNot(mongo.Available, "Docker is not available.");
+        await using var ctx = NewContext();
+        var from = new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
+
+        BsonDocument Sample(int second, double mean, double p99) => new()
+        {
+            { "AppId", AppId }, { "Host", "node-1" }, { "Environment", "prod" },
+            { "Timestamp", new BsonDateTime(from.AddMinutes(1).AddSeconds(second).UtcDateTime) },
+            { "CpuProcessPercent", 5.0 }, { "EventLoopDelayMs", mean }, { "EventLoopDelayP99Ms", p99 }
+        };
+
+        await ctx.Raw(MongoCollections.MetricsEvents).InsertManyAsync(new[] { Sample(0, 1, 10), Sample(30, 3, 40) });
+
+        var client = await AuthedAsync(ctx);
+        var metrics = await client.GetFromJsonAsync<MetricsResponse>(
+            $"/api/apps/{AppId}/metrics?from={Uri.EscapeDataString(from.ToString("o"))}&to={Uri.EscapeDataString(from.AddMinutes(5).ToString("o"))}&step=1m",
+            Json);
+
+        double? At(string series) => metrics!.Series[series].Single(p => p.T == from.AddMinutes(1)).V;
+        Assert.Equal(5, At("cpu"));
+        Assert.Equal(2, At("eventLoopDelay"));
+        Assert.Equal(40, At("eventLoopDelayP99"));
+        foreach (var series in new[] { "gcGen0", "gcGen1", "gcGen2", "threadpoolAvailableWorker", "threadpoolAvailableIo" })
+            Assert.All(metrics!.Series[series], p => Assert.Null(p.V));
+    }
+
+    [SkippableFact]
     public async Task Requests_group_by_route_and_filter_by_route_or_path_prefix()
     {
         Skip.IfNot(mongo.Available, "Docker is not available.");

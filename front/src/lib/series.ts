@@ -69,6 +69,12 @@ export function httpLatency(
   };
 }
 
+// Whether a series has any value. The API answers with empty points for what an app's runtime does not
+// have, such as garbage collections by generation in Node.js.
+export function hasValues(points: SeriesPoint[] | undefined): boolean {
+  return (points ?? []).some((p) => p.v != null);
+}
+
 export function lastValue(points: SeriesPoint[] | undefined): number | null {
   const pts = points ?? [];
   for (let i = pts.length - 1; i >= 0; i--) if (pts[i].v != null) return pts[i].v;

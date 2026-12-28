@@ -59,7 +59,7 @@ export function LogsPage() {
         <div>
           <h1 className={css.logs}>Logs</h1>
           <p className={css.text}>
-            The app's own ILogger entries, newest first · {fmtNum(rows.length)} loaded{query.hasNextPage ? "+" : ""}
+            The app's own log entries, newest first · {fmtNum(rows.length)} loaded{query.hasNextPage ? "+" : ""}
           </p>
         </div>
         <button
@@ -160,7 +160,7 @@ export function LogsPage() {
           <EmptyState
             title={hasFilter ? "No logs match your filters" : "No logs in this time range"}
             hint={
-              hasFilter ? undefined : "Logs appear once the app runs Metriquee.NetCore with Logs enabled (the default)."
+              hasFilter ? undefined : "Logs appear once the app runs a Metriquee SDK with logs enabled (the default)."
             }
             action={
               hasFilter ? (

@@ -207,7 +207,7 @@ public sealed class McpReadTools(McpRequest request)
     }
 
     [McpServerTool(Name = "get_metrics", Title = "Metrics", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Time series of the app's runtime and host metrics, such as CPU, memory and garbage collection. Steps without data are left out.")]
+    [Description("Time series of the app's runtime and host metrics, such as CPU, memory, garbage collection (.NET) and event loop delay (Node.js). Steps without data are left out.")]
     public async Task<string> GetMetrics(MetricsReads metrics, CancellationToken ct,
         [Description(AppHelp)] string? app = null, [Description(LastHelp)] string? last = null,
         [Description(FromHelp)] string? from = null, [Description(ToHelp)] string? to = null,

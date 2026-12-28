@@ -211,13 +211,20 @@ public sealed record MetricsEventDto
     public double? CpuProcessPercent { get; init; }
     public long? WorkingSetBytes { get; init; }
     public long? ManagedHeapBytes { get; init; }
-    public int Gen0Collections { get; init; }
-    public int Gen1Collections { get; init; }
-    public int Gen2Collections { get; init; }
-    public int ThreadPoolAvailableWorkerThreads { get; init; }
-    public int ThreadPoolAvailableIoThreads { get; init; }
-    public int ThreadPoolMaxWorkerThreads { get; init; }
-    public int ThreadPoolMaxIoThreads { get; init; }
+
+    // .NET only; null from the SDKs of other languages.
+    public int? Gen0Collections { get; init; }
+    public int? Gen1Collections { get; init; }
+    public int? Gen2Collections { get; init; }
+    public int? ThreadPoolAvailableWorkerThreads { get; init; }
+    public int? ThreadPoolAvailableIoThreads { get; init; }
+    public int? ThreadPoolMaxWorkerThreads { get; init; }
+    public int? ThreadPoolMaxIoThreads { get; init; }
+
+    // Node.js only: how late the event loop ran its timers since the previous sample, average and 99th percentile.
+    public double? EventLoopDelayMs { get; init; }
+    public double? EventLoopDelayP99Ms { get; init; }
+
     public double? RequestsPerSecond { get; init; }
 }
 
