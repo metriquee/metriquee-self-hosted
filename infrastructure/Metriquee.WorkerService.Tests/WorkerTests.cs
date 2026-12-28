@@ -212,6 +212,38 @@ public sealed class WorkerTests(WorkerFixture fixture)
     }
 
     [SkippableFact]
+    public async Task Errors_of_a_JavaScript_sdk_are_grouped_by_the_apps_own_functions()
+    {
+        Skip.IfNot(fixture.Available, "Docker is not available.");
+        await using var factory = new WorkerFactory(fixture);
+        await StartedAsync(factory);
+        var appId = await factory.RegisterAppAsync();
+
+        // The same error on two servers, with other lines and packages: one issue.
+        foreach (var (host, stack) in new[]
+                 {
+                     ("web-1", "    at pay (/srv/a/src/orders.js:10:5)\n    at next (/srv/a/node_modules/router/index.js:1:1)"),
+                     ("web-2", "    at async pay (/srv/b/src/orders.js:12:5)")
+                 })
+            await ProcessAsync(factory, new BatchLogReceived
+            {
+                AppId = appId, KeyId = "key-1", FlushedAt = Now, ReceivedAt = Now, Host = host,
+                Sdk = new SdkInfoDto { Name = "@metriquee/node", Language = "javascript" },
+                ExceptionEvents =
+                [
+                    new ExceptionEventDto
+                    {
+                        Id = Guid.NewGuid(), Timestamp = Now, Type = "Error", Message = "Payment refused",
+                        StackTrace = stack, TraceId = "t-" + host
+                    }
+                ]
+            });
+
+        var issue = await factory.Raw(TelemetryCollections.ExceptionIssues).Find(OfApp(appId)).SingleAsync();
+        Assert.Equal(2, issue["Count"].ToInt64());
+    }
+
+    [SkippableFact]
     public async Task An_unparseable_message_goes_to_the_dead_letter_queue()
     {
         Skip.IfNot(fixture.Available, "Docker is not available.");

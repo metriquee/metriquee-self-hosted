@@ -283,7 +283,9 @@ Errors: `400` bad range, `401`, `404` unknown app, `503` storage.
   first 5 frames of the app's own code (method names only: no file, line or arguments; System.*,
   Microsoft.* and SDK frames skipped, all frames used when there is no app frame). Only an exception
   without a stack trace is told apart by its message, with numbers, GUIDs and quoted text replaced by
-  `{…}`. The worker stores the key on each occurrence (`IssueKey`) and as the `_id` of its
+  `{…}`. For a batch with `sdk.language = "javascript"` the frames are "function file" (the file and its folder,
+  no line or absolute path); `node_modules`, Node.js and built-in frames are skipped, and the normalized
+  message is added unless the topmost app frame is a named function. The worker stores the key on each occurrence (`IssueKey`) and as the `_id` of its
   `exception_issues` row.
 - `ExceptionGroup`: `{ groupId, type, message, count, firstSeen, lastSeen, affectedEndpoints:[{route,method}] }`;
   `type` and `message` are the latest occurrence's (messages may differ within a group).

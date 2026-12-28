@@ -26,6 +26,9 @@ public sealed record BatchLogReceived
     /// </summary>
     public long? DroppedEvents { get; init; }
 
+    /// <summary>The SDK that sent the batch; null for SDKs that do not say (.NET up to now).</summary>
+    public SdkInfoDto? Sdk { get; init; }
+
     public List<HttpEventDto> HttpEvents { get; init; } = [];
     public List<ExceptionEventDto> ExceptionEvents { get; init; } = [];
     public List<MetricsEventDto> MetricsEvents { get; init; } = [];
@@ -34,6 +37,25 @@ public sealed record BatchLogReceived
 
     /// <summary>OpenTelemetry spans, received over OTLP (<c>/v1/traces</c>).</summary>
     public List<SpanDto> Spans { get; init; } = [];
+}
+
+/// <summary>Which SDK sent a batch (every field optional).</summary>
+public sealed record SdkInfoDto
+{
+    /// <summary>The package, e.g. <c>@metriquee/node</c>.</summary>
+    public string? Name { get; init; }
+
+    public string? Version { get; init; }
+
+    /// <summary>The app's language (see <see cref="SdkLanguages" />); decides how stack traces are read.</summary>
+    public string? Language { get; init; }
+}
+
+/// <summary>Values of <see cref="SdkInfoDto.Language" /> the platform treats specially.</summary>
+public static class SdkLanguages
+{
+    /// <summary>JavaScript and TypeScript on Node.js.</summary>
+    public const string JavaScript = "javascript";
 }
 
 /// <summary>One OpenTelemetry span, flattened from OTLP. Ids are lowercase hex (W3C trace context).</summary>

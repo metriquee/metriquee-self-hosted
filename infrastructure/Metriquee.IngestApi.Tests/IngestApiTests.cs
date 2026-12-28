@@ -23,6 +23,7 @@ public sealed class IngestApiTests(IngestFixture fixture)
         appId = appIdInBody, // not part of the contract: the key alone names the app
         environment = "production",
         batchId = Guid.NewGuid(),
+        sdk = new { name = "@metriquee/node", version = "0.1.0", language = "javascript" },
         httpEvents = new[]
         {
             new
@@ -96,6 +97,7 @@ public sealed class IngestApiTests(IngestFixture fixture)
 
         Assert.NotNull(batch);
         Assert.Equal("production", batch.Environment);
+        Assert.Equal(new SdkInfoDto { Name = "@metriquee/node", Version = "0.1.0", Language = "javascript" }, batch.Sdk);
         var http = Assert.Single(batch.HttpEvents);
         Assert.Equal("/orders/{id}", http.Route);
         Assert.Equal(12.3, http.DurationMs);
